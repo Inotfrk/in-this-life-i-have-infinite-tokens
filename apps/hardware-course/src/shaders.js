@@ -1,5 +1,5 @@
 /**
- * 三渲二 · 自定义 GLSL 管线（Hardware Guild）。
+ * 三渲二 · 自定义 GLSL 管线（硬件课）。
  *
  * 与 hardware-course 的 MeshToonMaterial 版本不同，这里全部是自己写的着色器：
  *

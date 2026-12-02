@@ -1,5 +1,5 @@
 /**
- * Hardware Guild 的道具：圆角低模 + 卡通配色。
+ * 硬件课的道具：圆角低模 + 卡通配色。
  *
  * 所有尺寸都是「舞台单位」（约等于厘米的 1/2），原点在道具底部中心，
  * 摆放时直接改 group.position。零件由 Box / RoundedBox / Cylinder / Torus 拼出来，
