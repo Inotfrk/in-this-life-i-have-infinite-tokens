@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>硬件认知与装机练习 · 模拟课</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🖥️</span>
+      <div>
+        <strong>硬件认知与装机练习</strong>
+        <small>仅模拟，不连接真实设备</small>
+      </div>
+    </div>
+    <div class="chips" id="chips" aria-label="完成情况"></div>
+    <button class="ghost" id="btnResetAll" data-act='{"type":"reset","lesson":"all"}'>全部重置</button>
+  </header>
+
+  <nav class="lessons" id="nav" aria-label="四个环节"></nav>
+
+  <main>
+    <section class="stage" id="stage" aria-label="模拟操作区"></section>
+    <aside class="panel">
+      <h2 id="panelTitle">本环节说明</h2>
+      <div class="panel-body" id="panelBody"></div>
+      <h3>反馈</h3>
+      <p class="feedback" id="feedback" aria-live="polite"></p>
+      <h3>操作提示</h3>
+      <ul class="hints" id="hints"></ul>
+      <p class="safe">所有操作都发生在模拟界面里：不要照此拆装真实设备；遇到异常请停止并咨询厂商或专业人士。</p>
+    </aside>
+  </main>
+
+  <footer class="bar">
+    <span id="progressText"></span>
+    <span class="bar-actions">
+      <button class="ghost" id="btnResetLesson">重置本环节</button>
+    </span>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
