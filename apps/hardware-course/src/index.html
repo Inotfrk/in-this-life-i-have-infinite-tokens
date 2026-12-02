@@ -19,25 +19,26 @@
     <button class="ghost" id="btnResetAll" data-act='{"type":"reset","lesson":"all"}'>全部重置</button>
   </header>
 
-  <nav class="lessons" id="nav" aria-label="四个环节"></nav>
+  <main class="world" id="stage" aria-label="三维模拟操作区">
+    <canvas id="dioramaCanvas" aria-hidden="true"></canvas>
 
-  <main>
-    <section class="stage" id="stage" aria-label="模拟操作区">
-      <div class="diorama" id="diorama">
-        <canvas id="dioramaCanvas" aria-hidden="true"></canvas>
-        <p class="diorama-note" id="dioramaNote">三渲二 · 2D 视角 · 仅模拟</p>
+    <nav class="hud-nav" id="nav" aria-label="四个环节"></nav>
+
+    <p class="hud-hint" id="hoverHint">点画面里的东西就能操作</p>
+
+    <button class="hud-drawer-toggle" id="btnDrawer" aria-expanded="false" aria-controls="drawer">☰ 操作面板</button>
+
+    <aside class="drawer" id="drawer" hidden aria-label="操作面板">
+      <div class="drawer-head">
+        <h2 id="panelTitle">本环节说明</h2>
+        <button class="ghost" id="btnDrawerClose">收起</button>
       </div>
-      <div class="controls" id="controls"></div>
-    </section>
-    <aside class="panel">
-      <h2 id="panelTitle">本环节说明</h2>
       <div class="panel-body" id="panelBody"></div>
-      <h3>反馈</h3>
-      <p class="feedback" id="feedback" aria-live="polite"></p>
-      <h3>操作提示</h3>
-      <ul class="hints" id="hints"></ul>
+      <div class="controls" id="controls"></div>
       <p class="safe">所有操作都发生在模拟界面里：不要照此拆装真实设备；遇到异常请停止并咨询厂商或专业人士。</p>
     </aside>
+
+    <div class="hud-feedback" id="feedback" role="status" aria-live="polite">先点一件部件，再点它该去的位置。</div>
   </main>
 
   <footer class="bar">
