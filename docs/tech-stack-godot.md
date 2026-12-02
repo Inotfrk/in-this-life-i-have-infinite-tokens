@@ -94,6 +94,7 @@ D:\Godot\4.6-stable\
 ```
 
 - portable 模式下所有编辑器配置都留在这个目录里，**不要删 `_sc_`**，否则配置会跑回 `%APPDATA%`。
+- **导出的包不要在百度同步盘目录里直接跑**（实测 `D:\BaiduSyncdisk\...` 下双击会 0xC0000005 崩溃，拷到别的目录就正常）。验收时把 `game/build/windows/` 整个拷出去再跑。
 - 其它机器照这个结构放即可，路径不同没关系，只要版本是 `4.6-stable`。
 
 ## Mac 出包 Runbook（里程碑 / 上线时执行）
@@ -117,7 +118,7 @@ D:\Godot\4.6-stable\
 | 阶段 | 验证 |
 | --- | --- |
 | 现在（只有本文档） | 不跑构建，只检查 Markdown 链接与 `TODO.md` 状态 |
-| Godot 工程落地后 | `godot --headless --path game --quit` 无报错 |
+| Godot 工程落地后（已生效） | `godot --headless --path game --quit` 无报错；导出 `godot --headless --path game --export-release "Windows Desktop" build/windows/worldsim.exe` |
 | 有了单测后 | `docker compose run --rm test` 全绿 |
 | 出包前 | Windows 包能启动、4:3 画面正常、iPad 真机冒烟通过 |
 

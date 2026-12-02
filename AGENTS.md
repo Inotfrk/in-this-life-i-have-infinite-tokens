@@ -217,7 +217,8 @@ gh pr merge --merge
 - **Windows 是唯一日常开发平台**；Docker 只跑无头校验（`godot --headless --path game --quit`）与单元测试；
   macOS 只用于 iOS 出包（Godot 导出 Xcode 工程 → 签名 → Archive → TestFlight），日常不依赖。
 - iOS 侧只用 GDScript（Godot 的 C# 在 iOS 上是 experimental）。
-- Godot 工程落地前，本仓库的可验证入口仍只有 worldsim 的 `python3 -m unittest discover -s tests`。
+- Godot 工程已落地在 `game/`：`godot --headless --path game --quit` 必须退出码 0、无 ERROR；
+  导出与出包的具体命令见 [docs/tech-stack-godot.md](docs/tech-stack-godot.md)。
 
 ---
 

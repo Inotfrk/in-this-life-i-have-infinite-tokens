@@ -84,7 +84,7 @@
 
 ### T-032 建 Godot 4.6 工程骨架
 
-- 状态：queued
+- 状态：done
 - 目标分支：`inotfrk-Fairy-godot`
 - 优先级：P0
 - 依赖：无
