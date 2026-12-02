@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   BUILD_PARTS, CARDS, DESK_SLOTS, ZONES,
-  apply, completion, createState, portState, progressOf
+  apply, completion, createState, portState, progressOf, rankOf
 } from '../src/course.js';
 
 /** 依次执行一串动作，返回最终 state 与每次反馈 */
@@ -252,3 +252,69 @@ test('状态是纯数据：apply 不修改传入的 state', () => {
   apply(before, { type: 'intro-pick', id: 'host' });
   assert.equal(JSON.stringify(before), snapshot);
 });
+
+// ---------------------------------------------------------------- 课程进度（新增）
+
+test('G1 环节完成即结算 XP，奖励只发一次', () => {
+  const done = run(createState(), introDone).state;
+  assert.equal(done.guild.xp, 100, '完成「识器之眼」应得 100 XP');
+  assert.equal(done.guild.awarded.intro, true);
+
+  // 状态仍然达标时再执行任意动作，不会重复加 XP
+  const again = apply(done, { type: 'lesson', id: 'intro' });
+  assert.equal(again.state.guild.xp, 100);
+  assert.equal(again.reward, null, '重复动作没有新奖励');
+});
+
+test('G2 拆掉重装不会重复结算，四个环节共 400 XP', () => {
+  const all = run(createState(), [...introDone, ...connectDone, ...careDone, ...buildDone]).state;
+  assert.equal(all.guild.xp, 400);
+  assert.deepEqual(Object.keys(all.guild.awarded).sort(), ['build', 'care', 'connect', 'intro']);
+
+  const removed = apply(all, { type: 'build-remove', part: 'gpu' });
+  assert.equal(completion(removed.state).build, false);
+  assert.equal(removed.state.guild.xp, 400, '拆件不扣 XP');
+
+  const reselected = apply(removed.state, { type: 'build-select', part: 'gpu' }).state;
+  const back = apply(reselected, { type: 'build-place', slot: 'gpu' });
+  assert.equal(completion(back.state).build, true);
+  assert.equal(back.state.guild.xp, 400, '重装不重复发奖励');
+  assert.equal(back.reward, null);
+});
+
+test('G3 等级：按 XP 分五档，进度与下一级正确', () => {
+  assert.equal(rankOf(0).name, '见习学员');
+  assert.equal(rankOf(99).name, '见习学员');
+  assert.equal(rankOf(100).name, '装机技师');
+  assert.equal(rankOf(200).name, '硬件工匠');
+  assert.equal(rankOf(300).name, '课程导师');
+  assert.equal(rankOf(400).name, '硬件大师');
+  assert.equal(rankOf(400).next, null);
+  assert.equal(rankOf(400).progress, 1);
+  assert.equal(rankOf(150).progress, 0.5);
+  assert.equal(rankOf(150).toNext, 50);
+  assert.equal(rankOf(-5).name, '见习学员', '负 XP 视为 0');
+});
+
+test('G4 全部重置清空练习进度；单环节重置保留练习进度', () => {
+  const done = run(createState(), [...introDone, ...buildDone]).state;
+  assert.equal(done.guild.xp, 200);
+
+  const resetOne = apply(done, { type: 'reset', lesson: 'build' });
+  assert.equal(resetOne.state.guild.xp, 200, '只重置一个工位不动练习进度');
+  assert.equal(completion(resetOne.state).build, false);
+
+  const resetAll = apply(done, { type: 'reset', lesson: 'all' });
+  assert.equal(resetAll.state.guild.xp, 0);
+  assert.deepEqual(resetAll.state.guild.awarded, {});
+});
+
+test('G5 奖励对象带上了环节名、XP 与晋升信息', () => {
+  const result = apply(run(createState(), introDone.slice(0, -1)).state, introDone[introDone.length - 1]);
+  assert.equal(result.reward.quests[0], '识器之眼');
+  assert.equal(result.reward.xp, 100);
+  assert.equal(result.reward.rankBefore.name, '见习学员');
+  assert.equal(result.reward.rankAfter.name, '装机技师');
+  assert.equal(result.reward.rankedUp, true);
+});
+

@@ -1,6 +1,6 @@
 # In this life I have infinite tokens.
 
-> **仓库当前状态：协作规则 + 一个 demo 模块。**
+> **仓库当前状态：协作规则 + 两个可跑的模块。**
 > 上一版原型——AI 历史沙盘 `worldsim`（agent 通信 / 记忆 / 队列）——连同它的设计文档
 > `docs/worldsim-mvp.md` 已于 2026-11-25 清空；更早的 C++/Qt 实现、Node 后端、设计稿与截图
 > 也已经从工作区移除。所有旧内容都留在 git 历史里，需要时用 `git log --all --oneline` 找到 SHA 再翻。
@@ -9,8 +9,9 @@
 >
 > - [apps/pc-builder](apps/pc-builder/README.md)：**3D 装机模拟器 demo**（Electron + Three.js），
 >   拖拽装机、按厂商筛选、参数面板、兼容性检查与综合评分。
-> - [apps/hardware-course](apps/hardware-course/README.md)：**硬件认知与装机练习**（Electron + 原生 JS
->   的四环节模拟课，触屏优先、状态驱动通关、离线可演示；仅模拟，不连接真实设备）。
+> - [apps/hardware-course](apps/hardware-course/README.md)：**硬件认知与装机练习**（三渲二 · 完整 3D 课程，
+>   Electron + Three.js + 自定义 GLSL：四个环节各一间 3D 凹间，卡通分段着色、屏幕空间描边、泛光与运镜；
+>   点画面里的东西就能操作，触屏优先、键盘等价、离线可演示；仅模拟，不连接真实设备）。
 >
 > 剩下的部分只讲「怎么协作」：
 >

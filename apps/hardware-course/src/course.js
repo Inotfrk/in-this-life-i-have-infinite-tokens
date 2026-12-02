@@ -1,15 +1,17 @@
 /**
- * 硬件课程与装机模拟：状态机（纯函数，可单测）。
+ * Hardware Course · 硬件课：状态机（纯函数，可单测）。
  *
- * 依据文档《01｜硬件课程与装机模拟 Agent 项目文档》第 3 节的「最小可交付切片」：
- * 认识电脑 → 虚拟连线 → 保养判断 → 虚拟装机，四个环节都靠「拿起 / 放置 / 插拔 / 擦拭」
- * 这些模拟动作推进；答题、看说明、点「下一步」都不产生完成标记，也不存在「跳过」动作。
+ * 在《01｜硬件课程与装机模拟 Agent 项目文档》第 3 节的四个环节之上，
+ * 加了一层「课程环节」：每个环节对应一条进度，完成时记 XP 与徽章，按 XP 升等级。
+ * 四个环节都靠「拿起 / 放置 / 插拔 / 擦拭」这些模拟动作推进；
+ * 答题、看说明、点「下一步」都不产生完成标记，也不存在「跳过」动作。
  *
  * 约定：
  * - 状态全部在内存里，重置即重建；不读写 localStorage、不发请求；
  * - 每件组件都有稳定 id、中文名称、通俗用途、示意参数与「示意价格：未设定」；
- * - 动作 = { type, ... }，apply() 返回新的 state 与一条反馈 { kind, text }；
- * - 完成判定只看模拟状态，不看反馈文本、不看是否点过说明。
+ * - 动作 = { type, ... }，apply() 返回新的 state、一条反馈 { kind, text } 与本次奖励；
+ * - 完成判定只看模拟状态，不看反馈文本、不看是否点过说明；
+ * - 奖励只发一次：拆掉重装不会重复加 XP，只有「全部重置」会把练习进度一起清空。
  */
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -20,6 +22,47 @@ export const LESSONS = [
   { id: 'care', title: '保养判断', icon: '🧽' },
   { id: 'build', title: '虚拟装机', icon: '🧩' }
 ];
+
+// ---------------------------------------------------------------- 课程进度
+
+/** 四个环节：与环节一一对应，完成条件仍然只看 completion() */
+export const PROGRESS = {
+  xpPerQuest: 100,
+  quests: {
+    intro: { id: 'intro', code: '环节 Ⅰ', title: '识器之眼', brief: '把桌面上的设备认全，把内部件分进正确的箱子。', xp: 100 },
+    connect: { id: 'connect', code: '环节 Ⅱ', title: '接线之手', brief: '把电脑和游戏主机分别接到显示器上。', xp: 100 },
+    care: { id: 'care', code: '环节 Ⅲ', title: '护屏之心', brief: '关机断电，用正确的工具和力度把屏幕擦干净。', xp: 100 },
+    build: { id: 'build', code: '环节 Ⅳ', title: '装机之魂', brief: '把 CPU、内存、显卡放进各自该去的槽位。', xp: 100 }
+  },
+  ranks: [
+    { id: 'novice', name: '见习学员', minXp: 0, title: '刚在门口报到的学员' },
+    { id: 'tinker', name: '装机技师', minXp: 100, title: '第一台机器已经能独立装好' },
+    { id: 'artisan', name: '硬件工匠', minXp: 200, title: '每一条线都知道该去哪' },
+    { id: 'master', name: '课程导师', minXp: 300, title: '硬件知识随手可取' },
+    { id: 'legend', name: '硬件大师', minXp: 400, title: '四个环节都完成了' }
+  ]
+};
+
+/** 由 XP 取当前等级与下一级（纯函数，界面与自检共用） */
+export function rankOf(xp = 0) {
+  const safeXp = Number.isFinite(xp) ? Math.max(0, xp) : 0;
+  let index = 0;
+  PROGRESS.ranks.forEach((rank, i) => {
+    if (safeXp >= rank.minXp) index = i;
+  });
+  const rank = PROGRESS.ranks[index];
+  const next = PROGRESS.ranks[index + 1] ?? null;
+  const span = next ? next.minXp - rank.minXp : 1;
+  return {
+    ...rank,
+    index,
+    xp: safeXp,
+    next,
+    // 0~1：距离下一级的进度（满级固定 1）
+    progress: next ? Math.min(1, Math.max(0, (safeXp - rank.minXp) / span)) : 1,
+    toNext: next ? Math.max(0, next.minXp - safeXp) : 0
+  };
+}
 
 export const DESK_DEVICES = ['monitor', 'host', 'keyboard', 'mouse'];
 
@@ -140,6 +183,11 @@ export function createState() {
       installed: {},
       undo: []
     },
+    guild: {
+      xp: 0,
+      awarded: {}   // lessonId -> true，奖励只发一次
+    },
+    lastReward: null,
     feedback: { kind: 'info', text: '先拿起一件部件，再点它该去的位置。' }
   };
 }
@@ -216,14 +264,43 @@ export function progressOf(state) {
 // ---------------------------------------------------------------- 动作
 
 /**
- * 执行一个动作。
- * @returns {{state: object, feedback: {kind: 'ok'|'error'|'info', text: string}}}
+ * 执行一个动作，并在状态真正达标时结算课程环节。
+ * @returns {{state: object, feedback: {kind: 'ok'|'error'|'info', text: string}, reward: null|object}}
  */
 export function apply(state, action) {
   const next = clone(state);
   const result = reduce(next, action ?? {});
-  next.feedback = result;
-  return { state: next, feedback: result };
+  const before = rankOf(next.guild.xp);
+
+  const done = completion(next);
+  const gained = [];
+  for (const lesson of LESSONS) {
+    if (!done[lesson.id] || next.guild.awarded[lesson.id]) continue;
+    const quest = PROGRESS.quests[lesson.id];
+    next.guild.awarded[lesson.id] = true;
+    next.guild.xp += quest.xp;
+    gained.push(quest);
+  }
+
+  let reward = null;
+  if (gained.length) {
+    const after = rankOf(next.guild.xp);
+    const xp = gained.reduce((sum, quest) => sum + quest.xp, 0);
+    const names = gained.map((quest) => '「' + quest.title + '」').join('、');
+    next.feedback = say('ok', result.text + ' 课程记下了环节' + names + '，+' + xp + ' XP。'
+      + (after.index > before.index ? ' 晋升为「' + after.name + '」。' : ''));
+    reward = {
+      quests: gained.map((quest) => quest.title),
+      xp,
+      rankBefore: before,
+      rankAfter: after,
+      rankedUp: after.index > before.index
+    };
+  } else {
+    next.feedback = result;
+  }
+  next.lastReward = reward;
+  return { state: next, feedback: next.feedback, reward };
 }
 
 function reduce(state, action) {

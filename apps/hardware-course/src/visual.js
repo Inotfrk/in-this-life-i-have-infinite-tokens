@@ -1,19 +1,40 @@
 /**
- * 状态 → 画面：把课程状态翻译成「3D 里该显示什么」的纯数据。
+ * 状态 → 画面：把课程进度翻译成「3D 里该显示什么」的纯数据。
  *
  * 这样三渲二场景可以独立实现/替换，而映射关系能在 node 里单测（不需要 WebGL）。
  */
-import { completion } from './course.js';
+import { completion, rankOf, PROGRESS, LESSONS } from './course.js';
 
 export function visualState(state) {
   const links = state.connect.linksByScene[state.connect.scene] ?? [];
+  const rank = rankOf(state.guild?.xp ?? 0);
   return {
     lesson: state.lesson,
     done: completion(state),
+    guild: {
+      xp: state.guild?.xp ?? 0,
+      rank: {
+        id: rank.id,
+        name: rank.name,
+        index: rank.index,
+        progress: rank.progress,
+        toNext: rank.toNext,
+        next: rank.next ? { name: rank.next.name, minXp: rank.next.minXp } : null
+      },
+      awarded: { ...(state.guild?.awarded ?? {}) }
+    },
+    quests: LESSONS.map((lesson) => ({
+      id: lesson.id,
+      code: PROGRESS.quests[lesson.id].code,
+      title: PROGRESS.quests[lesson.id].title,
+      brief: PROGRESS.quests[lesson.id].brief,
+      xp: PROGRESS.quests[lesson.id].xp,
+      done: Boolean(state.guild?.awarded?.[lesson.id]),
+      cleared: Boolean(completion(state)[lesson.id])
+    })),
     intro: {
       picked: state.intro.picked,
       pickedCard: state.intro.pickedCard,
-      // 桌面位置 → 设备
       desk: Object.fromEntries(Object.entries(state.intro.desk)),
       placed: Object.values(state.intro.desk),
       labels: Object.fromEntries(Object.entries(state.intro.labels).map(([device, label]) => [device, label === device])),

@@ -70,3 +70,43 @@ test('画面映射：装机槽位', () => {
   assert.deepEqual(visual.build.installed, { cpu: true });
   assert.equal(visual.build.selected, null);
 });
+
+// ---------------------------------------------------------------- 课程进度（新增）
+
+test('进度映射：初始等级、XP 与四个环节状态', () => {
+  const visual = visualState(createState());
+  assert.equal(visual.guild.xp, 0);
+  assert.equal(visual.guild.rank.name, '见习学员');
+  assert.equal(visual.guild.rank.next.name, '装机技师');
+  assert.equal(visual.quests.length, 4);
+  assert.ok(visual.quests.every((quest) => quest.done === false));
+  assert.equal(visual.quests[0].title, '识器之眼');
+});
+
+test('进度映射：完成环节后 XP、等级与结算标记同步', () => {
+  let state = createState();
+  const introDone = [
+    ['intro-pick', { id: 'monitor' }], ['intro-place', { slot: 'monitor' }],
+    ['intro-pick', { id: 'host' }], ['intro-place', { slot: 'host' }],
+    ['intro-pick', { id: 'keyboard' }], ['intro-place', { slot: 'keyboard' }],
+    ['intro-pick', { id: 'mouse' }], ['intro-place', { slot: 'mouse' }],
+    ['intro-pick-label', { device: 'monitor' }], ['intro-label', { label: 'monitor' }],
+    ['intro-pick-label', { device: 'host' }], ['intro-label', { label: 'host' }],
+    ['intro-pick-label', { device: 'keyboard' }], ['intro-label', { label: 'keyboard' }],
+    ['intro-pick-label', { device: 'mouse' }], ['intro-label', { label: 'mouse' }],
+    ['intro-pick-card', { id: 'cpu' }], ['intro-drop-card', { bin: 'compute' }],
+    ['intro-pick-card', { id: 'ram' }], ['intro-drop-card', { bin: 'memory' }],
+    ['intro-pick-card', { id: 'gpu' }], ['intro-drop-card', { bin: 'graphics' }],
+    ['intro-pick-card', { id: 'storage' }], ['intro-drop-card', { bin: 'longterm' }]
+  ];
+  for (const [type, extra] of introDone) state = apply(state, { type, ...extra }).state;
+
+  const visual = visualState(state);
+  assert.equal(visual.guild.xp, 100);
+  assert.equal(visual.guild.rank.name, '装机技师');
+  assert.equal(visual.quests.find((quest) => quest.id === 'intro').done, true);
+  assert.equal(visual.quests.find((quest) => quest.id === 'intro').cleared, true);
+  assert.equal(visual.quests.find((quest) => quest.id === 'build').done, false);
+  assert.equal(visual.done.intro, true);
+});
+

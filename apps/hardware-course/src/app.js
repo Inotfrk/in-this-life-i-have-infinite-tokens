@@ -1,5 +1,5 @@
 /**
- * 渲染层：把 course.js 的状态画成卡通界面，并把「点一下拿起、点一下放下」翻译成动作。
+ * 渲染层：把 course.js 的状态画成课程界面，并把「点一下拿起、点一下放下」翻译成动作。
  *
  * 交互硬约束（文档第 3 节）：
  * - 主路径是点选 → 点目标，不要求拖拽，也不依赖悬停；
@@ -7,23 +7,26 @@
  * - 触控目标不小于 44×44 CSS px（见 styles.css 的 --tap）；
  * - 状态只用图标 + 文字双通道表达，不只靠颜色；
  * - 没有「跳过」「直接完成」入口；重置重建全部状态。
+ *
+ * 3D 部分在 world.js：自定义 shader 的三渲二世界，点画面里的东西 = 执行同一个动作。
  */
 
 import {
   BINS, BUILD_INFO, BUILD_PARTS, BUILD_SLOTS, CABLES, CARDS, CARD_INFO,
-  DESK_DEVICES, DESK_SLOTS, DEVICES, LESSONS, SCENES, TOOLS, ZONES,
-  apply, completion, createState, portState, progressOf
+  DESK_DEVICES, DESK_SLOTS, DEVICES, PROGRESS, LESSONS, SCENES, TOOLS, ZONES,
+  apply, completion, createState, portState, progressOf, rankOf
 } from './course.js';
-import * as THREE from 'three';
-import { createDiorama } from './diorama.js';
+import { createWorld } from './world.js';
 import { visualState } from './visual.js';
+
+const params = new URLSearchParams(location.search);
 
 let state = createState();
 let lastCompleted = completion(state);
 
 const stageEl = document.getElementById('stage');
 const controlsEl = document.getElementById('controls');
-const canvasEl = document.getElementById('dioramaCanvas');
+const canvasEl = document.getElementById('worldCanvas');
 const hoverHint = document.getElementById('hoverHint');
 const drawerEl = document.getElementById('drawer');
 const btnDrawer = document.getElementById('btnDrawer');
@@ -35,36 +38,42 @@ const navEl = document.getElementById('nav');
 const chipsEl = document.getElementById('chips');
 const progressEl = document.getElementById('progressText');
 const resetLessonBtn = document.getElementById('btnResetLesson');
+const rankNameEl = document.getElementById('rankName');
+const rankXpEl = document.getElementById('rankXp');
+const rankTitleEl = document.getElementById('rankTitle');
+const xpFillEl = document.getElementById('xpFill');
+const questCardEl = document.getElementById('questCard');
+const toastEl = document.getElementById('toast');
 
 const act = (type, extra = {}) => `data-act='${JSON.stringify({ type, ...extra })}'`;
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pressed = (flag) => (flag ? 'aria-pressed="true"' : 'aria-pressed="false"');
 
-/** 三渲二小剧场：WebGL 不可用时为 null，界面自动退回纯 DOM */
-let diorama = null;
-let dioramaError = null;
+/** 三渲二 3D 世界：WebGL 不可用时为 null，界面自动退回纯 DOM */
+let world = null;
+let worldError = null;
 try {
-  diorama = createDiorama(document.getElementById('dioramaCanvas'));
+  world = createWorld(document.getElementById('worldCanvas'), { post: !params.has('nopost') });
 } catch (error) {
-  console.warn('[diorama] 初始化失败，退回纯界面', error);
-  diorama = null;
-  dioramaError = error && error.stack
+  console.warn('[world] 初始化失败，退回纯界面', error);
+  world = null;
+  worldError = error && error.stack
     ? String(error.stack).split('\n').slice(0, 4).join(' | ')
     : String(error);
 }
-if (!diorama) {
+if (!world) {
   stageEl.classList.add('no-webgl');
   if (hoverHint) {
-    hoverHint.textContent = dioramaError
-      ? '3D 初始化失败：' + dioramaError
+    hoverHint.textContent = worldError
+      ? '3D 初始化失败：' + worldError
       : '这个环境不支持 WebGL，已退回纯界面（用右下角操作面板）';
   }
   if (drawerEl) drawerEl.hidden = false;
 }
-window.addEventListener('resize', () => diorama?.resize());
+window.addEventListener('resize', () => world?.resize());
 // 画布尺寸随布局变化（旋转屏幕 / 面板收起）也要重新适配
 if (stageEl && typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(() => diorama?.resize()).observe(stageEl);
+  new ResizeObserver(() => world?.resize()).observe(stageEl);
 }
 
 // 操作面板：键盘 / 读屏 / 无 WebGL 时的备用入口
@@ -76,17 +85,19 @@ const setDrawer = (open) => {
 btnDrawer?.addEventListener('click', () => setDrawer(Boolean(drawerEl?.hidden)));
 btnDrawerClose?.addEventListener('click', () => setDrawer(false));
 
-// 直接在 3D 里点：射线拾取 → 执行同一个动作
+// 直接在 3D 里点：射线拾取 → 执行同一个动作（动作可以依赖当前状态：装上的部件点一下就是取下）
 canvasEl?.addEventListener('click', (event) => {
-  if (!diorama) return;
-  const hit = diorama.hitTest(event.clientX, event.clientY);
-  if (hit) dispatch(hit.action);
+  if (!world) return;
+  const hit = world.hitTest(event.clientX, event.clientY);
+  if (!hit) return;
+  const action = typeof hit.action === 'function' ? hit.action(state) : hit.action;
+  if (action) dispatch(action);
 });
 canvasEl?.addEventListener('pointermove', (event) => {
-  if (!diorama) return;
-  canvasEl.style.cursor = diorama.hover(event.clientX, event.clientY) ? 'pointer' : 'default';
+  if (!world) return;
+  canvasEl.style.cursor = world.hover(event.clientX, event.clientY) ? 'pointer' : 'default';
 });
-diorama?.onHover((label) => {
+world?.onHover((label) => {
   if (hoverHint) hoverHint.textContent = label ? '点它：' + label : '点画面里的东西就能操作';
 });
 
@@ -359,13 +370,16 @@ const BUILD_ICON = { cpu: '🧠', ram: '📏', gpu: '🎮' };
 
 function renderNav() {
   const { counts } = progressOf(state);
-  navEl.innerHTML = LESSONS.map((lesson, index) => {
-    const [done, total] = counts[lesson.id];
-    return `<button ${act('lesson', { id: lesson.id })} ${pressed(state.lesson === lesson.id)}
-      aria-label="${esc(lesson.title)}，进度 ${done}/${total}">
-      <span aria-hidden="true">${lesson.icon}</span>
-      <span>${index + 1}. ${esc(lesson.title)}</span>
-      <span class="n">${done}/${total}</span>
+  const done = completion(state);
+  navEl.innerHTML = LESSONS.map((lesson) => {
+    const [cDone, cTotal] = counts[lesson.id];
+    const quest = PROGRESS.quests[lesson.id];
+    const cleared = Boolean(done[lesson.id]);
+    return `<button class="quest ${state.lesson === lesson.id ? 'active' : ''} ${cleared ? 'cleared' : ''}" ${act('lesson', { id: lesson.id })} ${pressed(state.lesson === lesson.id)}
+      aria-label="${esc(quest.code)} ${esc(quest.title)}，进度 ${cDone}/${cTotal}${cleared ? '，已结算' : ''}">
+      <span class="q-code">${quest.code}</span>
+      <span class="q-title">${esc(quest.title)}</span>
+      <span class="q-meta"><span class="q-count">${cDone}/${cTotal}</span><span class="q-state">${cleared ? '✓ 已结算' : '进行中'}</span></span>
     </button>`;
   }).join('');
 }
@@ -377,10 +391,31 @@ function renderChips() {
     + `<span class="chip ${done.all ? 'done' : ''}">${done.all ? '🏁 整课完成' : '整课未完成'}</span>`;
 }
 
+function renderGuild() {
+  const rank = rankOf(state.guild.xp);
+  if (rankNameEl) rankNameEl.textContent = rank.name;
+  if (rankXpEl) rankXpEl.textContent = rank.next ? `${rank.xp} / ${rank.next.minXp} XP` : `${rank.xp} XP · 满级`;
+  if (rankTitleEl) rankTitleEl.textContent = rank.title;
+  if (xpFillEl) xpFillEl.style.width = `${Math.round(rank.progress * 100)}%`;
+
+  if (questCardEl) {
+    const quest = PROGRESS.quests[state.lesson];
+    const cleared = completion(state)[state.lesson];
+    const { counts } = progressOf(state);
+    const [done, total] = counts[state.lesson];
+    questCardEl.innerHTML = `<span class="q-code">${quest.code}</span>
+      <strong>${esc(quest.title)}</strong>
+      <p>${esc(quest.brief)}</p>
+      <span class="q-progress">${cleared ? '✓ 已结算' : '进行中'} · ${done}/${total}</span>`;
+  }
+}
+
 function renderPanel() {
   const text = LESSON_TEXT[state.lesson];
-  panelTitle.textContent = `${LESSONS.find((l) => l.id === state.lesson).title} · 说明`;
-  panelBody.innerHTML = text.body.map((p) => `<p>${esc(p)}</p>`).join('');
+  const quest = PROGRESS.quests[state.lesson];
+  panelTitle.textContent = `${quest.code} · ${quest.title}`;
+  panelBody.innerHTML = `<p class="brief">${esc(quest.brief)} 完成奖励：+${quest.xp} XP。</p>`
+    + text.body.map((p) => `<p>${esc(p)}</p>`).join('');
   panelBody.innerHTML += '<h3>操作提示</h3><ul class="hints">'
     + text.hints.map((hint) => `<li>${esc(hint)}</li>`).join('')
     + '</ul>';
@@ -408,6 +443,7 @@ function viewFor(lesson) {
 function render(options = {}) {
   renderNav();
   renderChips();
+  renderGuild();
   controlsEl.innerHTML = viewFor(state.lesson);
   renderPanel();
   renderProgress();
@@ -434,29 +470,21 @@ function render(options = {}) {
   }
   lastCompleted = done;
 
-  // 三渲二：把状态映射进小剧场（WebGL 不可用时 diorama 为 null）
-  if (diorama) {
+  // 三渲二：把状态映射进 3D 世界（WebGL 不可用时 world 为 null）
+  if (world) {
     try {
-      diorama.update(visualState(state));
-      // ?diag=1：把画布尺寸 / 相机参数写到提示条上，并把这一帧读回成 <img>
+      world.update(visualState(state));
+      // ?diag=1：把画布尺寸 / draw call / 着色器状态写到提示条上，并把这一帧读回成 <img>
       // （无头浏览器的页面截图抓不到 WebGL 内容，这样才看得到 3D 画面）
-      if (new URLSearchParams(location.search).has('diag') && hoverHint) {
-        const gl = diorama.renderer.getContext();
-        const size = new THREE.Vector2();
-        diorama.renderer.getDrawingBufferSize(size);
-        let visible = 0;
-        diorama.scene.traverse((node) => { if (node.isMesh && node.visible) visible += 1; });
-        hoverHint.textContent = 'diag ' + JSON.stringify({
-          buffer: [size.x, size.y],
-          css: [document.getElementById('dioramaCanvas').clientWidth, document.getElementById('dioramaCanvas').clientHeight],
-          frustum: [Math.round(diorama.camera.left), Math.round(diorama.camera.right), Math.round(diorama.camera.top)],
-          visible,
-          gl: gl.getParameter(gl.VERSION),
-          calls: diorama.renderer.info.render.calls
-        });
+      if (params.has('diag') && hoverHint) {
+        world.renderOnce();
+        const stats = world.stats();
+        const gl = world.renderer.getContext();
+        stats.gl = gl.getParameter(gl.VERSION);
+        stats.css = [canvasEl.clientWidth, canvasEl.clientHeight];
+        stats.outlines = world.shadeInfo.outlineCount;
+        hoverHint.textContent = 'diag ' + JSON.stringify(stats);
 
-        // 重新渲染一次再读像素，保证 buffer 没被清掉
-        diorama.renderer.render(diorama.scene, diorama.camera);
         const w = gl.drawingBufferWidth;
         const h = gl.drawingBufferHeight;
         const pixels = new Uint8Array(w * h * 4);
@@ -475,14 +503,14 @@ function render(options = {}) {
           shot = document.createElement('img');
           shot.id = 'diagShot';
           shot.alt = '3D 画面回读';
-          shot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f6f0e0;z-index:2';
+          shot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1620;z-index:2';
           stageEl.append(shot);
         }
         shot.src = flat.toDataURL('image/png');
       }
     } catch (error) {
-      console.warn('[diorama] 渲染失败，退回纯界面', error);
-      diorama = null;
+      console.warn('[world] 渲染失败，退回纯界面', error);
+      world = null;
       stageEl.classList.add('no-webgl');
       if (hoverHint) {
         hoverHint.textContent = '3D 渲染失败：' + (error && error.stack
@@ -499,15 +527,31 @@ function render(options = {}) {
   }
 }
 
+let toastTimer = null;
+
+/** 环节结算：3D 礼花 + 顶部晋升提示（奖励只由 course.js 结算，这里只负责表现） */
+function showReward(reward) {
+  world?.celebrate(reward);
+  if (!toastEl) return;
+  toastEl.hidden = false;
+  toastEl.className = 'toast show' + (reward.rankedUp ? ' rankup' : '');
+  toastEl.innerHTML = '<strong>环节完成</strong><span>' + reward.quests.map(esc).join(' / ')
+    + ' · +' + reward.xp + ' XP</span>'
+    + (reward.rankedUp ? '<em>晋升为「' + esc(reward.rankAfter.name) + '」</em>' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4600);
+}
+
 function dispatch(action) {
   const active = document.activeElement;
   const focusAct = active?.dataset?.act;
   const result = apply(state, action);
   state = result.state;
   render({ focusAct });
+  if (result.reward) showReward(result.reward);
 }
 
-// 所有可操作元素都走同一个委托：按钮自带文字，键盘 Tab / Enter 天然可用
+// 所有可操作元素都走同一个入口：按钮自带文字，键盘 Tab / Enter 天然可用
 document.addEventListener('click', (event) => {
   const el = event.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -547,7 +591,6 @@ const PREVIEW_SCRIPTS = {
 };
 
 // ?lesson=connect|care|build 直接切到某个环节（截图 / 验收用）
-const params = new URLSearchParams(location.search);
 if (params.has('lesson')) {
   const wanted = LESSONS.find((lesson) => lesson.id === params.get('lesson'));
   if (wanted) state = apply(state, { type: 'lesson', id: wanted.id }).state;
@@ -560,6 +603,9 @@ if (params.has('preview')) {
     state = apply(state, { type, ...extra }).state;
   }
 }
+
+// 带 lesson / preview 参数时直接落到目标机位，不要从上一个工位飞过来（截图与验收用）
+if (params.has('preview') || params.has('lesson')) world?.setLesson(state.lesson, true);
 
 render();
 
@@ -609,6 +655,11 @@ function runSelfTest() {
     send({ type: 'intro-drop-card', bin });
   }
   check('I1 四张卡片都投对箱', CARDS.every((card) => Boolean(state.intro.cards[card])) && completion(state).intro === true);
+
+  // G1 环节完成时结算 XP，且只结算一次
+  check('G1 环节完成结算 XP（+100）', state.guild.xp === 100 && state.guild.awarded.intro === true);
+  send({ type: 'intro-label', label: 'host' });
+  check('G1 重复动作不重复加 XP', state.guild.xp === 100);
 
   // I3/I4/I5 连线
   send({ type: 'lesson', id: 'connect' });
@@ -681,11 +732,33 @@ function runSelfTest() {
   check('I15 没有跳过与答题通关', before === false && completion(state).all === false);
 
   send({ type: 'build-select', part: 'gpu' });
+  const beforeReinstall = state.guild.xp;
   send({ type: 'build-place', slot: 'gpu' });
   check('I15 补回动作后整课完成', completion(state).all === true);
+  check('G2 拆装重装不重复结算 XP', state.guild.xp === beforeReinstall && state.guild.xp === 400);
+  check('G2 四个环节都已结算', LESSONS.every((lesson) => state.guild.awarded[lesson.id]));
+  check('G2 满 XP 是「硬件大师」', rankOf(state.guild.xp).name === '硬件大师' && rankOf(0).name === '见习学员');
+
+  // G3 3D：着色器编译 & 三渲二管线
+  if (world) {
+    check('G3 自定义 shader 全部编译通过', world.shaderErrors.length === 0, world.shaderErrors.join(' | ').slice(0, 120));
+    check('G3 三渲二描边已生成', world.shadeInfo.outlineCount > 20, 'outlines=' + world.shadeInfo.outlineCount);
+    const visual = visualState(state);
+    check('G3 状态映射带课程等级', visual.guild.rank.name === '硬件大师' && visual.quests.every((quest) => quest.done));
+
+    world.update(visual, { instant: true });
+    const probe = world.probeFirstHotspot();
+    const hit = probe ? world.hitTest(probe.x, probe.y) : null;
+    check('G3 射线拾取：点 3D 物体能命中热点', Boolean(hit), probe ? ('probe=' + probe.label + ' → ' + (hit ? hit.label : 'miss')) : 'no hotspot');
+    const missed = world.hitTest(4, 4);
+    check('G3 空白处不会误触热点', missed === null);
+  } else {
+    check('G3 3D 世界可用（无 WebGL 时本项不通过）', false, worldError ?? '');
+  }
 
   send({ type: 'reset', lesson: 'all' });
   check('I9 全部重置后清空完成标记', completion(state).all === false && state.care.powered === true);
+  check('G4 全部重置会清空练习进度', state.guild.xp === 0 && Object.keys(state.guild.awarded).length === 0);
 
   // 触控目标尺寸（I13）：先把操作面板打开，检查的是真实可见的按钮
   if (drawerEl) drawerEl.hidden = false;
@@ -704,6 +777,9 @@ function runSelfTest() {
 
   if (drawerEl) drawerEl.hidden = true;
 
+  // 自检跑完把相机拉回当前工位，别停在上一段运镜中间（截图验收用）
+  world?.setLesson(state.lesson, true);
+
   const failed = results.filter((r) => !r.ok);
   const summary = (failed.length ? 'COURSE_FAIL' : 'COURSE_PASS') + ' (' + (results.length - failed.length) + '/' + results.length + ')';
   console.log('[selftest] ' + summary);
@@ -711,7 +787,7 @@ function runSelfTest() {
   // 无头环境不一定抓得到 console，把结果也写进页面，截图即可验收
   const out = document.createElement('section');
   out.id = 'selftestOut';
-  out.style.cssText = 'margin:72px 16px 12px;padding:12px;border:2px solid #9fc4ac;border-radius:12px;background:#f3faf5;font:13px/1.6 monospace';
+  out.style.cssText = 'position:fixed;top:12px;right:12px;z-index:30;width:380px;max-height:86vh;overflow:auto;padding:12px;border:2px solid #9fc4ac;border-radius:12px;background:rgba(12,22,29,0.96);color:#d7f5ea;font:11px/1.55 monospace;box-shadow:0 18px 40px rgba(0,0,0,0.5)';
   out.innerHTML = '<strong>自检结果：' + summary + '</strong>'
     + '<ul style="margin:8px 0 0;padding-left:18px">'
     + results.map((r) => '<li>' + (r.ok ? 'ok' : 'FAIL') + ' · ' + String(r.name).replace(/[<>&]/g, '') + '</li>').join('')

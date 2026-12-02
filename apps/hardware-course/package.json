@@ -1,16 +1,16 @@
 {
   "name": "hardware-course",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "硬件认知与装机练习：四环节模拟课（仅模拟，不连接真实设备）",
+  "description": "硬件认知与装机练习：三渲二 · 完整 3D 四环节课程（仅模拟，不连接真实设备）",
   "main": "main.js",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && node scripts/start.mjs",
     "start:smoke": "npm run build && SMOKE=1 node scripts/start.mjs",
     "serve": "npm run build && python3 -m http.server 8099",
-    "test": "node --test",
-    "check:syntax": "node --check main.js && node --check src/course.js && node --check src/app.js && node --check scripts/build.mjs && node --check scripts/start.mjs"
+    "test": "node scripts/link-deps.mjs && node --test",
+    "check:syntax": "node --check main.js && node --check src/course.js && node --check src/visual.js && node --check src/shaders.js && node --check src/toon.js && node --check src/props.js && node --check src/world.js && node --check src/app.js && node --check scripts/build.mjs && node --check scripts/start.mjs && node --check scripts/link-deps.mjs"
   }
 }

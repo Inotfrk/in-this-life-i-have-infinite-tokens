@@ -3,30 +3,53 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>硬件认知与装机练习 · 模拟课</title>
+  <meta name="theme-color" content="#0b1620" />
+  <title>硬件认知与装机练习 · 三渲二 3D</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">🖥️</span>
-      <div>
-        <strong>硬件认知与装机练习</strong>
-        <small>仅模拟，不连接真实设备</small>
+  <main class="stage" id="stage" aria-label="三渲二 3D 硬件课堂">
+    <canvas id="worldCanvas" aria-hidden="true"></canvas>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="crest" aria-hidden="true">⚒</span>
+        <div>
+          <strong>HARDWARE COURSE</strong>
+          <small>硬件认知与装机练习 · 仅模拟，不连接真实设备</small>
+        </div>
       </div>
-    </div>
-    <div class="chips" id="chips" aria-label="完成情况"></div>
-    <button class="ghost" id="btnResetAll" data-act='{"type":"reset","lesson":"all"}'>全部重置</button>
-  </header>
 
-  <main class="world" id="stage" aria-label="三维模拟操作区">
-    <canvas id="dioramaCanvas" aria-hidden="true"></canvas>
+      <div class="rank" aria-label="学习等级">
+        <span class="rank-mark" aria-hidden="true">✦</span>
+        <div class="rank-body">
+          <div class="rank-line">
+            <strong id="rankName">见习学员</strong>
+            <span id="rankXp">0 / 100 XP</span>
+          </div>
+          <div class="xpbar" role="progressbar" aria-label="练习进度"><i id="xpFill"></i></div>
+          <small id="rankTitle">刚在门口报到的学员</small>
+        </div>
+      </div>
 
-    <nav class="hud-nav" id="nav" aria-label="四个环节"></nav>
+      <div class="chips" id="chips" aria-label="完成情况"></div>
+      <button class="ghost reset-all" id="btnResetAll" data-act='{"type":"reset","lesson":"all"}'>全部重置</button>
+    </header>
+
+    <nav class="quests" id="nav" aria-label="四个环节"></nav>
+
+    <section class="quest-card" id="questCard" aria-label="当前环节"></section>
 
     <p class="hud-hint" id="hoverHint">点画面里的东西就能操作</p>
 
-    <button class="hud-drawer-toggle" id="btnDrawer" aria-expanded="false" aria-controls="drawer">☰ 操作面板</button>
+    <div class="hud-feedback" id="feedback" role="status" aria-live="polite">先拿起一件部件，再点它该去的位置。</div>
+
+    <div class="bar">
+      <span id="progressText"></span>
+      <button class="ghost" id="btnResetLesson">重置本环节</button>
+    </div>
+
+    <button class="drawer-toggle" id="btnDrawer" aria-expanded="false" aria-controls="drawer">☰ 操作面板</button>
 
     <aside class="drawer" id="drawer" hidden aria-label="操作面板">
       <div class="drawer-head">
@@ -38,15 +61,8 @@
       <p class="safe">所有操作都发生在模拟界面里：不要照此拆装真实设备；遇到异常请停止并咨询厂商或专业人士。</p>
     </aside>
 
-    <div class="hud-feedback" id="feedback" role="status" aria-live="polite">先点一件部件，再点它该去的位置。</div>
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
   </main>
-
-  <footer class="bar">
-    <span id="progressText"></span>
-    <span class="bar-actions">
-      <button class="ghost" id="btnResetLesson">重置本环节</button>
-    </span>
-  </footer>
 
   <!-- esbuild 打好的单文件包；file:// 下比裸 ES module 稳（不受模块 CORS 限制） -->
   <script defer src="../dist/app.js"></script>
