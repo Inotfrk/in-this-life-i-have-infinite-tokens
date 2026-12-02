@@ -138,6 +138,14 @@ WORLDSIM_MODEL=deepseek-flash
 但把「单 AI + 标志位」换成了「多实例 + 每实例队列」，把向量库换成了可复现的关键词召回。
 逐条对照写在 [docs/worldsim-mvp.md](docs/worldsim-mvp.md)。
 
+## 客户端技术栈（已定）
+
+客户端已定用 **Godot 4.6-stable + GDScript**：日常在 Windows 上开发与测试，Docker 跑无头校验与单测，
+macOS 只在出 iOS 包时用一次。选型理由、目录约定、合并规矩、Mac 出包 runbook 见
+[docs/design-godot-4.6.md](docs/design-godot-4.6.md)。
+
+> 旧的 C++/Qt 客户端方案（[docs/design-cpp-qt.md](docs/design-cpp-qt.md)）已作废，仅作历史记录。
+
 ## 路线图
 
 1. **世界时钟**：现在是「轮次」，要换成日期 / 时辰与事件排期；

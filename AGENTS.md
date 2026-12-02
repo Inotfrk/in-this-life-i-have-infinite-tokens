@@ -207,6 +207,18 @@ gh pr merge --merge
   本机曾因无上限构建整机卡死；确实需要更多资源时用 `-Memory` / `-Cpus` 显式调；
 - 没有 Docker 或需要原生路径时，退回宿主机构建脚本，输出应与沙箱一致。
 
+### 4.1 客户端技术栈（2026-12-02 起，硬性）
+
+客户端统一用 **Godot 4.6-stable + GDScript**，完整规则见
+[docs/design-godot-4.6.md](docs/design-godot-4.6.md)。要点：
+
+- 工程在 `godot/`；场景必须是文本 `.tscn`，**禁止开启二进制资源序列化**；`godot/.godot/` 不入库。
+- 版本锁死 `4.6-stable`，导出模板同版本；升级先改规范文档，再全员同步。
+- **Windows 是唯一日常开发平台**；Docker 只跑无头校验（`godot --headless --path godot --script res://tests/run_tests.gd`）；
+  macOS 只用于 iOS 出包（Godot 导出 Xcode 工程 → 签名 → Archive → TestFlight），日常不依赖。
+- iOS 侧只用 GDScript（Godot 的 C# 在 iOS 上是 experimental）。
+- Godot 工程落地前，本仓库的可验证入口仍只有 worldsim 的 `python3 -m unittest discover -s tests`。
+
 ---
 
 ## 5. 提交信息
