@@ -439,3 +439,20 @@
   显卡长度与散热器高度直接改模型与碰撞盒，翻车组合（插槽 / 内存世代 / 电源功率 / 散热能力）
   都能真实报出来。
 
+
+### T-034 硬件认知与装机练习（四环节模拟课）
+
+- 状态：done
+- 目标分支：`lihaoyuan114-FedoraChan-physics`
+- 优先级：P1
+- 依赖：无
+- 涉及文件：`apps/hardware-course/`（`module.json`、`package.json`、`src/{index.html,styles.css,course.js,app.js}`、`tests/course.test.js`、`README.md`）
+- 验收：`cd apps/hardware-course && npm test` 14 项全绿；`npm run check:syntax` 成功；
+  浏览器 `?selftest=1` 页面底部显示 `COURSE_PASS (26/26)`
+- 说明：按《01｜硬件课程与装机模拟 Agent 项目文档》第 3 节最小切片实现四个环节
+  （认识电脑 / 虚拟连线 / 保养判断 / 虚拟装机）。触屏优先：点一下拿起、点一下放下，
+  没有任何一步必须拖拽；所有可操作对象都是 button（键盘 Tab + Enter 可用）；热区 ≥44px；
+  状态只用图标 + 文字；通关判定只读模拟状态，答题 / 看说明 / 切环节都不产生完成标记，
+  代码里没有「跳过」动作；离线、无请求、无本地存储、不保存进度。
+  iPad 实机（A10 / I12 / I14 / I16）与真实键盘回归尚未执行，按文档标「未验证」。
+

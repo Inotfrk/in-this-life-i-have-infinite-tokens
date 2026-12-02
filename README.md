@@ -9,6 +9,8 @@
 >
 > - [apps/pc-builder](apps/pc-builder/README.md)：**3D 装机模拟器 demo**（Electron + Three.js），
 >   拖拽装机、按厂商筛选、参数面板、兼容性检查与综合评分。
+> - [apps/hardware-course](apps/hardware-course/README.md)：**硬件认知与装机练习**（四环节模拟课，
+>   触屏优先、状态驱动通关、离线可演示；仅模拟，不连接真实设备）。
 >
 > 剩下的部分只讲「怎么协作」：
 >
