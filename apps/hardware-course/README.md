@@ -12,18 +12,44 @@
 
 ## 怎么跑
 
-页面是原生 ES module，需要走 http（`file://` 下浏览器会拦模块）：
+### Electron（和 pc-builder 一样的壳）
 
 ```bash
 cd apps/hardware-course
-npm run serve          # http://localhost:8099/index.html
+npm start              # 先 esbuild 打包 dist/app.js，再开 1280×900 的窗口
+npm run start:smoke    # 不弹窗，加载后截图到 smoke.png 再退出
+npm start -- --no-sandbox   # 容器 / 无沙箱环境
+```
+
+窗口只加载本地文件：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`、不挂菜单、
+不打开外链、不发网络请求；渲染进程 `console` 的 warn/error 会打到主进程输出。
+
+打包和启动脚本都**优先复用本目录的依赖**，没有就复用 `apps/pc-builder/node_modules`
+里已装好的 esbuild / electron，不为了跑 demo 去联网装 100MB：
+
+```text
+scripts/build.mjs   node_modules/.bin/esbuild → ../pc-builder/node_modules/.bin/esbuild → 报错并说明
+scripts/start.mjs   同上，找不到就退回 PATH 上的 electron
+```
+
+### 浏览器
+
+```bash
+npm run serve          # 先打包，再从仓库根目录起 http://localhost:8099/src/index.html
 npm test               # 状态机单测（node:test，离线）
 npm run check:syntax
 ```
 
-浏览器里加 `?selftest=1` 会在页面上按文档的 I1–I16 跑一遍可自动化的部分：
-**页面底部会出现「自检结果：COURSE_PASS (26/26)」和逐条 ok/FAIL 列表**（同时打控制台），
-截图即可验收。`?lesson=connect|care|build` 直接切到某个环节。
+页面加载的是 `../dist/app.js`（esbuild 的 IIFE 包），所以 `file://` 直接打开也能用——
+Electron 走的正是这条路径。
+
+调参：`?selftest=1` 跑自检、`?lesson=connect|care|build` 直接切环节。自检结果会
+**渲染在页面底部**（「自检结果：COURSE_PASS (26/26)」+ 逐条 ok/FAIL，同时打控制台），
+截图即可验收。
+
+> 本仓库的沙箱环境里 Electron 二进制起不来（直接 SIGTRAP，和 pc-builder 一样），
+> 所以 `npm run start:smoke` 的截图**未能在本环境验证**；`dist/app.js` 在 `file://` 下
+> 能正常渲染是实测过的（Firefox，同一套 file:// 加载路径）。
 
 ## 交互约定（对应文档第 3 节）
 

@@ -5,9 +5,10 @@
   "type": "app-module",
   "status": "demo",
   "description": "四个环节的硬件迷你课：认识电脑、虚拟连线、保养判断、虚拟装机。触屏优先（点选拿起 → 点目标放下），状态驱动通关，离线可演示。",
-  "entry": "src/index.html",
+  "entry": "main.js",
   "renderer": "src/index.html",
   "capabilities": [
+    "electron",
     "touch-first",
     "keyboard-accessible",
     "simulation-only",

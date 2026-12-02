@@ -446,9 +446,12 @@
 - 目标分支：`lihaoyuan114-FedoraChan-physics`
 - 优先级：P1
 - 依赖：无
-- 涉及文件：`apps/hardware-course/`（`module.json`、`package.json`、`src/{index.html,styles.css,course.js,app.js}`、`tests/course.test.js`、`README.md`）
-- 验收：`cd apps/hardware-course && npm test` 14 项全绿；`npm run check:syntax` 成功；
-  浏览器 `?selftest=1` 页面底部显示 `COURSE_PASS (26/26)`
+- 涉及文件：`apps/hardware-course/`（`main.js`、`module.json`、`package.json`、`scripts/{build,start}.mjs`、
+  `src/{index.html,styles.css,course.js,app.js}`、`tests/course.test.js`、`README.md`）
+- 验收：`cd apps/hardware-course && npm test` 14 项全绿；`npm run build`（esbuild 出 `dist/app.js`）与
+  `npm run check:syntax` 成功；浏览器 `?selftest=1` 页面底部显示 `COURSE_PASS (26/26)`；
+  Electron 壳（`main.js`）加载本地页面，`npm start` 起窗、`npm run start:smoke` 截图——
+  **本仓库沙箱里 Electron 二进制 SIGTRAP 起不来，截图未验证**
 - 说明：按《01｜硬件课程与装机模拟 Agent 项目文档》第 3 节最小切片实现四个环节
   （认识电脑 / 虚拟连线 / 保养判断 / 虚拟装机）。触屏优先：点一下拿起、点一下放下，
   没有任何一步必须拖拽；所有可操作对象都是 button（键盘 Tab + Enter 可用）；热区 ≥44px；
