@@ -14,4 +14,6 @@
 - **冲突**：遇到跨账号、跨主线（`develop` / `master`）的冲突，**不要 force push**，保留现场并提示用户去提 OA。
 - **存档**：`archive/<日期>` 是每周一 06:00 由 `.github/workflows/weekly-archive.yml` 自动生成的只读快照，
   所有人可读，只有拥有者能写；**不要在这些分支上提交或开 PR**（见 AGENTS.md 第 9 节）。
+- **客户端技术栈**：Godot 4.6-stable + GDScript（工程在 `game/`），Windows 日常开发、Docker 无头校验、macOS 只出 iOS 包；
+  规格见 [docs/tech-stack-godot.md](../docs/tech-stack-godot.md)，不要另起一套客户端方案。
 - **队列**：[TODO.md](../TODO.md) 是唯一待完成清单，夜间 / 空闲 agent 按其中协议领取 `queued` 任务执行。

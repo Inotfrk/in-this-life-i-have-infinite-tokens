@@ -82,6 +82,57 @@
   （文档 7.2 第 8 条：自动跟随系统 / 手动 / 两者都支持）。
   阻塞原因：需要先定切换方式与设置页的入口位置（文档 7.2 第 5 条），否则会返工。
 
+### T-032 建 Godot 4.6 工程骨架
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P0
+- 依赖：无
+- 涉及文件：`game/project.godot`、`game/scenes/main.tscn`、`game/scripts/`、`game/export_presets.cfg`、`.gitignore`
+- 验收：`godot --headless --path game --quit` 无报错；导出 Windows 包能双击启动进主场景
+- 说明：按 [docs/tech-stack-godot.md](docs/tech-stack-godot.md) 建目录；版本锁 `4.6-stable`；
+  视口按 iPad 的 4:3 设定；预设留 `Windows Desktop` 与 `iOS` 两套；`.godot/` 加进 `.gitignore`。
+
+### T-033 3渲2 着色器原型（toon + outline）
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P0
+- 依赖：T-032
+- 涉及文件：`game/shaders/toon_ramp.gdshader`、`game/shaders/outline.gdshader`、`game/scenes/shaders_demo.tscn`
+- 验收：Windows 上出三档光照的固定机位截图；描边宽度 / 颜色可调；截图存档进 `docs/screenshots/`
+- 说明：先做单角色赛璐璐分色 + 反向外扩描边，跑通再考虑屏幕空间描边与光影色阶。
+
+### T-034 Docker 无头校验与单测
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P1
+- 依赖：T-032
+- 涉及文件：`docker/Dockerfile`、`docker-compose.yml`、`game/addons/gut/`、`docs/tech-stack-godot.md`
+- 验收：`docker compose run --rm test` 全绿；容器内 `godot --headless` 能加载工程并跑完单测
+- 说明：镜像锁定 4.6；容器只做逻辑与加载校验，**不做 3渲2 画面验收**（无头渲染不可靠）。
+
+### T-035 Mac 出包 runbook 与首次真机冒烟
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P1
+- 依赖：T-032
+- 涉及文件：`docs/tech-stack-godot.md`（Runbook 章节）、`game/export_presets.cfg`
+- 验收：iPad 上装到 TestFlight 包并进入主场景；实际步骤与踩坑回写进 Runbook
+- 说明：借用组里那台 Mac 一次性把签名 / Xcode 版本 / 导出模板的坑踩完，之后只在里程碑出包。
+
+### T-036 worldsim 与 Godot 的对接协议
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P1
+- 依赖：无（可与 T-032 并行）
+- 涉及文件：`docs/`（新增协议文档）、`worldsim/`（可选 mock 服务）
+- 验收：写清 HTTP + JSON 接口（消息、快照、事件流）与错误约定；提供一个不联网的 mock 服务
+- 说明：客户端只依赖协议，不依赖 Python 实现；接口稳定后核心可迁 C++ / GDExtension。
+
 ## 记录待做（需要接功能，本阶段只登记不实现）
 
 > 以下条目**只把设计意图落到待办**，本阶段一律不实现。它们的详细背景见
