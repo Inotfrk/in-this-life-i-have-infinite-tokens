@@ -41,6 +41,7 @@
     </span>
   </footer>
 
-  <script type="module" src="./app.js"></script>
+  <!-- esbuild 打好的单文件包；file:// 下比裸 ES module 稳（不受模块 CORS 限制） -->
+  <script defer src="../dist/app.js"></script>
 </body>
 </html>
