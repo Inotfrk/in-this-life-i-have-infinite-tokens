@@ -462,3 +462,22 @@
   正交相机的 2D 视角小剧场，四个环节各一间房间，设备落位 / 线缆 / 屏幕分区 / 装机件全部由状态驱动；
   WebGL 不可用时退回纯 DOM，操作与通关判定不受影响。
 
+### T-035 硬件课升级为完整 3D 三渲二（自定义 GLSL + 四间 3D 凹间 + 练习等级）
+
+- 状态：done
+- 目标分支：`lihaoyuan114-FedoraChan-hardwarecourse`
+- 优先级：P1
+- 依赖：T-034
+- 涉及文件：`apps/hardware-course/`（新增 `src/{shaders,toon,props,world}.js`、`tests/shaders.test.js`、
+  `scripts/link-deps.mjs`；改写 `src/{app,course,visual,index.html,styles.css}`、`tests/{course,visual}.test.js`、
+  `src/toon.js`、`scripts/build.mjs`、`main.js`、`package.json`、`module.json`、`README.md`；删除 `src/diorama.js`）
+- 验收：`cd apps/hardware-course && npm test` **32/32**；`npm run build` 与 `npm run check:syntax` 通过；
+  浏览器 `?selftest=1` 输出 **COURSE_PASS (37/37)**（含 GLSL 编译、描边数、3D 射线命中、触控尺寸）；
+  `?diag=1` 回读的帧里 `shaderErrors=0`、`outlines=422`；Electron 窗口仍未在本沙箱验证（SIGTRAP）
+- 说明：把原来的 MeshToonMaterial + 正交小剧场升级成**完全自己写的 GLSL 管线**：半兰伯特 3 阶硬分段、
+  屏幕空间排线、卡通高光/轮廓光、屏幕空间等宽反向外壳描边、渐变天空、格纹地面、UnrealBloom +
+  暗角/纸纹后处理；四个环节各一间抬高的 3D 凹间（后墙 / 置物架 / 图纸 / 悬赏旗 / 讲台），
+  切换环节时相机沿 easeInOutCubic 飞过去。交互仍保持「点一下拿起、点一下放下」、键盘等价、44px 热区、
+  无跳过、离线与纯状态机；新增练习等级（四个环节各 +100 XP，只结算一次）与 3D 礼花/晋升提示。
+  合并时保留 `hardware-course` 模块 id 与原有四个环节，没有另起新模块。
+

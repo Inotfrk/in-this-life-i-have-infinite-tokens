@@ -1,7 +1,7 @@
 /**
  * Electron 主进程。
  *
- * 默认打开 1280×900 的窗口加载渲染进程；
+ * 默认打开 1360×920 的窗口加载渲染进程；
  * SMOKE=1 时不显示窗口，等页面加载后截图到 smoke.png 再退出，用于无人工验收；
  * COURSE_QUERY='selftest=1' 可以带上调试参数。
  *
@@ -25,12 +25,12 @@ async function createWindow() {
   Menu.setApplicationMenu(null);
 
   const win = new BrowserWindow({
-    width: 1280,
-    height: 900,
-    minWidth: 720,
-    minHeight: 560,
+    width: 1360,
+    height: 920,
+    minWidth: 760,
+    minHeight: 580,
     show: !SMOKE,
-    backgroundColor: '#f4f2ec',
+    backgroundColor: '#0b1620',
     title: '硬件认知与装机练习',
     webPreferences: {
       contextIsolation: true,
@@ -50,7 +50,7 @@ async function createWindow() {
   );
 
   if (SMOKE) {
-    await new Promise((resolve) => setTimeout(resolve, Number(process.env.COURSE_WAIT || 2500)));
+    await new Promise((resolve) => setTimeout(resolve, Number(process.env.COURSE_WAIT || 3800)));
     try {
       const image = await win.webContents.capturePage();
       await fs.writeFile(path.join(__dirname, 'smoke.png'), image.toPNG());
