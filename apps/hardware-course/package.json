@@ -1,0 +1,12 @@
+{
+  "name": "hardware-course",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "硬件认知与装机练习：四环节模拟课（仅模拟，不连接真实设备）",
+  "scripts": {
+    "test": "node --test",
+    "check:syntax": "node --check src/course.js && node --check src/app.js",
+    "serve": "python3 -m http.server 8099 --directory src"
+  }
+}
