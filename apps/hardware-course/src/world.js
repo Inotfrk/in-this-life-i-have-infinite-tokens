@@ -665,7 +665,7 @@ export function createWorld(canvas, options = {}) {
         group.add(P.rbox(3.2, 0.8, 3.2, 0x6f4a2f, x - 10 + i * 10, 41.4, -48, { r: 0.3 }));
       }
     }
-    for (const [x, hue] of [[-72, 0x2f6d5f], [0, 0x4a7fb5], [72, 0x2f6d5f]]) {
+    for (const [x, hue] of [[-72, 0x2f6d5f], [72, 0x2f6d5f]]) {
       group.add(P.rbox(34, 24, 1.2, 0xe3b04b, x, 66, -54.2, { r: 0.5 }));
       group.add(P.rbox(28, 18, 1.4, hue, x, 66, -53.6, { r: 0.3 }));
       group.add(P.rbox(20, 1.2, 1.6, 0xf4ead4, x, 70, -52.8, { r: 0.2 }));

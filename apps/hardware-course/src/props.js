@@ -483,11 +483,12 @@ export function pillar(height = 60) {
 
 export function banner(text, color = PALETTE.tealDeep) {
   const g = new THREE.Group();
-  g.add(rbox(22, 36, 1.2, color, 0, 20, 0, { r: 0.4 }));
-  const tag = textSprite(text, { bg: 'rgba(0,0,0,0)', color: '#f4ead4', border: 'rgba(0,0,0,0)', scale: 1.05, pad: 10 });
-  tag.position.set(0, 20, 0.9);
+  g.add(rbox(34, 40, 1.2, color, 0, 22, 0, { r: 0.4 }));
+  g.add(rbox(30, 0.8, 1.4, PALETTE.gold, 0, 40.6, 0, { r: 0.2 }));
+  const tag = textSprite(text, { bg: 'rgba(0,0,0,0)', color: '#fff6df', border: 'rgba(0,0,0,0)', scale: 1.35, pad: 10 });
+  tag.position.set(0, 23, 0.9);
   g.add(tag);
-  g.add(rbox(24, 1.4, 2, PALETTE.gold, 0, 39, 0, { r: 0.4 }));
+  g.add(rbox(36, 1.4, 2, PALETTE.gold, 0, 43, 0, { r: 0.4 }));
   return g;
 }
 
