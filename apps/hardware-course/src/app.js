@@ -23,11 +23,14 @@ let lastCompleted = completion(state);
 
 const stageEl = document.getElementById('stage');
 const controlsEl = document.getElementById('controls');
-const dioramaNote = document.getElementById('dioramaNote');
+const canvasEl = document.getElementById('dioramaCanvas');
+const hoverHint = document.getElementById('hoverHint');
+const drawerEl = document.getElementById('drawer');
+const btnDrawer = document.getElementById('btnDrawer');
+const btnDrawerClose = document.getElementById('btnDrawerClose');
 const panelBody = document.getElementById('panelBody');
 const panelTitle = document.getElementById('panelTitle');
 const feedbackEl = document.getElementById('feedback');
-const hintsEl = document.getElementById('hints');
 const navEl = document.getElementById('nav');
 const chipsEl = document.getElementById('chips');
 const progressEl = document.getElementById('progressText');
@@ -39,22 +42,53 @@ const pressed = (flag) => (flag ? 'aria-pressed="true"' : 'aria-pressed="false"'
 
 /** 三渲二小剧场：WebGL 不可用时为 null，界面自动退回纯 DOM */
 let diorama = null;
+let dioramaError = null;
 try {
   diorama = createDiorama(document.getElementById('dioramaCanvas'));
 } catch (error) {
   console.warn('[diorama] 初始化失败，退回纯界面', error);
   diorama = null;
+  dioramaError = error && error.stack
+    ? String(error.stack).split('\n').slice(0, 4).join(' | ')
+    : String(error);
 }
 if (!diorama) {
   stageEl.classList.add('no-webgl');
-  if (dioramaNote) dioramaNote.textContent = '这个环境不支持 WebGL，已退回纯界面';
+  if (hoverHint) {
+    hoverHint.textContent = dioramaError
+      ? '3D 初始化失败：' + dioramaError
+      : '这个环境不支持 WebGL，已退回纯界面（用右下角操作面板）';
+  }
+  if (drawerEl) drawerEl.hidden = false;
 }
 window.addEventListener('resize', () => diorama?.resize());
-// 画布尺寸随布局变化（旋转屏幕 / 面板折叠）也要重新适配
-const dioramaBox = document.getElementById('diorama');
-if (dioramaBox && typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(() => diorama?.resize()).observe(dioramaBox);
+// 画布尺寸随布局变化（旋转屏幕 / 面板收起）也要重新适配
+if (stageEl && typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => diorama?.resize()).observe(stageEl);
 }
+
+// 操作面板：键盘 / 读屏 / 无 WebGL 时的备用入口
+const setDrawer = (open) => {
+  if (!drawerEl) return;
+  drawerEl.hidden = !open;
+  btnDrawer?.setAttribute('aria-expanded', String(open));
+};
+btnDrawer?.addEventListener('click', () => setDrawer(Boolean(drawerEl?.hidden)));
+btnDrawerClose?.addEventListener('click', () => setDrawer(false));
+
+// 直接在 3D 里点：射线拾取 → 执行同一个动作
+canvasEl?.addEventListener('click', (event) => {
+  if (!diorama) return;
+  const hit = diorama.hitTest(event.clientX, event.clientY);
+  if (hit) dispatch(hit.action);
+});
+canvasEl?.addEventListener('pointermove', (event) => {
+  if (!diorama) return;
+  canvasEl.style.cursor = diorama.hover(event.clientX, event.clientY) ? 'pointer' : 'default';
+});
+diorama?.onHover((label) => {
+  if (hoverHint) hoverHint.textContent = label ? '点它：' + label : '点画面里的东西就能操作';
+});
 
 const LESSON_TEXT = {
   intro: {
@@ -347,10 +381,13 @@ function renderPanel() {
   const text = LESSON_TEXT[state.lesson];
   panelTitle.textContent = `${LESSONS.find((l) => l.id === state.lesson).title} · 说明`;
   panelBody.innerHTML = text.body.map((p) => `<p>${esc(p)}</p>`).join('');
-  hintsEl.innerHTML = text.hints.map((hint) => `<li>${esc(hint)}</li>`).join('');
+  panelBody.innerHTML += '<h3>操作提示</h3><ul class="hints">'
+    + text.hints.map((hint) => `<li>${esc(hint)}</li>`).join('')
+    + '</ul>';
   const feedback = state.feedback;
   feedbackEl.textContent = feedback.text;
-  feedbackEl.className = `feedback ${feedback.kind === 'ok' ? 'ok' : feedback.kind === 'error' ? 'error' : ''}`;
+  feedbackEl.className = 'hud-feedback'
+    + (feedback.kind === 'ok' ? ' ok' : feedback.kind === 'error' ? ' error' : '');
 }
 
 function renderProgress() {
@@ -403,13 +440,13 @@ function render(options = {}) {
       diorama.update(visualState(state));
       // ?diag=1：把画布尺寸 / 相机参数写到提示条上，并把这一帧读回成 <img>
       // （无头浏览器的页面截图抓不到 WebGL 内容，这样才看得到 3D 画面）
-      if (new URLSearchParams(location.search).has('diag') && dioramaNote) {
+      if (new URLSearchParams(location.search).has('diag') && hoverHint) {
         const gl = diorama.renderer.getContext();
         const size = new THREE.Vector2();
         diorama.renderer.getDrawingBufferSize(size);
         let visible = 0;
         diorama.scene.traverse((node) => { if (node.isMesh && node.visible) visible += 1; });
-        dioramaNote.textContent = 'diag ' + JSON.stringify({
+        hoverHint.textContent = 'diag ' + JSON.stringify({
           buffer: [size.x, size.y],
           css: [document.getElementById('dioramaCanvas').clientWidth, document.getElementById('dioramaCanvas').clientHeight],
           frustum: [Math.round(diorama.camera.left), Math.round(diorama.camera.right), Math.round(diorama.camera.top)],
@@ -438,8 +475,8 @@ function render(options = {}) {
           shot = document.createElement('img');
           shot.id = 'diagShot';
           shot.alt = '3D 画面回读';
-          shot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f6f0e0';
-          document.getElementById('diorama').append(shot);
+          shot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f6f0e0;z-index:2';
+          stageEl.append(shot);
         }
         shot.src = flat.toDataURL('image/png');
       }
@@ -447,7 +484,11 @@ function render(options = {}) {
       console.warn('[diorama] 渲染失败，退回纯界面', error);
       diorama = null;
       stageEl.classList.add('no-webgl');
-      if (dioramaNote) dioramaNote.textContent = '这个环境不支持 WebGL，已退回纯界面';
+      if (hoverHint) {
+        hoverHint.textContent = '3D 渲染失败：' + (error && error.stack
+          ? String(error.stack).split('\n').slice(0, 3).join(' | ')
+          : String(error));
+      }
     }
   }
 
@@ -646,7 +687,8 @@ function runSelfTest() {
   send({ type: 'reset', lesson: 'all' });
   check('I9 全部重置后清空完成标记', completion(state).all === false && state.care.powered === true);
 
-  // 触控目标尺寸（I13）
+  // 触控目标尺寸（I13）：先把操作面板打开，检查的是真实可见的按钮
+  if (drawerEl) drawerEl.hidden = false;
   render();
   const small = [...document.querySelectorAll('#stage button, #nav button')]
     .filter((el) => {
@@ -660,6 +702,8 @@ function runSelfTest() {
     .filter((el) => !(el.getAttribute('aria-label') || el.textContent.trim()));
   check('所有按钮都有可见文字或 aria-label', unlabelled.length === 0);
 
+  if (drawerEl) drawerEl.hidden = true;
+
   const failed = results.filter((r) => !r.ok);
   const summary = (failed.length ? 'COURSE_FAIL' : 'COURSE_PASS') + ' (' + (results.length - failed.length) + '/' + results.length + ')';
   console.log('[selftest] ' + summary);
@@ -667,7 +711,7 @@ function runSelfTest() {
   // 无头环境不一定抓得到 console，把结果也写进页面，截图即可验收
   const out = document.createElement('section');
   out.id = 'selftestOut';
-  out.style.cssText = 'margin:12px 16px;padding:12px;border:2px solid #9fc4ac;border-radius:12px;background:#f3faf5;font:13px/1.6 monospace';
+  out.style.cssText = 'margin:72px 16px 12px;padding:12px;border:2px solid #9fc4ac;border-radius:12px;background:#f3faf5;font:13px/1.6 monospace';
   out.innerHTML = '<strong>自检结果：' + summary + '</strong>'
     + '<ul style="margin:8px 0 0;padding-left:18px">'
     + results.map((r) => '<li>' + (r.ok ? 'ok' : 'FAIL') + ' · ' + String(r.name).replace(/[<>&]/g, '') + '</li>').join('')
