@@ -1,2 +1,7 @@
+node_modules/
+dist/
+smoke.png
 page-*.png
 shot-*.png
+.ffcheck/
+smoke.log
