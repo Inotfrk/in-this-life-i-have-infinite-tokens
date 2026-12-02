@@ -28,13 +28,24 @@ if (!esbuild) {
 }
 
 mkdirSync(path.join(root, 'dist'), { recursive: true });
-const result = spawnSync(esbuild, [
+
+// 三渲二要用 three：本目录没装就复用 pc-builder 的（离线优先，不自动联网）
+const threeCandidates = [
+  path.join(root, 'node_modules', 'three'),
+  path.join(root, '..', 'pc-builder', 'node_modules', 'three')
+];
+const threeDir = threeCandidates.find((candidate) => existsSync(candidate));
+const args = [
   path.join(root, 'src', 'app.js'),
   '--bundle',
   '--format=iife',
   '--target=chrome120',
   '--outfile=' + path.join(root, 'dist', 'app.js'),
   '--sourcemap'
-], { stdio: 'inherit' });
+];
+if (threeDir) args.push('--alias:three=' + threeDir);
+else console.warn('警告：没有找到 three，三渲二场景会被跳过（只能跑纯 DOM 版本）。');
+
+const result = spawnSync(esbuild, args, { stdio: 'inherit' });
 
 process.exit(result.status ?? 1);

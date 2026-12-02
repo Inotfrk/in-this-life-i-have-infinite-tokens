@@ -93,3 +93,14 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padd
   .board{grid-template-columns:1fr}
   .tools{grid-template-columns:1fr}
 }
+
+/* ---- 三渲二舞台 ---- */
+.stage{gap:12px}
+.diorama{position:relative;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#fcf8ee,#efe6d3);
+  border:1px solid var(--line);min-height:340px;aspect-ratio:16 / 6.2;flex:1 1 auto}
+.diorama canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.diorama-note{position:absolute;left:12px;bottom:10px;margin:0;font-size:11px;color:#8a8676;
+  background:#ffffffcc;border:1px solid #e6dfcd;border-radius:999px;padding:3px 10px;pointer-events:none}
+.stage.no-webgl .diorama{display:none}
+.controls{display:flex;flex-direction:column;gap:12px}
+@media (max-width:900px){.diorama,.diorama canvas{min-height:260px}}

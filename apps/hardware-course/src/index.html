@@ -22,7 +22,13 @@
   <nav class="lessons" id="nav" aria-label="四个环节"></nav>
 
   <main>
-    <section class="stage" id="stage" aria-label="模拟操作区"></section>
+    <section class="stage" id="stage" aria-label="模拟操作区">
+      <div class="diorama" id="diorama">
+        <canvas id="dioramaCanvas" aria-hidden="true"></canvas>
+        <p class="diorama-note" id="dioramaNote">三渲二 · 2D 视角 · 仅模拟</p>
+      </div>
+      <div class="controls" id="controls"></div>
+    </section>
     <aside class="panel">
       <h2 id="panelTitle">本环节说明</h2>
       <div class="panel-body" id="panelBody"></div>
