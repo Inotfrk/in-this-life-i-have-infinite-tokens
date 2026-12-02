@@ -14,11 +14,16 @@ import {
   DESK_DEVICES, DESK_SLOTS, DEVICES, LESSONS, SCENES, TOOLS, ZONES,
   apply, completion, createState, portState, progressOf
 } from './course.js';
+import * as THREE from 'three';
+import { createDiorama } from './diorama.js';
+import { visualState } from './visual.js';
 
 let state = createState();
 let lastCompleted = completion(state);
 
 const stageEl = document.getElementById('stage');
+const controlsEl = document.getElementById('controls');
+const dioramaNote = document.getElementById('dioramaNote');
 const panelBody = document.getElementById('panelBody');
 const panelTitle = document.getElementById('panelTitle');
 const feedbackEl = document.getElementById('feedback');
@@ -31,6 +36,25 @@ const resetLessonBtn = document.getElementById('btnResetLesson');
 const act = (type, extra = {}) => `data-act='${JSON.stringify({ type, ...extra })}'`;
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pressed = (flag) => (flag ? 'aria-pressed="true"' : 'aria-pressed="false"');
+
+/** 三渲二小剧场：WebGL 不可用时为 null，界面自动退回纯 DOM */
+let diorama = null;
+try {
+  diorama = createDiorama(document.getElementById('dioramaCanvas'));
+} catch (error) {
+  console.warn('[diorama] 初始化失败，退回纯界面', error);
+  diorama = null;
+}
+if (!diorama) {
+  stageEl.classList.add('no-webgl');
+  if (dioramaNote) dioramaNote.textContent = '这个环境不支持 WebGL，已退回纯界面';
+}
+window.addEventListener('resize', () => diorama?.resize());
+// 画布尺寸随布局变化（旋转屏幕 / 面板折叠）也要重新适配
+const dioramaBox = document.getElementById('diorama');
+if (dioramaBox && typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => diorama?.resize()).observe(dioramaBox);
+}
 
 const LESSON_TEXT = {
   intro: {
@@ -347,7 +371,7 @@ function viewFor(lesson) {
 function render(options = {}) {
   renderNav();
   renderChips();
-  stageEl.innerHTML = viewFor(state.lesson);
+  controlsEl.innerHTML = viewFor(state.lesson);
   renderPanel();
   renderProgress();
 
@@ -363,15 +387,69 @@ function render(options = {}) {
         : state.lesson === 'connect'
           ? '✅ 两个模拟场景都接通了：信号已接通（仅模拟，不指示拔插真实线缆）。'
           : '✅ 设备就位、标签正确、部件卡都投对箱：本环节完成。';
-    stageEl.prepend(banner);
+    controlsEl.prepend(banner);
   }
   if (done.all && !lastCompleted.all) {
     const banner = document.createElement('div');
     banner.className = 'done-banner';
     banner.textContent = '🏁 四个环节的模拟操作都完成了：这台「模拟电脑」可以收工（仅模拟练习，不代表真实机器可用）。';
-    stageEl.prepend(banner);
+    controlsEl.prepend(banner);
   }
   lastCompleted = done;
+
+  // 三渲二：把状态映射进小剧场（WebGL 不可用时 diorama 为 null）
+  if (diorama) {
+    try {
+      diorama.update(visualState(state));
+      // ?diag=1：把画布尺寸 / 相机参数写到提示条上，并把这一帧读回成 <img>
+      // （无头浏览器的页面截图抓不到 WebGL 内容，这样才看得到 3D 画面）
+      if (new URLSearchParams(location.search).has('diag') && dioramaNote) {
+        const gl = diorama.renderer.getContext();
+        const size = new THREE.Vector2();
+        diorama.renderer.getDrawingBufferSize(size);
+        let visible = 0;
+        diorama.scene.traverse((node) => { if (node.isMesh && node.visible) visible += 1; });
+        dioramaNote.textContent = 'diag ' + JSON.stringify({
+          buffer: [size.x, size.y],
+          css: [document.getElementById('dioramaCanvas').clientWidth, document.getElementById('dioramaCanvas').clientHeight],
+          frustum: [Math.round(diorama.camera.left), Math.round(diorama.camera.right), Math.round(diorama.camera.top)],
+          visible,
+          gl: gl.getParameter(gl.VERSION),
+          calls: diorama.renderer.info.render.calls
+        });
+
+        // 重新渲染一次再读像素，保证 buffer 没被清掉
+        diorama.renderer.render(diorama.scene, diorama.camera);
+        const w = gl.drawingBufferWidth;
+        const h = gl.drawingBufferHeight;
+        const pixels = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const flat = document.createElement('canvas');
+        flat.width = w;
+        flat.height = h;
+        const ctx = flat.getContext('2d');
+        const frame = ctx.createImageData(w, h);
+        for (let y = 0; y < h; y += 1) {
+          frame.data.set(pixels.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+        }
+        ctx.putImageData(frame, 0, 0);
+        let shot = document.getElementById('diagShot');
+        if (!shot) {
+          shot = document.createElement('img');
+          shot.id = 'diagShot';
+          shot.alt = '3D 画面回读';
+          shot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f6f0e0';
+          document.getElementById('diorama').append(shot);
+        }
+        shot.src = flat.toDataURL('image/png');
+      }
+    } catch (error) {
+      console.warn('[diorama] 渲染失败，退回纯界面', error);
+      diorama = null;
+      stageEl.classList.add('no-webgl');
+      if (dioramaNote) dioramaNote.textContent = '这个环境不支持 WebGL，已退回纯界面';
+    }
+  }
 
   if (options.focusAct) {
     const el = stageEl.querySelector(`[data-act='${options.focusAct}']`)
@@ -399,11 +477,47 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// ?preview=intro|connect|care|build：把某个环节驱动到一个展示用状态（截图 / 美术验收用）
+const PREVIEW_SCRIPTS = {
+  intro: [
+    ['intro-pick', { id: 'monitor' }], ['intro-place', { slot: 'monitor' }],
+    ['intro-pick', { id: 'host' }], ['intro-place', { slot: 'host' }],
+    ['intro-pick', { id: 'keyboard' }], ['intro-place', { slot: 'keyboard' }],
+    ['intro-pick', { id: 'mouse' }], ['intro-place', { slot: 'mouse' }],
+    ['intro-pick-label', { device: 'monitor' }], ['intro-label', { label: 'monitor' }],
+    ['intro-pick-label', { device: 'host' }], ['intro-label', { label: 'host' }],
+    ['intro-pick-card', { id: 'cpu' }], ['intro-drop-card', { bin: 'compute' }],
+    ['intro-pick-card', { id: 'ram' }], ['intro-drop-card', { bin: 'memory' }]
+  ],
+  connect: [
+    ['connect-cable', { cable: 'hdmi' }],
+    ['connect-port', { device: 'pc', port: 'hdmi' }],
+    ['connect-port', { device: 'monitor', port: 'hdmi' }]
+  ],
+  care: [
+    ['care-power', {}], ['care-unplug', {}], ['care-tool', { tool: 'microfiber' }],
+    ['care-strength', { strength: 'light' }],
+    ['care-wipe', { zone: 'top' }], ['care-wipe', { zone: 'mid' }]
+  ],
+  build: [
+    ['build-select', { part: 'cpu' }], ['build-place', { slot: 'cpu' }],
+    ['build-select', { part: 'ram' }], ['build-place', { slot: 'ram' }]
+  ]
+};
+
 // ?lesson=connect|care|build 直接切到某个环节（截图 / 验收用）
 const params = new URLSearchParams(location.search);
 if (params.has('lesson')) {
   const wanted = LESSONS.find((lesson) => lesson.id === params.get('lesson'));
   if (wanted) state = apply(state, { type: 'lesson', id: wanted.id }).state;
+}
+
+if (params.has('preview')) {
+  const lesson = params.get('preview');
+  state = apply(state, { type: 'lesson', id: lesson }).state;
+  for (const [type, extra] of PREVIEW_SCRIPTS[lesson] ?? []) {
+    state = apply(state, { type, ...extra }).state;
+  }
 }
 
 render();
@@ -558,11 +672,24 @@ function runSelfTest() {
     + '<ul style="margin:8px 0 0;padding-left:18px">'
     + results.map((r) => '<li>' + (r.ok ? 'ok' : 'FAIL') + ' · ' + String(r.name).replace(/[<>&]/g, '') + '</li>').join('')
     + '</ul>';
-  document.body.append(out);
+  // 放在导航下面，截图一眼就能看到（页面很长，放 body 末尾会被埋在下面）
+  const navRef = document.getElementById('nav');
+  if (navRef) navRef.after(out);
+  else document.body.append(out);
 
   render();
 }
 
 if (params.has('selftest')) {
-  runSelfTest();
+  try {
+    runSelfTest();
+  } catch (error) {
+    const box = document.createElement('pre');
+    box.id = 'selftestOut';
+    box.style.cssText = 'margin:12px 16px;padding:12px;border:2px solid #e0b6a2;border-radius:12px;background:#fcefe8;color:#8c3f22;white-space:pre-wrap;font:12px/1.6 monospace';
+    box.textContent = '自检出错：' + (error && error.stack ? error.stack : String(error));
+    const nav = document.getElementById('nav');
+    if (nav) nav.after(box);
+    console.error('[selftest] error', error);
+  }
 }
