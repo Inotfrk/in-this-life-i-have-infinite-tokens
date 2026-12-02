@@ -1,18 +1,19 @@
 /**
- * 三渲二 · 2D 视角的小剧场。
+ * 三渲二 · 全屏 3D 剧场。
  *
- * 四个环节各有一间「房间」，用正交相机正面看过去（没有透视，像插画），
- * 材质走卡通分段着色 + 反向外壳描边（see toon.js），桌面和道具都是程序化几何。
+ * 「整体都是三渲二」：四个环节各自是一整间房间，画布铺满整个工作区。
+ * 桌面上的设备、零件盘、分类箱、端口、工具、屏幕分区、主板槽位都是 3D 物体，
+ * 直接点它们就能操作（射线拾取）；DOM 只留 HUD、反馈与键盘/读屏用的操作面板。
  *
- * 只负责「画」：状态由 visualState(state) 映射进来，update() 改可见性、颜色和位置；
- * WebGL 不可用时 createDiorama 返回 null，界面退回纯 DOM 版本，不影响操作。
+ * 视觉：卡通分段着色（toon.js）+ 反向外壳描边 + 正交相机（2D 视角）+ 纸面房间。
  */
 import * as THREE from 'three';
 import { celShade } from './toon.js';
 
 const PALETTE = {
-  paper: 0xf6f0e0,
-  paperTop: 0xfcf8ee,
+  paper: 0xf3ecdb,
+  wall: 0xefe6d2,
+  wallTop: 0xf9f3e4,
   desk: 0xdcb98a,
   deskEdge: 0xb9885a,
   ink: 0x2a2721,
@@ -39,9 +40,7 @@ const ZONE_COLORS = {
   hazard: 0xa8433c
 };
 
-// ---------------------------------------------------------------- 小工具
-
-const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.04, ...extra });
+const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.04, ...extra });
 
 function box(w, h, d, color, x = 0, y = 0, z = 0, extra = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(color, extra));
@@ -61,7 +60,15 @@ function plane(w, h, color, x = 0, y = 0, z = 0) {
   return mesh;
 }
 
-/** 圆形渐变贴图：拿来做接地阴影 */
+function hitPad(w, h, x, y, z) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+
 function shadowTexture() {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -78,42 +85,47 @@ function shadowTexture() {
 }
 
 function contactShadow(w, d, x = 0, z = 0, opacity = 1) {
-  const material = new THREE.MeshBasicMaterial({
-    map: shadowTexture(), transparent: true, opacity, depthWrite: false
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, opacity, depthWrite: false })
+  );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.02, z);
   return mesh;
 }
 
-/** 文字标签贴纸（渲染成 canvas 贴图，不受字体环境影响） */
-function tagPlane(text, color = '#245a3b', bg = '#e9f5ec') {
+/** 面朝相机的文字贴纸：挂「主机」「放这里」「擦上区」这类标签 */
+function tagSprite(text, { bg = '#fffaf0', color = '#2a2721', border = '#cdbf9f', scale = 1 } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
+  const probe = canvas.getContext('2d');
+  const font = 'bold 44px "Noto Sans CJK SC", system-ui, sans-serif';
+  probe.font = font;
+  canvas.width = Math.max(96, Math.ceil(probe.measureText(text).width) + 44);
+  canvas.height = 92;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = bg;
-  const r = 26;
+  const r = 22;
   ctx.beginPath();
-  ctx.moveTo(r, 4);
-  ctx.arcTo(252, 4, 252, 92, r);
-  ctx.arcTo(252, 92, 4, 92, r);
-  ctx.arcTo(4, 92, 4, 4, r);
-  ctx.arcTo(4, 4, 252, 4, r);
+  ctx.moveTo(r, 3);
+  ctx.arcTo(canvas.width - 3, 3, canvas.width - 3, 89, r);
+  ctx.arcTo(canvas.width - 3, 89, 3, 89, r);
+  ctx.arcTo(3, 89, 3, 3, r);
+  ctx.arcTo(3, 3, canvas.width - 3, 3, r);
   ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 3;
+  ctx.stroke();
   ctx.fillStyle = color;
-  ctx.font = 'bold 44px "Noto Sans CJK SC", system-ui, sans-serif';
+  ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 52);
+  ctx.fillText(text, canvas.width / 2, 48);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 2;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(9, 3.4),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })
-  );
-  return mesh;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  sprite.scale.set((4.6 * canvas.width / canvas.height) * scale, 4.6 * scale, 1);
+  return sprite;
 }
 
 // ---------------------------------------------------------------- 道具
@@ -121,254 +133,396 @@ function tagPlane(text, color = '#245a3b', bg = '#e9f5ec') {
 const DEVICE_BUILDERS = {
   monitor() {
     const g = new THREE.Group();
-    g.add(box(16, 1.2, 10, PALETTE.body, 0, 0.6, 0));
-    g.add(box(2.4, 9, 2.4, PALETTE.bodyLight, 0, 5.4, 0));
-    g.add(box(34, 22, 1.8, PALETTE.body, 0, 21, 0));
-    const face = plane(31, 19, PALETTE.screenOff, 0, 21, 1);
+    g.add(box(18, 1.2, 11, PALETTE.body, 0, 0.6, 0));
+    g.add(box(2.6, 9, 2.6, PALETTE.bodyLight, 0, 5.4, 0));
+    g.add(box(38, 24, 1.8, PALETTE.body, 0, 22, 0));
+    const face = plane(34, 20, PALETTE.screenOff, 0, 22, 1);
     face.name = 'screenFace';
     face.userData.screenFace = true;
     g.add(face);
-    g.userData.size = [34, 32];
+    g.userData.top = 46;
     return g;
   },
   host() {
     const g = new THREE.Group();
-    g.add(box(18, 36, 20, PALETTE.body, 0, 18, 0));
-    g.add(box(16, 33, 0.8, PALETTE.bodyLight, 0, 18, 10.2));
-    g.add(box(1.4, 1.4, 0.6, PALETTE.accent, 7, 33, 10.6));
-    for (let i = 0; i < 3; i += 1) g.add(box(12, 0.8, 0.4, PALETTE.ink, 0, 8 + i * 3, 10.7));
-    g.userData.size = [18, 36];
+    g.add(box(20, 40, 22, PALETTE.body, 0, 20, 0));
+    g.add(box(18, 36, 0.8, PALETTE.bodyLight, 0, 20, 11.2));
+    g.add(box(1.6, 1.6, 0.6, PALETTE.accent, 7.6, 36, 11.6));
+    for (let i = 0; i < 3; i += 1) g.add(box(13, 0.9, 0.4, PALETTE.ink, 0, 9 + i * 3.2, 11.7));
+    g.userData.top = 46;
     return g;
   },
   keyboard() {
     const g = new THREE.Group();
-    g.add(box(34, 1.6, 11, PALETTE.keyDeep, 0, 0.8, 0));
+    g.add(box(38, 1.6, 12, PALETTE.keyDeep, 0, 0.8, 0));
     for (let row = 0; row < 3; row += 1) {
       for (let col = 0; col < 12; col += 1) {
-        g.add(box(2.2, 0.5, 2.4, PALETTE.key, -15 + col * 2.7, 1.7, -3 + row * 3));
+        g.add(box(2.3, 0.5, 2.6, PALETTE.key, -16.5 + col * 3, 1.7, -3.4 + row * 3.4));
       }
     }
-    g.userData.size = [34, 14];
+    g.userData.top = 16;
     return g;
   },
   mouse() {
     const g = new THREE.Group();
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(5, 18, 12), std(PALETTE.key));
-    shell.scale.set(0.8, 0.42, 1.2);
-    shell.position.y = 2.4;
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(5.4, 20, 14), std(PALETTE.key));
+    shell.scale.set(0.8, 0.44, 1.2);
+    shell.position.y = 2.6;
     g.add(shell);
-    g.add(box(1.2, 0.4, 3.4, PALETTE.keyDeep, 0, 4.6, -1));
-    g.userData.size = [10, 12];
+    g.add(box(1.2, 0.4, 3.6, PALETTE.keyDeep, 0, 5, -1));
+    g.userData.top = 16;
     return g;
   },
   laptop() {
     const g = new THREE.Group();
-    g.add(box(28, 1.4, 20, PALETTE.bodyLight, 0, 0.7, 0));
-    const lid = box(28, 17, 1.2, PALETTE.body, 0, 9.5, -9.4);
+    g.add(box(30, 1.4, 21, PALETTE.bodyLight, 0, 0.7, 0));
+    const lid = box(30, 18, 1.2, PALETTE.body, 0, 10, -10);
     lid.rotation.x = -0.22;
     g.add(lid);
-    g.add(plane(25, 15, PALETTE.screenOff, 0, 9.8, -8.6)).rotation.x = -0.22;
-    g.userData.size = [28, 22];
+    const face = plane(27, 16, PALETTE.screenOff, 0, 10.3, -9.2);
+    face.rotation.x = -0.22;
+    g.add(face);
+    g.userData.top = 30;
     return g;
   },
   console() {
     const g = new THREE.Group();
-    g.add(box(26, 7, 26, PALETTE.body, 0, 3.5, 0));
-    g.add(box(22, 1.2, 22, PALETTE.bodyLight, 0, 7.4, 0));
-    g.add(box(6, 0.8, 0.6, PALETTE.accent2, 0, 3.6, 13.2));
-    g.userData.size = [26, 8];
+    g.add(box(28, 8, 28, PALETTE.body, 0, 4, 0));
+    g.add(box(24, 1.2, 24, PALETTE.bodyLight, 0, 8.4, 0));
+    g.add(box(6, 0.8, 0.6, PALETTE.accent2, 0, 4, 14.2));
+    g.userData.top = 20;
     return g;
   }
 };
 
-function buildIntroRoom() {
+const DEVICE_NAMES = { host: '主机', monitor: '显示器', keyboard: '键盘', mouse: '鼠标', laptop: '笔记本' };
+
+function roomShell(group) {
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(360, 240), new THREE.MeshBasicMaterial({ color: PALETTE.wall }));
+  wall.position.set(0, 60, -62);
+  group.add(wall);
+  const band = new THREE.Mesh(new THREE.PlaneGeometry(360, 120), new THREE.MeshBasicMaterial({ color: PALETTE.wallTop }));
+  band.position.set(0, 150, -63);
+  group.add(band);
+  group.add(contactShadow(180, 96, 0, 6, 0.85));
+  group.add(box(150, 3, 60, PALETTE.desk, 0, -1.5, 6));
+  group.add(box(150, 1.2, 60, PALETTE.deskEdge, 0, -3.4, 6));
+}
+
+// ---------------------------------------------------------------- 房间
+
+function buildIntroRoom(hotspot) {
   const group = new THREE.Group();
-  const desk = new THREE.Group();
-  desk.add(box(120, 3, 56, PALETTE.desk, 0, -1.5, 8));
-  desk.add(box(120, 1.2, 56, PALETTE.deskEdge, 0, -3.4, 8));
-  desk.add(contactShadow(140, 74, 0, 8, 0.9));
-  group.add(desk);
+  roomShell(group);
 
   const spots = {
-    monitor: new THREE.Vector3(0, 0, -8),
-    host: new THREE.Vector3(-40, 0, -2),
-    keyboard: new THREE.Vector3(4, 0, 14),
-    mouse: new THREE.Vector3(28, 0, 15)
+    monitor: new THREE.Vector3(8, 0, -8),
+    host: new THREE.Vector3(-46, 0, -4),
+    keyboard: new THREE.Vector3(-6, 0, 14),
+    mouse: new THREE.Vector3(34, 0, 15)
   };
+  const trayZ = 34;
   const traySpots = {
-    host: new THREE.Vector3(-46, 0, 30),
-    monitor: new THREE.Vector3(-28, 0, 30),
-    keyboard: new THREE.Vector3(-10, 0, 30),
-    mouse: new THREE.Vector3(6, 0, 30),
-    laptop: new THREE.Vector3(22, 0, 30)
+    host: new THREE.Vector3(-54, 0, trayZ),
+    monitor: new THREE.Vector3(-32, 0, trayZ),
+    keyboard: new THREE.Vector3(-10, 0, trayZ),
+    mouse: new THREE.Vector3(10, 0, trayZ),
+    laptop: new THREE.Vector3(30, 0, trayZ)
   };
+
+  group.add(box(122, 1.6, 22, 0xe8dcc0, 0, 0.4, trayZ));
+  group.add(box(122, 0.6, 22, 0xd6c8a8, 0, -0.4, trayZ));
 
   const devices = {};
   const tags = {};
-  for (const [id, builder] of Object.entries(DEVICE_BUILDERS)) {
+  // 只摆桌面这一课用得到的五件（console 是连线课的道具，不进零件盘）
+  for (const id of ['monitor', 'host', 'keyboard', 'mouse', 'laptop']) {
+    const builder = DEVICE_BUILDERS[id];
     const mesh = builder();
-    mesh.name = 'device-' + id;
-    mesh.userData.from = id;
-    const start = traySpots[id] ?? new THREE.Vector3(30, 0, 30);
-    mesh.position.copy(start);
-    mesh.userData.home = spots[id] ? spots[id].clone() : null;
-    mesh.userData.tray = start.clone();
+    mesh.position.copy(traySpots[id]);
     group.add(mesh);
     devices[id] = mesh;
+    hotspot(mesh, { type: 'intro-pick', id }, DEVICE_NAMES[id]);
 
-    const tag = tagPlane({ host: '主机', monitor: '显示器', keyboard: '键盘', mouse: '鼠标', laptop: '笔记本' }[id]);
-    tag.position.set(start.x, (DEVICE_BUILDERS[id]().userData.size[1] ?? 20) + 8, start.z);
+    const tag = tagSprite(DEVICE_NAMES[id], { bg: '#e9f5ec', color: '#245a3b', border: '#9fc4ac', scale: 0.8 });
     tag.visible = false;
     group.add(tag);
     tags[id] = tag;
   }
 
-  // 桌面上的四个位置标记
   const marks = {};
   for (const [id, spot] of Object.entries(spots)) {
-    const mark = new THREE.Mesh(
-      new THREE.RingGeometry(7, 8.4, 28),
-      new THREE.MeshBasicMaterial({ color: 0xb9a98a, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(9, 11, 32),
+      new THREE.MeshBasicMaterial({ color: 0xbfae8c, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
     );
-    mark.rotation.x = -Math.PI / 2;
-    mark.position.set(spot.x, 0.05, spot.z);
-    group.add(mark);
-    marks[id] = mark;
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(spot.x, 0.06, spot.z);
+    group.add(ring);
+    const hint = tagSprite('放这里', { bg: '#f7f0dd', color: '#8a7a5c', border: '#cdbf9f', scale: 0.55 });
+    hint.position.set(spot.x, 4, spot.z);
+    hint.visible = false;
+    group.add(hint);
+    ring.userData.hint = hint;
+    marks[id] = ring;
+
+    const pad = hitPad(26, 26, spot.x, 1.2, spot.z);
+    pad.rotation.x = -Math.PI / 2;
+    group.add(pad);
+    hotspot(pad, { type: 'intro-place', slot: id }, '放到' + DEVICE_NAMES[id] + '位');
   }
 
-  return { group, devices, tags, marks, spots };
+  // 四个标签牌（墙上）
+  const labelSigns = {};
+  let index = 0;
+  for (const id of ['monitor', 'host', 'keyboard', 'mouse']) {
+    const sign = tagSprite(DEVICE_NAMES[id], { bg: '#e9f5ec', color: '#245a3b', border: '#9fc4ac', scale: 0.7 });
+    sign.position.set(-56 + index * 34, 46, -46);
+    sign.visible = false;
+    group.add(sign);
+    labelSigns[id] = sign;
+    const pad = hitPad(28, 10, sign.position.x, sign.position.y, sign.position.z);
+    pad.visible = false;
+    group.add(pad);
+    sign.userData.pad = pad;
+    hotspot(pad, { type: 'intro-label', label: id }, '贴标签：' + DEVICE_NAMES[id]);
+    index += 1;
+  }
+
+  // 部件卡（左侧竖排）+ 分类箱（右侧两列）
+  const cardInfo = {
+    cpu: ['CPU', 0xe8e2d2],
+    ram: ['内存', 0xd9e6ee],
+    gpu: ['显卡', 0xe4dbe8],
+    storage: ['硬盘', 0xe7e8d6]
+  };
+  const binInfo = { compute: '运算', memory: '暂存', graphics: '图形', longterm: '长期' };
+
+  const cards = {};
+  let cardIndex = 0;
+  for (const [id, [text, color]] of Object.entries(cardInfo)) {
+    const tile = box(12, 8, 1.4, color, -70, 12 + cardIndex * 11, -20);
+    group.add(tile);
+    const label = tagSprite(text, { scale: 0.5 });
+    label.position.set(-70, 12 + cardIndex * 11 + 7, -19);
+    group.add(label);
+    cards[id] = tile;
+    hotspot(tile, { type: 'intro-pick-card', id }, text);
+    cardIndex += 1;
+  }
+
+  const bins = {};
+  let binIndex = 0;
+  for (const [id, text] of Object.entries(binInfo)) {
+    const x = 76 + (binIndex % 2) * 22;
+    const y = 8 + Math.floor(binIndex / 2) * 20;
+    const bucket = box(18, 16, 16, 0xe6dcc6, x, 8, -14 + (binIndex % 2) * 26);
+    group.add(bucket);
+    const label = tagSprite(text, { scale: 0.5 });
+    label.position.set(x, 19, -14 + (binIndex % 2) * 26);
+    group.add(label);
+    bins[id] = bucket;
+    hotspot(bucket, { type: 'intro-drop-card', bin: id }, text + '箱');
+    void y;
+    binIndex += 1;
+  }
+
+  return { group, devices, tags, marks, spots, labelSigns, cards, bins };
 }
 
-function buildConnectRoom() {
+function buildConnectRoom(hotspot) {
   const group = new THREE.Group();
-  group.add(contactShadow(140, 90, 0, 4, 0.85));
-  group.add(box(130, 2.4, 66, PALETTE.desk, 0, -1.2, 6));
-  group.add(box(130, 1, 66, PALETTE.deskEdge, 0, -2.9, 6));
+  roomShell(group);
 
   const monitor = DEVICE_BUILDERS.monitor();
-  monitor.position.set(0, 0, -16);
+  monitor.position.set(8, 0, -12);
   group.add(monitor);
-  const screenFace = monitor.getObjectByName('screenFace');
-  if (screenFace) screenFace.material.color.set(PALETTE.screenOn);
+  const face = monitor.getObjectByName('screenFace');
+  if (face) face.material.color.set(PALETTE.screenOn);
 
   const pc = DEVICE_BUILDERS.host();
-  pc.position.set(-44, 0, 10);
+  pc.position.set(-54, 0, 8);
   group.add(pc);
-
-  const gameConsole = DEVICE_BUILDERS.console();
-  gameConsole.position.set(44, 0, 10);
-  group.add(gameConsole);
+  const consoleBox = DEVICE_BUILDERS.console();
+  consoleBox.position.set(54, 0, 8);
+  group.add(consoleBox);
 
   const portAnchor = {};
   const portMesh = {};
-  const addPort = (device, port, cable, x, y, z) => {
-    const mesh = box(4.6, 2.4, 0.8, PALETTE.boardSlot, x, y, z);
-    mesh.userData.device = device;
-    mesh.userData.port = port;
+  const addPort = (device, port, label, x, y, z) => {
+    const mesh = box(5.6, 3, 1, PALETTE.boardSlot, x, y, z);
     group.add(mesh);
     portMesh[device] = portMesh[device] ?? {};
     portMesh[device][port] = mesh;
     portAnchor[device] = portAnchor[device] ?? {};
-    portAnchor[device][port] = new THREE.Vector3(x, y, z + 1);
-    void cable;
+    portAnchor[device][port] = new THREE.Vector3(x, y, z + 1.5);
+
+    const pad = hitPad(11, 8, x, y, z + 1.8);
+    group.add(pad);
+    hotspot(pad, { type: 'connect-port', device, port }, label);
+
+    const tag = tagSprite(label, { scale: 0.42 });
+    tag.position.set(x, y + 5, z + 1.4);
+    group.add(tag);
   };
 
-  // 显示器：HDMI 在左、DP 在右
-  addPort('monitor', 'hdmi', 'hdmi', -6, 6, -14.2);
-  addPort('monitor', 'dp', 'dp', 6, 6, -14.2);
-  // 电脑：HDMI / DP
-  addPort('pc', 'hdmi', 'hdmi', -46, 6, 20.2);
-  addPort('pc', 'dp', 'dp', -40, 6, 20.2);
-  // 游戏主机：只有 HDMI
-  addPort('console', 'hdmi', 'hdmi', 40, 6, 23.2);
+  addPort('monitor', 'hdmi', 'HDMI', -8, 6, -13);
+  addPort('monitor', 'dp', 'DP', 10, 6, -13);
+  addPort('pc', 'hdmi', 'HDMI', -60, 8, 19);
+  addPort('pc', 'dp', 'DP', -50, 8, 19);
+  addPort('console', 'hdmi', 'HDMI', 48, 8, 22);
 
-  return { group, portAnchor, portMesh, cables: new THREE.Group(), monitor, pc, gameConsole };
-}
-
-function buildCareRoom() {
-  const group = new THREE.Group();
-  group.add(contactShadow(140, 90, 0, 4, 0.85));
-  group.add(box(130, 2.4, 66, PALETTE.desk, 0, -1.2, 6));
-  group.add(box(130, 1, 66, PALETTE.deskEdge, 0, -2.9, 6));
-
-  const monitor = DEVICE_BUILDERS.monitor();
-  monitor.position.set(-14, 0, -10);
-  group.add(monitor);
-
-  // 屏幕分三个区，颜色随清洁状态变化
-  const zones = {};
-  const zoneY = { top: 27.5, mid: 21, bottom: 14.5 };
-  for (const [id, y] of Object.entries(zoneY)) {
-    const zone = plane(29, 5.6, ZONE_COLORS.dirty, -14, y, 1.1);
-    zone.userData.zone = id;
-    group.add(zone);
-    zones[id] = zone;
-  }
-
-  // 电源键 + 指示灯
-  const powerButton = cyl(3.2, 1.4, PALETTE.bodyLight, 22, 0.7, 14, 24);
-  powerButton.rotation.x = 0;
-  group.add(powerButton);
-  const powerLed = cyl(1.1, 0.6, 0x6fbf8a, 22, 1.6, 14, 18);
-  group.add(powerLed);
-
-  // 插座 + 插头
-  const socket = box(10, 12, 3, 0xe6dfcd, 36, 6, 16);
-  group.add(socket);
-  const plug = box(6, 7, 2.4, PALETTE.body, 36, 6, 13.6);
-  group.add(plug);
-
-  // 工具架
-  const shelf = box(54, 2, 16, 0xe6dcc6, 0, 2, 28);
-  group.add(shelf);
-  const toolColors = { microfiber: 0x6f9f7f, spray: 0x7a9ac0, paper: 0xece5d4, corrosive: 0xb4552f };
-  const tools = {};
-  Object.entries(toolColors).forEach(([id, color], index) => {
-    const tool = box(8, 6, 8, color, -20 + index * 13, 6, 28);
-    tool.userData.tool = id;
-    group.add(tool);
-    tools[id] = tool;
+  // 线盒：两根线挂在左侧
+  const cables = { hdmi: null, dp: null };
+  [['hdmi', 0x2f6d4f], ['dp', 0x3f6d9c]].forEach(([id, color], i) => {
+    const spool = cyl(6, 2.4, color, -66, 10 + i * 16, 12, 24);
+    spool.rotation.x = Math.PI / 2;
+    group.add(spool);
+    const tag = tagSprite(id === 'hdmi' ? 'HDMI 线' : 'DP 线', { scale: 0.5 });
+    tag.position.set(-66, 10 + i * 16 + 8, 12);
+    group.add(tag);
+    cables[id] = spool;
+    hotspot(spool, { type: 'connect-cable', cable: id }, id.toUpperCase() + ' 线');
   });
 
-  return { group, zones, powerLed, powerButton, plug, socket, tools };
+  return { group, portAnchor, portMesh, cables: new THREE.Group(), monitor, pc, consoleBox, spools: cables };
 }
 
-function buildBuildRoom() {
+function buildCareRoom(hotspot) {
   const group = new THREE.Group();
-  group.add(contactShadow(140, 90, 0, 4, 0.85));
-  group.add(box(130, 2.4, 66, PALETTE.desk, 0, -1.2, 6));
-  group.add(box(130, 1, 66, PALETTE.deskEdge, 0, -2.9, 6));
+  roomShell(group);
 
-  // 简化主板：平放在桌上，三个槽位
-  const board = box(70, 1.6, 46, PALETTE.board, 0, 0.8, 4);
-  group.add(board);
-  const slots = {};
-  const slotLayout = {
-    cpu: { x: -22, z: 2, w: 14, d: 14 },
-    ram: { x: 2, z: 2, w: 5, d: 20 },
-    gpu: { x: 20, z: 10, w: 26, d: 8 }
+  const monitor = DEVICE_BUILDERS.monitor();
+  monitor.position.set(-20, 0, -10);
+  group.add(monitor);
+
+  const zones = {};
+  for (const [id, y] of Object.entries({ top: 29, mid: 22, bottom: 15 })) {
+    const zone = plane(33, 6, ZONE_COLORS.dirty, -20, y, 1.2);
+    group.add(zone);
+    zones[id] = zone;
+    const pad = hitPad(35, 7, -20, y, 1.7);
+    group.add(pad);
+    hotspot(pad, { type: 'care-wipe', zone: id }, '擦' + ({ top: '上', mid: '中', bottom: '下' }[id]) + '区');
+  }
+
+  group.add(cyl(3.8, 1.4, PALETTE.bodyLight, 26, 1.2, 12, 26));
+  const powerLed = cyl(1.3, 0.7, 0x6fbf8a, 26, 2.1, 12, 18);
+  group.add(powerLed);
+  const powerTag = tagSprite('电源', { scale: 0.5 });
+  powerTag.position.set(26, 8, 12);
+  group.add(powerTag);
+  const powerPad = hitPad(11, 11, 26, 4, 13);
+  group.add(powerPad);
+  hotspot(powerPad, { type: 'care-power' }, '电源键');
+
+  group.add(box(12, 16, 3, 0xe6dfcd, 50, 8, 14));
+  const plug = box(7, 8, 2.6, PALETTE.body, 50, 8, 11.2);
+  group.add(plug);
+  const plugTag = tagSprite('插头', { scale: 0.5 });
+  plugTag.position.set(50, 19, 13);
+  group.add(plugTag);
+  const plugPad = hitPad(14, 16, 50, 9, 13);
+  group.add(plugPad);
+  hotspot(plugPad, { type: 'care-unplug' }, '插头');
+
+  const toolInfo = {
+    microfiber: ['超细纤维布', 0x6f9f7f],
+    spray: ['清洁喷雾', 0x7a9ac0],
+    paper: ['纸巾', 0xece5d4],
+    corrosive: ['腐蚀清洁剂', 0xb4552f]
   };
+  const tools = {};
+  group.add(box(104, 2, 18, 0xe6dcc6, -14, 1.4, 34));
+  let index = 0;
+  for (const [id, [text, color]] of Object.entries(toolInfo)) {
+    const x = -60 + index * 30;
+    const tool = box(11, 9, 11, color, x, 7, 34);
+    group.add(tool);
+    tools[id] = tool;
+    const tag = tagSprite(text, { scale: 0.45 });
+    tag.position.set(x, 15, 34);
+    group.add(tag);
+    hotspot(tool, { type: 'care-tool', tool: id }, text);
+    index += 1;
+  }
+
+  const strengthTags = {};
+  [['light', '轻擦'], ['heavy', '重压']].forEach(([id, text], i) => {
+    const sign = tagSprite(text, {
+      bg: id === 'light' ? '#e9f5ec' : '#fcefe8',
+      color: id === 'light' ? '#245a3b' : '#8c3f22',
+      border: '#cdbf9f',
+      scale: 0.7
+    });
+    sign.position.set(58, 42 - i * 13, -44);
+    group.add(sign);
+    strengthTags[id] = sign;
+    const pad = hitPad(28, 10, sign.position.x, sign.position.y, sign.position.z);
+    group.add(pad);
+    hotspot(pad, { type: 'care-strength', strength: id }, '力度：' + text);
+  });
+
+  const stow = tagSprite('收起工具', { bg: '#fff3d8', color: '#7a5a1f', border: '#dcc08a', scale: 0.62 });
+  stow.position.set(-62, 42, -44);
+  group.add(stow);
+  const stowPad = hitPad(32, 10, stow.position.x, stow.position.y, stow.position.z);
+  group.add(stowPad);
+  hotspot(stowPad, { type: 'care-stow' }, '收起工具');
+
+  const undo = tagSprite('撤销一步', { bg: '#f0eee6', color: '#4a463c', border: '#cdbf9f', scale: 0.58 });
+  undo.position.set(-62, 30, -44);
+  group.add(undo);
+  const undoPad = hitPad(32, 10, undo.position.x, undo.position.y, undo.position.z);
+  group.add(undoPad);
+  hotspot(undoPad, { type: 'care-undo' }, '撤销一步');
+
+  return { group, zones, powerLed, plug, tools, strengthTags };
+}
+
+function buildBuildRoom(hotspot) {
+  const group = new THREE.Group();
+  roomShell(group);
+
+  group.add(box(88, 1.8, 54, PALETTE.board, 6, 1, 2));
+  const slotLayout = {
+    cpu: { x: -22, z: 0, w: 17, d: 17, label: 'CPU 槽' },
+    ram: { x: 6, z: 0, w: 6, d: 26, label: '内存槽' },
+    gpu: { x: 30, z: 12, w: 32, d: 9, label: '显卡槽' }
+  };
+  const slots = {};
   for (const [id, slot] of Object.entries(slotLayout)) {
-    const mesh = box(slot.w, 1.2, slot.d, PALETTE.boardSlot, slot.x, 1.8, slot.z);
-    mesh.userData.slot = id;
+    const mesh = box(slot.w, 1.2, slot.d, PALETTE.boardSlot, slot.x, 2.1, slot.z);
     group.add(mesh);
     slots[id] = mesh;
+    hotspot(mesh, { type: 'build-place', slot: id }, slot.label);
+    const tag = tagSprite(slot.label, { scale: 0.5 });
+    tag.position.set(slot.x, 7, slot.z);
+    group.add(tag);
+    mesh.userData.tag = tag;
   }
-  // 芯片组散热片与内存插槽的装饰
-  group.add(box(12, 2.2, 12, PALETTE.chip, 22, 2.4, -12));
-  group.add(box(8, 1.4, 3, PALETTE.chip, -22, 2.2, -14));
+  group.add(box(15, 2.4, 15, PALETTE.chip, 30, 2.8, -16));
+  group.add(box(10, 1.6, 3, PALETTE.chip, -22, 2.6, -18));
 
-  const parts = {};
-  const parts_builders = {
-    cpu: () => box(10, 2.4, 10, PALETTE.chip, -22, 3.6, 2),
-    ram: () => box(3.6, 14, 18, PALETTE.accent, 2, 9, 2),
-    gpu: () => box(24, 4, 7, PALETTE.bodyLight, 20, 4.6, 10)
+  group.add(box(48, 1.4, 20, 0xe8dcc0, -58, 0.6, 30));
+  const partInfo = {
+    cpu: ['CPU', 0x8a949d],
+    ram: ['内存', 0x2f6d4f],
+    gpu: ['显卡', 0x565e68]
   };
-  for (const [id, builder] of Object.entries(parts_builders)) {
-    const mesh = builder();
-    mesh.visible = false;
+  const parts = {};
+  let index = 0;
+  for (const [id, [text, color]] of Object.entries(partInfo)) {
+    const x = -72 + index * 15;
+    const mesh = box(10, 6, 10, color, x, 5, 30);
     group.add(mesh);
     parts[id] = mesh;
+    const tag = tagSprite(text, { scale: 0.45 });
+    tag.position.set(x, 12, 30);
+    group.add(tag);
+    mesh.userData.tag = tag;
+    hotspot(mesh, { type: 'build-select', part: id }, text);
+    index += 1;
   }
 
   return { group, slots, parts };
@@ -382,7 +536,8 @@ export function createDiorama(canvas) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   } catch (error) {
     console.warn('[diorama] WebGL 不可用，退回纯 DOM 界面', error);
-    return null;
+    error.dioramaStage = 'renderer';
+    throw error;
   }
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -392,66 +547,49 @@ export function createDiorama(canvas) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.paper);
 
-  // 正交相机：没有透视，看起来就是一张插画
   const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.1, 2000);
-  const cameraTarget = new THREE.Vector3(-2, 15, 4);
-  const cameraHome = new THREE.Vector3(24, 40, 300);
-  camera.position.copy(cameraHome);
+  const cameraTarget = new THREE.Vector3(6, 22, 2);
+  camera.position.set(12, 36, 320);
   camera.lookAt(cameraTarget);
-  let viewHeight = 80;
+  let viewHeight = 112;
 
-  // 三盏灯：暖主光 + 冷轮廓 + 天光
-  scene.add(new THREE.HemisphereLight(0xfff6e6, 0xd9cdb4, 1.35));
-  const key = new THREE.DirectionalLight(0xfff0d8, 2.0);
-  key.position.set(-70, 120, 140);
+  scene.add(new THREE.HemisphereLight(0xfff6e6, 0xd9cdb4, 1.4));
+  const key = new THREE.DirectionalLight(0xfff0d8, 2.1);
+  key.position.set(-80, 140, 160);
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xc9dcf0, 0.9);
-  rim.position.set(90, 60, -120);
+  rim.position.set(100, 70, -140);
   scene.add(rim);
 
-  // 纸面地板
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(900, 900),
-    new THREE.MeshBasicMaterial({ color: PALETTE.paperTop })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -4;
-  scene.add(floor);
-
-  // 背景：两层大圆当海报底，让道具不再「浮在纸面上」
-  const backdrop = new THREE.Group();
-  const outer = new THREE.Mesh(
-    new THREE.CircleGeometry(150, 64),
-    new THREE.MeshBasicMaterial({ color: 0xf1e7d2 })
-  );
-  outer.position.set(-2, 26, -60);
-  backdrop.add(outer);
-  const inner = new THREE.Mesh(
-    new THREE.CircleGeometry(112, 64),
-    new THREE.MeshBasicMaterial({ color: 0xf8f1e1 })
-  );
-  inner.position.set(-2, 24, -58);
-  backdrop.add(inner);
-  scene.add(backdrop);
+  const hotspots = [];
+  const hotspot = (object, action, label) => {
+    object.userData.action = action;
+    object.userData.hotLabel = label;
+    hotspots.push(object);
+    return object;
+  };
 
   const rooms = {
-    intro: buildIntroRoom(),
-    connect: buildConnectRoom(),
-    care: buildCareRoom(),
-    build: buildBuildRoom()
+    intro: buildIntroRoom(hotspot),
+    connect: buildConnectRoom(hotspot),
+    care: buildCareRoom(hotspot),
+    build: buildBuildRoom(hotspot)
   };
   for (const room of Object.values(rooms)) {
     room.group.visible = false;
     scene.add(room.group);
   }
-  rooms.connect.cables = new THREE.Group();
   rooms.connect.group.add(rooms.connect.cables);
 
-  celShade(scene, { steps: 4, minRadius: 0.5, thickness: 0.03, outlineColor: PALETTE.ink });
+  celShade(scene, { steps: 4, minRadius: 0.6, thickness: 0.028, outlineColor: PALETTE.ink });
 
   let current = null;
   const clock = new THREE.Clock();
   let frame = 0;
+  let hovered = null;
+  let onHoverChange = null;
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
 
   function resize() {
     const width = canvas.clientWidth || 1;
@@ -465,39 +603,50 @@ export function createDiorama(canvas) {
     camera.updateProjectionMatrix();
   }
 
-  function ease(currentValue, target, delta) {
-    return currentValue + (target - currentValue) * Math.min(1, delta * 9);
-  }
+  const ease = (value, target, delta) => value + (target - value) * Math.min(1, delta * 10);
 
-  /** 依据 visualState 更新画面；返回是否还在动画中 */
   function applyVisual(visual, delta) {
     for (const [id, room] of Object.entries(rooms)) room.group.visible = id === visual.lesson;
     let moving = false;
 
     if (visual.lesson === 'intro') {
+      const room = rooms.intro;
       const { intro } = visual;
-      for (const [id, device] of Object.entries(rooms.intro.devices)) {
-        const home = device.userData.home;
+      for (const [id, device] of Object.entries(room.devices)) {
+        const home = room.spots[id];
         const placed = home && intro.placed.includes(id);
-        const target = placed ? home : device.userData.tray;
-        const before = device.position.clone();
-        device.position.x = ease(device.position.x, target.x, delta);
-        device.position.z = ease(device.position.z, target.z, delta);
-        moving = moving || before.distanceTo(device.position) > 0.05;
-
-        const tag = rooms.intro.tags[id];
-        const labelled = Boolean(intro.labels[id]);
-        tag.visible = placed && labelled;
-        tag.position.set(device.position.x, (device.userData.size?.[1] ?? 20) + 9, device.position.z);
+        if (home) {
+          const before = device.position.clone();
+          if (placed) {
+            device.position.x = ease(device.position.x, home.x, delta);
+            device.position.z = ease(device.position.z, home.z, delta);
+          }
+          moving = moving || before.distanceTo(device.position) > 0.06;
+        }
+        device.userData.action = placed
+          ? { type: 'intro-pick-label', device: id }
+          : { type: 'intro-pick', id };
+        device.scale.setScalar(intro.picked === id ? 1.06 : 1);
+        const tag = room.tags[id];
+        tag.visible = placed && Boolean(intro.labels[id]);
+        tag.position.set(device.position.x, (device.userData.top ?? 30) + device.position.y + 8, device.position.z);
       }
-      for (const [id, mark] of Object.entries(rooms.intro.marks)) {
-        mark.material.opacity = intro.placed.includes(id) ? 0.12 : 0.55;
+      for (const [id, ring] of Object.entries(room.marks)) {
+        ring.material.opacity = intro.placed.includes(id) ? 0.1 : 0.5;
+        ring.userData.hint.visible = Boolean(intro.picked) && !intro.placed.includes(id);
+      }
+      for (const sign of Object.values(room.labelSigns)) {
+        const active = Boolean(intro.pickedDevice);
+        sign.visible = active;
+        sign.userData.pad.visible = active;
+      }
+      for (const [id, card] of Object.entries(room.cards)) {
+        card.scale.setScalar(intro.pickedCard === id ? 1.18 : 1);
       }
     }
 
     if (visual.lesson === 'connect') {
       const room = rooms.connect;
-      // 端口颜色：插了线就是线材色
       for (const [device, ports] of Object.entries(room.portMesh)) {
         for (const [port, mesh] of Object.entries(ports)) {
           const link = visual.connect.links.find((item) => (item.from.device === device && item.from.port === port)
@@ -505,7 +654,9 @@ export function createDiorama(canvas) {
           mesh.material.color.set(link ? (link.cable === 'hdmi' ? PALETTE.hdmi : PALETTE.dp) : PALETTE.boardSlot);
         }
       }
-      // 连线：一次状态变化重建一次就行（数量很少）
+      for (const [id, spool] of Object.entries(room.spools)) {
+        spool.scale.setScalar(visual.connect.cable === id ? 1.15 : 1);
+      }
       const signature = JSON.stringify(visual.connect.links);
       if (room.cableSignature !== signature) {
         room.cableSignature = signature;
@@ -518,10 +669,10 @@ export function createDiorama(canvas) {
           const to = room.portAnchor[link.to.device]?.[link.to.port];
           if (!from || !to) continue;
           const mid = from.clone().add(to).multiplyScalar(0.5);
-          mid.y -= 10;
+          mid.y -= 12;
           const curve = new THREE.CatmullRomCurve3([from.clone(), mid, to.clone()]);
           const tube = new THREE.Mesh(
-            new THREE.TubeGeometry(curve, 24, 0.9, 6, false),
+            new THREE.TubeGeometry(curve, 28, 1, 6, false),
             std(link.cable === 'hdmi' ? PALETTE.hdmi : PALETTE.dp)
           );
           room.cables.add(tube);
@@ -537,20 +688,26 @@ export function createDiorama(canvas) {
       }
       room.powerLed.material.color.set(visual.care.powered ? 0x6fbf8a : 0x4a4f49);
       room.powerLed.material.emissive = new THREE.Color(visual.care.powered ? 0x2f7d4f : 0x000000);
-      const plugTarget = visual.care.plugged ? 13.6 : 6;
+      const plugTarget = visual.care.plugged ? 11.2 : 1;
       room.plug.position.z = ease(room.plug.position.z, plugTarget, delta);
       moving = moving || Math.abs(room.plug.position.z - plugTarget) > 0.1;
       for (const [id, tool] of Object.entries(room.tools)) {
         const selected = visual.care.tool === id;
-        tool.position.y = ease(tool.position.y, selected ? 11 : 6, delta);
-        moving = moving || Math.abs(tool.position.y - (selected ? 11 : 6)) > 0.1;
+        tool.position.y = ease(tool.position.y, selected ? 12 : 7, delta);
+        tool.scale.setScalar(selected ? 1.12 : 1);
+        moving = moving || Math.abs(tool.position.y - (selected ? 12 : 7)) > 0.1;
+      }
+      for (const [id, sign] of Object.entries(room.strengthTags)) {
+        sign.scale.setScalar(visual.care.strength === id ? 1.15 : 0.9);
       }
     }
 
     if (visual.lesson === 'build') {
       const room = rooms.build;
       for (const [id, part] of Object.entries(room.parts)) {
-        part.visible = Boolean(visual.build.installed[id]);
+        part.visible = !visual.build.installed[id];
+        part.userData.tag.visible = !visual.build.installed[id];
+        part.scale.setScalar(visual.build.selected === id ? 1.18 : 1);
       }
       for (const [id, slot] of Object.entries(room.slots)) {
         slot.material.color.set(visual.build.installed[id] ? 0x2c4a3a : PALETTE.boardSlot);
@@ -568,8 +725,7 @@ export function createDiorama(canvas) {
     const delta = Math.min(clock.getDelta(), 0.05);
     const moving = current ? applyVisual(current, delta) : false;
     render();
-    if (moving) frame = requestAnimationFrame(loop);
-    else frame = 0;
+    frame = moving ? requestAnimationFrame(loop) : 0;
   }
 
   function update(visual) {
@@ -580,15 +736,54 @@ export function createDiorama(canvas) {
     if (!frame) frame = requestAnimationFrame(loop);
   }
 
-  const dispose = () => {
+  function pickAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(hotspots.filter((item) => item.visible !== false), true);
+    for (const hit of hits) {
+      let node = hit.object;
+      while (node && !node.userData.action) node = node.parent;
+      if (node?.userData?.action) return { action: node.userData.action, object: node };
+    }
+    return null;
+  }
+
+  function hover(clientX, clientY) {
+    const found = pickAt(clientX, clientY);
+    const next = found?.object ?? null;
+    if (next === hovered) return Boolean(next);
+    if (hovered) hovered.scale.multiplyScalar(1 / 1.06);
+    hovered = next;
+    if (hovered) hovered.scale.multiplyScalar(1.06);
+    if (onHoverChange) onHoverChange(hovered?.userData?.hotLabel ?? null, Boolean(hovered));
+    render();
+    return Boolean(hovered);
+  }
+
+  /**
+   * 屏幕坐标 → 交互元素
+   * @returns {{action: object, label: string}|null}
+   */
+  function hitTest(clientX, clientY) {
+    const found = pickAt(clientX, clientY);
+    if (!found) return null;
+    return { action: found.action, label: found.object.userData.hotLabel ?? '' };
+  }
+
+  function dispose() {
     if (frame) cancelAnimationFrame(frame);
     scene.traverse((node) => {
       if (!node.isMesh) return;
       node.geometry?.dispose();
     });
     renderer.dispose();
-  };
+  }
 
   resize();
-  return { scene, camera, renderer, resize, update, dispose };
+  return {
+    scene, camera, renderer, resize, update, hitTest, hover, dispose,
+    onHover(callback) { onHoverChange = callback; }
+  };
 }
