@@ -51,6 +51,22 @@ Electron 走的正是这条路径。
 > 所以 `npm run start:smoke` 的截图**未能在本环境验证**；`dist/app.js` 在 `file://` 下
 > 能正常渲染是实测过的（Firefox，同一套 file:// 加载路径）。
 
+## 三渲二 · 2D 视角
+
+模拟区上面那块是 Three.js 画的「小剧场」，视觉方向按会议定的三渲二走：
+
+- **卡通分段着色**：`MeshToonMaterial` + 4 阶灰度贴图（`NearestFilter`），只有硬台阶没有渐变；
+- **描边**：反向外壳（复制几何、`BackSide`、放大 3%），轮廓是干净的深棕；
+- **2D 视角**：正交相机，没有透视收缩，看起来就是一张插画；背景是两层大圆当海报底 + 纸面地板；
+- **状态直接改画面**：设备落位/贴标签后飞到桌面并浮出标签、线缆接通后画出下垂的线、屏幕三个分区
+  随清洁状态变色、装机部件出现在槽位里——都不是预录动画，全部由 `visualState(state)` 驱动。
+
+WebGL 不可用时自动退回纯 DOM 界面（`.no-webgl`），操作、键盘路径与通关判定完全不受影响。
+
+调试参数：`?preview=intro|connect|care|build` 把某环节驱动到展示状态；
+`?diag=1` 会把这一帧读回成 `<img>`（无头浏览器的页面截图抓不到 WebGL 内容，这样才看得到 3D），
+并把画布尺寸 / 相机视锥 / draw call 写到左下角提示条上。
+
 ## 交互约定（对应文档第 3 节）
 
 | 要求 | 做法 |
@@ -70,9 +86,12 @@ apps/hardware-course/
   module.json          平台模块描述
   package.json         只有 node:test 与静态服务，没有构建依赖
   src/
-    index.html         页面骨架（导航 / 操作区 / 说明与反馈 / 底部进度）
+    index.html         页面骨架（导航 / 3D 剧场 + 操作区 / 说明与反馈 / 底部进度）
     styles.css         卡通风格：圆角粗描边、大图标、44px 热区、横竖屏自适应
     course.js          纯状态机：动作 → 新状态 + 反馈；完成判定只读状态
+    visual.js          状态 → 画面映射（纯函数，可单测）
+    toon.js            三渲二材质与描边
+    diorama.js         四间房间的 Three.js 小剧场（正交相机）
     app.js             渲染与事件委托（所有可操作元素都是 button）
   tests/course.test.js  状态机单测（14 项）
 ```
