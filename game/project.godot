@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="Worldsim"
-config/description="AI 历史模拟沙盘客户端（Godot 4.6-stable）"
-run/main_scene="res://scenes/main.tscn"
+config/description="装机工坊 + 硬件课（Godot 4.6-stable 客户端）"
+run/main_scene="res://scenes/app/home.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -26,3 +26,10 @@ window/stretch/aspect="keep"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.043, 0.051, 0.063, 1)
+
+[autoload]
+
+Router="*res://scripts/core/router.gd"
+Store="*res://scripts/core/store.gd"

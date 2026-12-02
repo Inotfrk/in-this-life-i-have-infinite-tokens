@@ -20,3 +20,9 @@ __pycache__/
 # Godot 4：导入缓存与导出产物，不入库（见 docs/tech-stack-godot.md）
 game/.godot/
 game/build/
+
+# 迁移期临时目录：离屏截图产物与校验用 HOME，不入库
+.capture/
+.migrate-run/
+.migrate-home/
+.migrate-src/

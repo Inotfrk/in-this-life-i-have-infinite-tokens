@@ -118,9 +118,42 @@ D:\Godot\4.6-stable\
 | 阶段 | 验证 |
 | --- | --- |
 | 现在（只有本文档） | 不跑构建，只检查 Markdown 链接与 `TODO.md` 状态 |
-| Godot 工程落地后（已生效） | `godot --headless --path game --quit` 无报错；导出 `godot --headless --path game --export-release "Windows Desktop" build/windows/worldsim.exe` |
+| Godot 工程落地后（已生效） | `scripts/godot-check.sh` 全绿：导入 → 主场景 `--quit` → 所有 `selftest.gd` |
+| 画面验收（无显示器也行） | `scripts/capture-godot.sh` 出 PNG，见下一节 |
 | 有了单测后 | `docker compose run --rm test` 全绿 |
 | 出包前 | Windows 包能启动、4:3 画面正常、iPad 真机冒烟通过 |
+
+### 一条命令跑完无头校验
+
+```bash
+scripts/godot-check.sh
+# 内部依次执行（GODOT 环境变量可换引擎路径）：
+#   godot --headless --path game --import      # 首次/换引擎后必须，否则 class_name 注册表是空的
+#   godot --headless --path game --quit
+#   godot --headless --path game -s res://<各应用>/selftest.gd
+#   （另可直接跑场景冒烟：-s res://tests/smoke_scenes.gd，会把 scenes/ 下每个 .tscn 实例化一遍）
+```
+
+**注意两点**：
+
+1. **先 `--import` 再跑**。`class_name` 的全局注册表存在 `game/.godot/` 里，
+   新克隆的仓库没这份缓存，直接 `--quit` 会报 `Identifier "UIKit" not declared`。
+2. **主场景不要自己 `quit()`**。`-s` 跑自测时主场景也会被加载，场景里主动退出会掐掉自测；
+   退出交给命令行的 `--quit`。
+
+### 无显示器上验画面（离屏截图）
+
+```bash
+scripts/capture-godot.sh res://scenes/app/home.tscn .capture/home.png 30
+```
+
+脚本用 **weston 的 headless 后端**起一个虚拟合成器，再让 Godot 走正常的 Forward+ 管线渲染
+（软件 Vulkan 也能跑），最后由 `game/scripts/tools/capture.gd` 把根视口存成 PNG。
+好处是材质、glow、描边、中文字体全都能验，不需要开窗口，也不需要 GPU。
+
+- 参数依次是「场景路径 / 输出 PNG / 等待帧数」；3D 场景给 30 帧左右让相机与材质稳定。
+- 产物目录 `.capture/` 已在 `.gitignore` 里，别提交。
+- Windows 上想对照，直接在编辑器里按 F5 截图即可，效果口径一致。
 
 ## 变更记录
 

@@ -133,6 +133,36 @@
 - 验收：写清 HTTP + JSON 接口（消息、快照、事件流）与错误约定；提供一个不联网的 mock 服务
 - 说明：客户端只依赖协议，不依赖 Python 实现；接口稳定后核心可迁 C++ / GDExtension。
 
+### T-037 把 apps/ 网页原型迁到 Godot（装机工坊 / 硬件课）
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P0
+- 依赖：T-032
+- 涉及文件：`game/scenes/pc_builder/`、`game/scenes/hardware_course/`、`game/scenes/app/`、
+  `game/scripts/core/`、`game/scripts/pc_builder/`、`game/scripts/hardware_course/`、
+  `game/tests/`、`game/shaders/`、`scripts/godot-check.sh`、`scripts/capture-godot.sh`、
+  `docs/godot-app-migration.md`
+- 验收：`scripts/godot-check.sh` 全绿（导入 + 主场景 + 两个 selftest）；自测 153 + 74 项、场景自检 22 项全过；
+  首页能进两个应用、应用能返回首页
+- 说明：原 `apps/pc-builder`、`apps/hardware-course`（Electron + three.js 打包产物）整体迁到 Godot 4.6；
+  共享底座（UIKit / OrbitRig / Toon / MeshKit / Store / Router）一次写好、两边复用；
+  数据、判定、文案按原版 1:1 迁。细节、文件表与踩坑见 [docs/godot-app-migration.md](docs/godot-app-migration.md)。
+
+### T-038 迁移后的画面打磨（装机工坊 / 硬件课）
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-godot`
+- 优先级：P2
+- 依赖：T-037
+- 涉及文件：`game/scripts/core/mesh_kit.gd`、`game/scripts/pc_builder/pc_models.gd`、
+  `game/scripts/hardware_course/hc_props.gd`、`game/scripts/hardware_course/hc_stages.gd`
+- 验收：圆角盒与 Canvas 程序化贴图（屏幕画面 / 匾额 / 蓝图 / PCB 与 CPU 丝印）到位；
+  有接触阴影或 SSAO；电源线换成平滑管；硅脂「四图样」带缩略图；
+  Windows 上固定机位截图与原型对照无明显差距
+- 说明：承接 T-033 的三渲二路线；纯观感项，不动逻辑、不影响自测。清单也写在
+  [docs/godot-app-migration.md](docs/godot-app-migration.md) 的「遗留」一节。
+
 ## 记录待做（需要接功能，本阶段只登记不实现）
 
 > 以下条目**只把设计意图落到待办**，本阶段一律不实现。它们的详细背景见

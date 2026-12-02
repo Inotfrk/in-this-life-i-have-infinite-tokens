@@ -146,6 +146,15 @@ macOS 只在出 iOS 包时用一次。选型理由、目录约定、合并规矩
 
 > 旧的 C++/Qt 客户端方案（[docs/design-cpp-qt.md](docs/design-cpp-qt.md)）已作废，仅作历史记录。
 
+工程里已经有两个能玩的东西（原 `apps/` 下的网页原型，2026-12-02 迁到 Godot）：
+
+- **装机工坊**：28 个真实型号的零件拖进机箱，防呆、限长、风道、硅脂、开机自检都按真机判定；
+- **硬件课**：四个环节的教室（认设备 / 接线 / 保养 / 虚拟装机），答对攒经验升段位。
+
+打开 `game/project.godot` 按 F5 即可；校验用 `scripts/godot-check.sh`，截画面用
+`scripts/capture-godot.sh`。文件表、判定口径与迁移踩坑见
+[docs/godot-app-migration.md](docs/godot-app-migration.md)。
+
 ## 路线图
 
 1. **世界时钟**：现在是「轮次」，要换成日期 / 时辰与事件排期；
