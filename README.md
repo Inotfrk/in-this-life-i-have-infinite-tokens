@@ -21,7 +21,8 @@
 > - 远端规则：[scripts/github-rulesets.ps1](scripts/github-rulesets.ps1)（`master` / `develop` 只收 PR，
 >   `<账号段>-*` 只许本人推）
 >
-> `docs/` 目录目前是空的；要写设计文档时按 [.github/agents/project-designer.agent.md](.github/agents/project-designer.agent.md)
+> **接手先读**：[docs/handover.md](docs/handover.md)（怎么跑、做到哪、哪些没验证、踩过的坑、下一步）。
+> 要写设计文档时按 [.github/agents/project-designer.agent.md](.github/agents/project-designer.agent.md)
 > 的约定新建 `docs/software-guide.md`。
 
 ## 仓库怎么用（同学先看这段）
