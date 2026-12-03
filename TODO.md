@@ -32,7 +32,167 @@
 
 ## 排队中
 
-*(当前无待领取的 `queued` 任务；以下为实机回归待验证事项，详见 `docs/handover.md`)*
+> 以下 `T-040` ~ `T-055` 对应 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) 第 5 节的 16 个文件互斥工单（`WP-01` ~ `WP-16`），面向 **Godot 4.6-stable + 纯 GDScript（最终导出 Apple iPadOS 原生 Metal App）**。每个任务在实现与实测前均处于 `queued`（未实现、未验证），目标分支按 `AGENTS.md` 2.1 填入本机 `<账号段>-<电脑段>-<后缀>`。
+
+### T-040 [WP-01] Godot 4.6 工程骨架、`AppStore` 与 `AppRouter`（M0）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-core`
+- 优先级：P0
+- 依赖：无
+- 涉及文件：`game/project.godot`（初始化，仅登记 `AppStore`/`AppRouter`）、`game/icon.svg`、`game/scripts/core/app_store.gd`、`game/scripts/core/app_router.gd`、`game/tests/test_assert.gd`、`.gitignore`
+- 验收：`godot --headless --path game --import` 与 `godot --headless --path game -s res://tests/test_assert.gd` 打印 `PASS test_assert` 且退出码 0，零 `Class hides an autoload` / 缺失资源 / 解析错误（待执行）。
+- 说明：【DeepSeek ok】按 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) §1.2 与 §4.1.1–4.1.2 落地初始 `project.godot`（1024×768 基准、`canvas_items`+`expand`、iPadOS `mobile`+`metal` 覆盖；仅登记 `AppStore`/`AppRouter`，暂不写 `run/main_scene` 与后续 autoload 以防 `--import` 报错）、带 `schema_version=1` 与内存测试后端的 `AppStore`（落盘 `user://state/app_state.json`）、支持 Finder 面包屑栈的 `AppRouter`，以及 `extends SceneTree`（含 `_initialize(): print("PASS test_assert"); quit(0)` 与静态断言方法）的 `TestAssert`；autoload 不写 `class_name`。可参考 `github/lihaoyuan114-FedoraChan-godot` 的 `store.gd` / `router.gd`。
+
+### T-041 [WP-02] `ModuleContract` 零旁路门控、`PointerRouter` 与 `SafeAreaUtil`（M0）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-contract`
+- 优先级：P0
+- 依赖：T-040
+- 涉及文件：`game/scripts/core/module_contract.gd`、`game/scripts/core/pointer_router.gd`、`game/scripts/core/safe_area.gd`、`game/tests/test_core.gd`
+- 验收：`godot --headless --path game -s res://tests/test_core.gd` 打印 `PASS test_core` 且退出码 0（待执行）。
+- 说明：【DeepSeek ok】按 §1.3、§1.5、§4.1.5 实现 Zero-Skip 完成门控 `ModuleContract`（`PR-01..PR-04`，拒绝 `next`/`hint`/`ai_ask`/`quiz_answer` 与无状态变化动作通关）、触屏/鼠标去重抽象 `PointerRouter`（防 `emulate_mouse_from_touch` 双触发）、以及纯函数 `SafeAreaUtil.compute_margins` / `compute_keyboard_inset`（`UI-21`、iPadOS 软键盘避让）。
+
+### T-042 [WP-03] `ThemeManager`（暖纸/石墨）、`AudioManager`（封顶音频）与 `UIKit`（M0）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-theme`
+- 优先级：P0
+- 依赖：T-040
+- 涉及文件：`game/scripts/core/theme_manager.gd`、`game/scripts/core/audio_manager.gd`、`game/scripts/core/ui_kit.gd`、`game/tests/test_theme_audio.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `ThemeManager`/`AudioManager`）
+- 验收：`godot --headless --path game -s res://tests/test_theme_audio.gd` 打印 `PASS test_theme_audio` 且退出码 0（待执行）。
+- 说明：【DeepSeek ok】按 §3.1–3.2、§3.9、§4.1.3–4.1.4 实现日间暖纸（`#FAF5E8` / `#FFFDF7` / `#2A2721`）与夜间柔和石墨（`#1C1F26`，无纯黑纯白）双主题 token、减少动效开关、程序化 PCM 温和提示音（`MAX_ALARM_DB = -10.0` 封顶、含总静音与警报静音开关），以及强制 ≥44×44 px 热区与 12–16px 圆角硬投影的 `UIKit`。
+
+### T-043 [WP-04] 首页（软/硬/编）与统一工作区外壳 `workspace_shell`（M0）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-shell`
+- 优先级：P0
+- 依赖：T-041、T-042
+- 涉及文件：`game/scenes/app/{home,workspace_shell}.tscn`、`game/scenes/ui/{rail_item,tray_slot,hatched_progress,narrator_bubble,ai_chat_drawer,settings_modal}.tscn`、`game/scripts/ui/{safe_area_root,home,workspace_shell,breadcrumb_bar,rail_panel,parts_tray,hatched_progress,narrator_layer,ai_chat_drawer,settings_modal}.gd`、`game/tests/test_ui_shell.gd`、`game/project.godot`（仅向 `[application]` 追加 `run/main_scene`）
+- 验收：`godot --headless --path game -s res://tests/test_ui_shell.gd` 打印 `PASS test_ui_shell` 且退出码 0（待执行）。
+- 说明：【needs strong-model review】按 §2.2.1–2.2.3、§4.2 与白板草图实现首页三卡（软/硬/编 + 免责声明 + AI 状态）、统一 `workspace_shell`（Finder 面包屑 + Back、右缘可折叠编号列表 + 底部灯泡提示、6 格底部托盘横向翻页、斜纹进度条 + 章节徽标、发明者气泡层、右侧 AI 对话抽屉、设置弹窗 `UI-30..34`），接入 `SafeAreaRoot` 与键盘焦点路径。
+
+### T-044 [WP-05] 硬件目录 JSON、三机箱布局、`PcCompat` 与 `PcPaste`（M1）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-hw-data`
+- 优先级：P0
+- 依赖：T-040
+- 涉及文件：`game/data/parts.json`、`game/scripts/hardware/{hardware_catalog,pc_layout,pc_compat,pc_paste}.gd`、`game/tests/test_hardware_catalog_compat.gd`
+- 验收：`godot --headless --path game -s res://tests/test_hardware_catalog_compat.gd` 打印 `PASS test_hardware_catalog_compat` 且退出码 0（待执行）。
+- 说明：【DeepSeek ok】按 §4.3.1–4.3.2 合并旧分支 `pc_catalog.gd` 与 `apps/pc-coach-mobile/src/domain/catalog.ts` 字段产出 `data/parts.json`（8 类部件 + 3 种机箱档案 ATX/mATX/ITX 数据驱动 `HW-S1`），改造复用 `pc_layout.gd`、`pc_compat.gd`（全错误码）、`pc_paste.gd`（4 种涂法 + 拆散热器失效 + NaN/Inf 净化 `HW-S3`）。
+
+### T-045 [WP-06] `HardwareCourseMachine`（HW-B1..B4）与 `PCBuilderEngine`（HW-S2..S6）（M1）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-hw-engine`
+- 优先级：P0
+- 依赖：T-041、T-044
+- 涉及文件：`game/data/hardware_lessons.json`、`game/scripts/hardware/{hardware_course_machine,pc_builder_engine}.gd`、`game/tests/test_hardware_engine.gd`
+- 验收：`godot --headless --path game -s res://tests/test_hardware_engine.gd` 打印 `PASS test_hardware_engine` 且退出码 0（待执行）。
+- 说明：【needs strong-model review】按 §4.3.3–4.3.4 实现初级站 4 基础课状态机（认识设备/分类箱、PC 翻面 + PS5 接线防呆、屏幕保养 6 步顺序、入门装机，全接入 `ModuleContract` 零旁路）与装机核心引擎（自由无模板练习、允许选错兼容报错、风道朝向温控、背面 4 项接线、POST 5 级沙盘、单步撤销与重置）。
+
+### T-046 [WP-07] 三渲二着色器、倒角几何、程序化贴图与 `PcModels`（M1）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-toon3d`
+- 优先级：P0
+- 依赖：T-042、T-044
+- 涉及文件：`game/shaders/{toon_ramp,outline,error_ring}.gdshader`、`game/scripts/core/{toon_kit,mesh_kit,tex_kit,orbit_rig}.gd`、`game/scripts/hardware/pc_models.gd`、`game/assets/models/.gitkeep`、`game/assets/README.md`
+- 验收：`godot --headless --path game --import` 与 `godot --headless --path game --quit` 零 shader/脚本错误退出码 0（待执行；后续配合 `T-054` 的 `model_budget.gd --strict` 验收 draw call）。
+- 说明：【needs strong-model review】按 §3.3–3.6 升级 4 阶卡通着色器（使用 `EMISSION` 严禁 `AMBIENT_LIGHT`）、反向外扩描边（玻璃侧板豁免描边 `VS-03`）、双环虚线红圈高亮着色器（色盲友好 `VS-05`）、倒角低模与合批工具、程序化丝印/PCB/屏幕 `ImageTexture`、支持双指捏合的 `OrbitRig`，以及不改脚本即可替换的 `res://assets/models/<category>/<part_id>.glb` 槽位（`HW-31`）。
+
+### T-047 [WP-08] 硬件 3D 舞台（0↔π 翻转、双通道拖/点选、实时报错红圈）与工作区（M1）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-hw-stage`
+- 优先级：P0
+- 依赖：T-043、T-045、T-046
+- 涉及文件：`game/scenes/hardware/{hardware_workspace,pc_stage}.tscn`、`game/scripts/hardware/{error_highlighter,pc_stage,hardware_workspace}.gd`
+- 验收：`godot --headless --path game --quit` 无节点空指针错误退出码 0（待执行；完整场景冒烟由 `T-054` `smoke_scenes.gd` 覆盖）。
+- 说明：【needs strong-model review】按 §2.2.4、§3.7、§4.3 装配 3D 舞台：正面玻璃侧透 + `CasePivot` `0↔π` 平滑翻面露出背面 5 热点（`HW-30`）；自由拖拽、触屏点选→点目标、键盘导航三通道统一走 `PCBuilderEngine.try_place`；`practice` 模式零模板轮廓（`HW-02`）；错槽播放温和封顶报警并 200ms 内触发 3D 双环红圈（`HW-06`）。
+
+### T-048 [WP-09] 爆炸图控制器（`HW-07`）与 3D→2D 配件名牌投影（`HW-03`）（M2）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-explode-labels`
+- 优先级：P1
+- 依赖：T-046、T-047
+- 涉及文件：`game/data/explode_offsets.json`、`game/scripts/hardware/{explode_controller,label_projector}.gd`、`game/tests/test_explode_labels.gd`
+- 验收：`godot --headless --path game -s res://tests/test_explode_labels.gd` 打印 `PASS test_explode_labels` 且退出码 0（待执行）。
+- 说明：【DeepSeek ok】按 §3.8 与 §4.3.5 实现偏移向量表驱动的爆炸图插值（与斜纹进度条双向联动，0%→100% 分段飞入）及 3D→2D 配件名称标签一键开关（自动裁剪相机背面与非当前朝向面部件，2D 防重叠且 `mouse_filter=IGNORE` 不挡点击）。
+
+### T-049 [WP-10] `DeepSeekClient`、缓存/限流/预算、8s 离线兜底与发明家人设（M2）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-ai`
+- 优先级：P0
+- 依赖：T-040、T-043
+- 涉及文件：`game/data/inventors.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient`）
+- 验收：`godot --headless --path game -s res://tests/test_ai.gd` 打印 `PASS test_ai` 且退出码 0，全程零真实联网与零密钥日志（待执行）。
+- 说明：【DeepSeek ok】按 §4.6 实现 `DeepSeekClient`（`HTTPRequest`，支持直连与后端代理模式，密钥仅由 `user://ai_config.json` 或环境变量加载永不入库）、10min/100 条 LRU 缓存、12/min + 40/session + 每日预算封顶、8s 超时/缺 Key/异常 JSON 静默切换 100% 离线确定性讲解、原创卡通发明家人设与「AI 扮演的历史人物，非真实言论」常显标注（`AI-01..11`）。
+
+### T-050 [WP-11] 软件纯内存虚拟系统引擎 `SoftwareSandboxEngine`（`SW-01..06`）（M3）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-sw-engine`
+- 优先级：P1
+- 依赖：T-041
+- 涉及文件：`game/data/software_scenarios.json`、`game/scripts/software/{virtual_os_state,software_sandbox_engine}.gd`、`game/tests/test_software_engine.gd`
+- 验收：`godot --headless --path game -s res://tests/test_software_engine.gd` 打印 `PASS test_software_engine` 且退出码 0（待执行）。
+- 说明：【DeepSeek ok】按 §4.4 实现纯内存三系统（Windows/iOS/Android）模拟引擎，全接入 `ModuleContract`：黑白模式（`SW-01`）、安装卸载 + 删快捷方式陷阱 + 回收站还原（`SW-02`）、正版软件查找与山寨站拦截（`SW-03`）、快捷键（`SW-04`）、Windows 开机失败拔 U 盘修复与安全求助出口（`SW-05`）、WPS/文件保存 + 防诈骗 + 只读虚拟终端（`SW-06`）。
+
+### T-051 [WP-12] 软件板块三系统虚拟桌面 UI（M3）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-sw-ui`
+- 优先级：P1
+- 依赖：T-043、T-050
+- 涉及文件：`game/scenes/software/{software_workspace,virtual_desktop}.tscn`、`game/scripts/software/{software_workspace,virtual_desktop}.gd`
+- 验收：`godot --headless --path game --quit` 零报错退出码 0（待执行；由 `T-054` `smoke_scenes.gd` 实例化验收）。
+- 说明：【DeepSeek ok】按 §2.2.5 与 §4.4 实现软件板块首次进入系统选择弹窗（Windows/iOS/Android，`UI-30`）、三系统皮肤数据驱动的虚拟桌面/商店/设置/回收站/文档编辑器，提供键盘快捷键与触屏快捷键面板双通道（`SW-04`）及常显「安全求助出口」（`SW-05`）。
+
+### T-052 [WP-13] 伪代码手写词法/语法/白名单解释器、内存 VFS 与中英错误（M3）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-pseudo-engine`
+- 优先级：P1
+- 依赖：T-040
+- 涉及文件：`game/data/{pseudo_examples,i18n_zh_en}.json`、`game/scripts/pseudocode/{pseudo_errors,pseudo_lexer,pseudo_parser,pseudo_interpreter,pseudo_vfs}.gd`、`game/tests/test_pseudocode.gd`
+- 验收：`godot --headless --path game -s res://tests/test_pseudocode.gd` 打印 `PASS test_pseudocode` 且退出码 0（待执行）。
+- 说明：【needs strong-model review】按 §4.5 与 WPS 04 实现手写词法分析、递归下降 AST 与白名单解释器（严禁 `Expression`/`OS.execute`），支持分片预算执行与随时取消、10000 步 / 2s / 1000 行 / 64KiB / 32 层嵌套硬限额、≤10 个纯内存虚拟文件 `PseudoVfs` 及中英双语精确行列报错（`CD-01..06`）。
+
+### T-053 [WP-14] 伪代码 IDE 界面、触屏符号条、软键盘避让与防旁路门控（M3）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-pseudo-ui`
+- 优先级：P1
+- 依赖：T-041、T-043、T-052
+- 涉及文件：`game/scenes/pseudocode/pseudo_ide.tscn`、`game/scripts/pseudocode/pseudo_ide.gd`
+- 验收：`godot --headless --path game --quit` 零报错退出码 0（待执行；由 `T-054` `smoke_scenes.gd` 实例化验收）。
+- 说明：【DeepSeek ok】按 §2.2.6 与 §4.5 实现 VS Code 风格左文件栏 + 中编辑器 + 下纯文本控制台（`bbcode_enabled=false`）、底部 ≥48×44 px 触屏符号条、iPadOS 软键盘避让（`SafeAreaRoot.avoid_virtual_keyboard=true`）、防旁路通关校验（仅跑默认示例不通关 `CD-07`）及 P2 原理动画槽入口（`CD-08`）。
+
+### T-054 [WP-15] 全量无头回归套件、反旁路扫描与 Windows GPU 固定机位截图脚本（M4）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-verify`
+- 优先级：P0
+- 依赖：T-047、T-048、T-049、T-050、T-051、T-052、T-053
+- 涉及文件：`game/tests/{run_all,no_bypass,smoke_scenes,model_budget}.gd`、`game/scripts/tools/capture.gd`、`scripts/godot-check.ps1`、`scripts/godot-check.sh`、`scripts/capture-godot.ps1`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿（`--import` → `--quit` → `run_all` → `smoke_scenes` → `no_bypass` → `model_budget --strict`），并在 Windows GPU 环境下运行 `capture-godot.ps1` 完成 `forward_plus` 与 `mobile` 两组视觉核对（待执行）。
+- 说明：【DeepSeek ok】按 §6.2–6.3 落地一键回归与反旁路静态扫描（拦截 `skip_lesson`/`Expression`/`OS.execute`/`AMBIENT_LIGHT`/敏感密钥/主场景 `quit()`）以及 3D 模型 draw call 预算检查，输出固定机位截图至 `.capture/`（不入库）。
+
+### T-055 [WP-16] iPadOS 原生导出预设、Mac 出包真机清单与赛事交付物（`D1..D6`）对齐（M4）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-godot-ipad-delivery`
+- 优先级：P0
+- 依赖：T-054
+- 涉及文件：`game/export_presets.cfg`、`docs/competition/IPAD_GODOT_EXPORT_CHECKLIST.md`、`docs/competition/{PRO_GROUP_PROPOSAL,PRESENTATION_SCRIPT,PROCESS_CARDS,EVALUATION_RUBRIC}.md`、`docs/handover.md`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿、Markdown 链接与密钥卫生零告警；所有实体 iPad 真机项（`IPAD-01..07`）在 macOS + Xcode 完成签名实测并留存机型/系统/录屏证据前严格保持「未验证」（待执行）。
+- 说明：【needs strong-model review】按 §1.3 与 §6.4 落地 iOS/iPadOS 导出预设（`arm64`、`targeted_device_family=2`、`mobile` + `Metal`，不含真实 Team ID/证书），编写免费 Apple ID（7 天真机签名）与 Apple Developer Program（TestFlight/Ad-Hoc）双路径出包检查表，并更新赛事文档（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实录屏、`D3` 问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡、`D4` AI 协作记录）口径与 AIY 27 原文对齐。
 
 ---
 
