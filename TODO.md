@@ -32,7 +32,7 @@
 
 ## 排队中
 
-> 以下 `T-040` ~ `T-055` 对应 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) 第 5 节的 16 个文件互斥工单（`WP-01` ~ `WP-16`），面向 **Godot 4.6-stable + 纯 GDScript（最终导出 Apple iPadOS 原生 Metal App）**。每个任务在实现与实测前均处于 `queued`（未实现、未验证），目标分支按 `AGENTS.md` 2.1 填入本机 `<账号段>-<电脑段>-<后缀>`。
+> 以下 `T-040` ~ `T-055` 对应 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) 第 5 节的 16 个文件互斥工单（`WP-01` ~ `WP-16`），面向 **AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**，采用 **Godot 4.6-stable + 纯 GDScript**（Windows 本机全量开发与测试 → 任意 Mac 拉仓一键导出 Xcode 工程由团队自签装入 iPad，采用 `mobile` + Metal）。每个任务在实现与实测前均处于 `queued`（未实现、未验证），目标分支按 `AGENTS.md` 2.1 填入本机 `<账号段>-<电脑段>-<后缀>`。
 
 ### T-040 [WP-01] Godot 4.6 工程骨架、`AppStore` 与 `AppRouter`（M0）
 
@@ -72,7 +72,7 @@
 - 依赖：T-041、T-042
 - 涉及文件：`game/scenes/app/{home,workspace_shell}.tscn`、`game/scenes/ui/{rail_item,tray_slot,hatched_progress,narrator_bubble,ai_chat_drawer,settings_modal}.tscn`、`game/scripts/ui/{safe_area_root,home,workspace_shell,breadcrumb_bar,rail_panel,parts_tray,hatched_progress,narrator_layer,ai_chat_drawer,settings_modal}.gd`、`game/tests/test_ui_shell.gd`、`game/project.godot`（仅向 `[application]` 追加 `run/main_scene`）
 - 验收：`godot --headless --path game -s res://tests/test_ui_shell.gd` 打印 `PASS test_ui_shell` 且退出码 0（待执行）。
-- 说明：【needs strong-model review】按 §2.2.1–2.2.3、§4.2 与白板草图实现首页三卡（软/硬/编 + 免责声明 + AI 状态）、统一 `workspace_shell`（Finder 面包屑 + Back、右缘可折叠编号列表 + 底部灯泡提示、6 格底部托盘横向翻页、斜纹进度条 + 章节徽标、发明者气泡层、右侧 AI 对话抽屉、设置弹窗 `UI-30..34`），接入 `SafeAreaRoot` 与键盘焦点路径。
+- 说明：【needs strong-model review】按 §2.2.1–2.2.3、§4.2 与白板草图实现首页三卡（软/硬/编 + 免责声明 + AI 状态）、统一 `workspace_shell`（Finder 面包屑 + Back、右缘可折叠编号列表 + 底部灯泡提示、6 格底部托盘横向翻页、斜纹进度条 + 章节徽标、支持双向触发 `open_for_target`/`open_overview`/`set_target` 的 `NarratorLayer` 气泡层、独立右侧 AI 对话抽屉、设置弹窗 `UI-30..34`），接入 `SafeAreaRoot`（含 `@export var avoid_virtual_keyboard`）与键盘焦点路径。
 
 ### T-044 [WP-05] 硬件目录 JSON、三机箱布局、`PcCompat` 与 `PcPaste`（M1）
 
@@ -102,7 +102,7 @@
 - 依赖：T-042、T-044
 - 涉及文件：`game/shaders/{toon_ramp,outline,error_ring}.gdshader`、`game/scripts/core/{toon_kit,mesh_kit,tex_kit,orbit_rig}.gd`、`game/scripts/hardware/pc_models.gd`、`game/assets/models/.gitkeep`、`game/assets/README.md`
 - 验收：`godot --headless --path game --import` 与 `godot --headless --path game --quit` 零 shader/脚本错误退出码 0（待执行；后续配合 `T-054` 的 `model_budget.gd --strict` 验收 draw call）。
-- 说明：【needs strong-model review】按 §3.3–3.6 升级 4 阶卡通着色器（使用 `EMISSION` 严禁 `AMBIENT_LIGHT`）、反向外扩描边（玻璃侧板豁免描边 `VS-03`）、双环虚线红圈高亮着色器（色盲友好 `VS-05`）、倒角低模与合批工具、程序化丝印/PCB/屏幕 `ImageTexture`、支持双指捏合的 `OrbitRig`，以及不改脚本即可替换的 `res://assets/models/<category>/<part_id>.glb` 槽位（`HW-31`）。
+- 说明：【needs strong-model review】按 §3.3–3.6 升级 4 阶卡通着色器（使用 `EMISSION` 严禁 `AMBIENT_LIGHT`）、反向外扩描边（玻璃侧板豁免描边 `VS-03`）、双环虚线红圈高亮着色器（色盲友好 `VS-05`）、倒角低模与合批工具、程序化丝印/PCB/屏幕/全模块原创人物头像（`TexKit.inventor_avatar`）`ImageTexture`、支持双指捏合的 `OrbitRig`，以及不改脚本即可替换的 `res://assets/models/<category>/<part_id>.glb` 槽位（`HW-31`）。
 
 ### T-047 [WP-08] 硬件 3D 舞台（0↔π 翻转、双通道拖/点选、实时报错红圈）与工作区（M1）
 
@@ -124,15 +124,15 @@
 - 验收：`godot --headless --path game -s res://tests/test_explode_labels.gd` 打印 `PASS test_explode_labels` 且退出码 0（待执行）。
 - 说明：【DeepSeek ok】按 §3.8 与 §4.3.5 实现偏移向量表驱动的爆炸图插值（与斜纹进度条双向联动，0%→100% 分段飞入）及 3D→2D 配件名称标签一键开关（自动裁剪相机背面与非当前朝向面部件，2D 防重叠且 `mouse_filter=IGNORE` 不挡点击）。
 
-### T-049 [WP-10] `DeepSeekClient`、缓存/限流/预算、8s 离线兜底与发明家人设（M2）
+### T-049 [WP-10] `DeepSeekClient`、缓存/限流/预算、8s 离线兜底与「全部讲解」人设词条库（M2）
 
 - 状态：queued
 - 目标分支：`<账号段>-<电脑段>-godot-ai`
 - 优先级：P0
 - 依赖：T-040、T-043
-- 涉及文件：`game/data/inventors.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient`）
-- 验收：`godot --headless --path game -s res://tests/test_ai.gd` 打印 `PASS test_ai` 且退出码 0，全程零真实联网与零密钥日志（待执行）。
-- 说明：【DeepSeek ok】按 §4.6 实现 `DeepSeekClient`（`HTTPRequest`，支持直连与后端代理模式，密钥仅由 `user://ai_config.json` 或环境变量加载永不入库）、10min/100 条 LRU 缓存、12/min + 40/session + 每日预算封顶、8s 超时/缺 Key/异常 JSON 静默切换 100% 离线确定性讲解、原创卡通发明家人设与「AI 扮演的历史人物，非真实言论」常显标注（`AI-01..11`）。
+- 涉及文件：`game/data/inventors.json`、`game/data/explanations.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient`）
+- 验收：`godot --headless --path game -s res://tests/test_ai.gd` 打印 `PASS test_ai` 且退出码 0，全程零真实联网与零密钥日志，且断言 `hw.*`/`sw.*`/`cd.*` 全部对象离线讲解非空（待执行）。
+- 说明：【DeepSeek ok】按 §4.6 实现 `DeepSeekClient`（`HTTPRequest`，支持直连与后端代理模式，密钥仅由 `user://ai_config.json` 或环境变量加载永不入库）、双向触发接口（`request_target_explain` / `request_module_overview` / `request_inventor_explain`）、10min/100 条 LRU 缓存、12/min + 40/session + 每日预算封顶、8s 超时/缺 Key/异常 JSON 静默切换 100% 离线确定性讲解，以及覆盖 `硬`/`软`/`编` 全模块全对象的 `inventors.json` + `explanations.json`（含原创卡通头像与「AI 扮演的历史人物/引导角色，非真实言论」标注，`AI-01..11`、`OP-03`）。
 
 ### T-050 [WP-11] 软件纯内存虚拟系统引擎 `SoftwareSandboxEngine`（`SW-01..06`）（M3）
 
@@ -184,15 +184,15 @@
 - 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿（`--import` → `--quit` → `run_all` → `smoke_scenes` → `no_bypass` → `model_budget --strict`），并在 Windows GPU 环境下运行 `capture-godot.ps1` 完成 `forward_plus` 与 `mobile` 两组视觉核对（待执行）。
 - 说明：【DeepSeek ok】按 §6.2–6.3 落地一键回归与反旁路静态扫描（拦截 `skip_lesson`/`Expression`/`OS.execute`/`AMBIENT_LIGHT`/敏感密钥/主场景 `quit()`）以及 3D 模型 draw call 预算检查，输出固定机位截图至 `.capture/`（不入库）。
 
-### T-055 [WP-16] iPadOS 原生导出预设、Mac 出包真机清单与赛事交付物（`D1..D6`）对齐（M4）
+### T-055 [WP-16] iPadOS 原生导出预设、Mac 一键导出清单与题目三赛事交付物（`D1..D6`）对齐（M4）
 
 - 状态：queued
 - 目标分支：`<账号段>-<电脑段>-godot-ipad-delivery`
 - 优先级：P0
 - 依赖：T-054
 - 涉及文件：`game/export_presets.cfg`、`docs/competition/IPAD_GODOT_EXPORT_CHECKLIST.md`、`docs/competition/{PRO_GROUP_PROPOSAL,PRESENTATION_SCRIPT,PROCESS_CARDS,EVALUATION_RUBRIC}.md`、`docs/handover.md`
-- 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿、Markdown 链接与密钥卫生零告警；所有实体 iPad 真机项（`IPAD-01..07`）在 macOS + Xcode 完成签名实测并留存机型/系统/录屏证据前严格保持「未验证」（待执行）。
-- 说明：【needs strong-model review】按 §1.3 与 §6.4 落地 iOS/iPadOS 导出预设（`arm64`、`targeted_device_family=2`、`mobile` + `Metal`，不含真实 Team ID/证书），编写免费 Apple ID（7 天真机签名）与 Apple Developer Program（TestFlight/Ad-Hoc）双路径出包检查表，并更新赛事文档（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实录屏、`D3` 问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡、`D4` AI 协作记录）口径与 AIY 27 原文对齐。
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿、Markdown 链接与密钥卫生零告警；确认 `export_presets.cfg` 所有本机签名字段为空字符串；所有实体 iPad 真机项（`IPAD-01..07`）在 Mac 一键导出 Xcode 工程并由团队完成签名实测、留存机型/系统/录屏证据前严格保持「未验证」（待执行）。
+- 说明：【needs strong-model review】按 §1.3 与 §6.4 落地零硬编码签名的 iOS/iPadOS 导出预设（`arm64`、`targeted_device_family=2`、`mobile` + `Metal`，`app_store_team_id`/`provisioning_profile_uuid_*`/`code_sign_identity_*` 全部留空，确保任意 Mac 拉仓即可一键导出 Xcode 工程由用户团队自签直装 iPad），编写《Mac 一键导出与 iPad 装机清单》，并更新赛事文档（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实录屏、`D3` 问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡、`D4` AI 协作记录）严格锁定 **AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**。
 
 ---
 

@@ -4,6 +4,11 @@
 >
 > **目标读者**：弱一些的编码模型（如 DeepSeek）与多 agent 并发协作。第 5 节的每个开发工单（`WP-01` ~ `WP-16`）拥有互斥的文件边界、明确的函数签名、边界条件与无头测试验收命令，模型仅凭本文档 + 指定输入文件即可独立交付；需求不明或受阻时按 [../TODO.md](../TODO.md) 协议标 `blocked`，禁止猜测扩范围。
 >
+> **已拍板的核心决策（2026-12-03 用户最终确认，与 `PROJECT_DESCRIPTION.md` 一致）**：
+> 1. **主赛道锁定（`OP-01` / `OP-02`）**：**AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**为唯一主赛道与 ≤8 分钟 Demo 叙事主轴（围绕硬件基础 4 课闭环 + 进阶装机/软件排障/伪代码 + 何时停止使用 AI 与安全求助出口）。
+> 2. **Windows 全量测试 → Mac 一键导出即装 iPad（`OP-06`）**：全部日常开发、逻辑单测与 GPU 截图均在本机 Windows 完成；仓库内 `game/export_presets.cfg` 严禁写死 Team ID/证书/Profile，任意 Mac 拉仓后即可在 Godot 4.6 一键导出 Xcode 工程，由用户团队在 Xcode 选定签名团队并直接装入 iPad（实机未测前仍严格标 **未验证**）。
+> 3. **「全部讲解」双向触发与全模块覆盖（`OP-03`）**：`硬`（`hw.*`）、`软`（`sw.*`）、`编`（`cd.*`）全部可学对象均配结构化讲解与 100% 离线确定性兜底；支持「先选物体 → 点讲解」与「先点讲解（模块/整机总览）→ 点任意物体实时切换讲解」双向触发，并与通用 AI 对话分离。
+>
 > **关联文档与一致性基线**：
 > - 产品规格与功能编号：[PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md)（权威 ID：`PR-01..12`、`UI-01..34`、`HW-B1..B4`、`HW-S1..S6`、`HW-01..07`、`HW-30..32`、`SW-01..06`、`CD-01..08`、`AI-01..11`、`VS-01..10`、`OP-01..12`、交付物 `D1..D6`）
 > - 代码复用审计：[REUSE_AUDIT.md](REUSE_AUDIT.md)（参考分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/` 与 `apps/pc-coach-mobile` 纯逻辑规格）
@@ -40,7 +45,7 @@
 | 引擎版本 | **Godot 4.6-stable（标准版，严禁 .NET 版）** | `project.godot` 的 `config/features` 必须包含 `"4.6"`；导出模板版本严格一致。 |
 | 编程语言 | **纯 GDScript**，禁止 C#、禁止 GDExtension | iOS 导出仅稳定支持 GDScript；纯 GDScript 支持离线 `godot --headless` 回归。 |
 | 渲染器与驱动 | **iPadOS 目标：`mobile` 渲染器 + Metal 驱动**（`renderer/rendering_method.mobile="mobile"`、`rendering_device/driver.ios="metal"`）；Windows 开发默认 `forward_plus`（`vulkan`），视觉验图阶段须同步用 `--rendering-method mobile` 对照 | 相比 `forward_plus`，`mobile` 渲染器省去集群化高开销通道，更适合 iPad 散热、续航与老机型稳 60 FPS，同时**完整支持**本项目的自定义 4 阶 `toon_ramp` + `outline` + `error_ring` spatial shader。两条管线观感一致性当前为 **未验证**，须经 Windows `mobile` 截图与实机 iPad 截图双重确认（§6.3、§6.4）。 |
-| 交付形态与出包流水线 | 最终交付为 **Apple iPad 原生 App（iPadOS `arm64`）**；开发流水线：**Windows 日常开发 → Docker 无头回归 → macOS + Xcode 签名出包到 iPad** | iOS/iPadOS 原生包只能由 macOS + Xcode 生成；日常开发不依赖 Mac。支持免费个人 Apple ID（7 天真机签名）或 Apple Developer Program（TestFlight / Ad-Hoc），详见 §6.4。 |
+| 交付形态与出包流水线 | 最终交付为 **Apple iPad 原生 App（iPadOS `arm64`）**；**Windows 本机全量开发与测试 → Docker 无头回归 → 任意 Mac 拉仓 Godot 4.6 一键导出 Xcode 工程，由用户团队在 Xcode 自签并直接装入 iPad**（`OP-06` 已拍板） | iOS/iPadOS 原生包只能由 macOS + Xcode 产出；日常开发与全量测试在 Windows 完成，签名问题不阻塞开发。仓库内 `export_presets.cfg` 所有个人签名字段留空，详见 §1.3 与 §6.4。 |
 | 视口与缩放 | 基准 **1024×768（iPad 4:3 横屏）**，`stretch/mode="canvas_items"`，`stretch/aspect="expand"` | `expand` 保证 16:9（1280×720 / 1920×1080）向两侧平滑延展无黑边；横竖屏切换由 `size_changed` 重排且不丢模拟状态（`UI-20`、`UI-22`）；所有 UI 节点使用锚点与容器布局，**禁止写死绝对坐标**。 |
 | 安全区与软键盘 | `SafeAreaRoot` 读取 `DisplayServer.get_display_safe_area()` 避让圆角/状态栏/Home Indicator；含输入页轮询 `DisplayServer.virtual_keyboard_get_height()` 上抬符号条与输入框 | 防止 iPadOS 刘海/圆角遮挡 Back/列表/托盘（`UI-21`），防止软键盘挡住伪代码编辑行、触屏符号条与 AI 抽屉输入框（`CD-05`）。 |
 | 交互与无障碍 | 触屏主路径（`InputEventScreenTouch`/`Drag` 点选→点目标 + 自由拖拽）+ 键盘独立路径（Tab/方向键/Enter/Space/Esc）；交互热区 **≥44×44 pt/px**、间距 **≥8 px** | 满足 `PR-05`、`PR-06`；不依赖鼠标悬停或右键触发核心功能。 |
@@ -153,10 +158,16 @@ ui_back={
       return ceili(float(kb_px) * (vp_h / float(win_h)))
   ```
   `SafeAreaRoot`（当 `avoid_virtual_keyboard = true`，开启于 `pseudo_ide.tscn` 与 `ai_chat_drawer.tscn`）在 `_process` 中轮询 `DisplayServer.virtual_keyboard_get_height()`，将底部边距取 `maxi(safe.bottom, kb_inset)`，保证触屏符号条、运行按钮、编辑行与 AI 输入框永不被 iPad 软键盘遮挡（`CD-05`）。
-- **`game/export_presets.cfg` iOS/iPadOS 导出预设关键项（`WP-16` 落地，签名信息留空由出包 Mac 本地填）**：
+- **`game/export_presets.cfg` iOS/iPadOS 导出预设关键项（`WP-16` 落地；所有本机/个人签名字段必须留空，确保任意 Mac 拉仓即可一键导出 Xcode 工程）**：
   - `platform="iOS"`、`architecture/arm64=true`（仅真机 `arm64`，不打模拟器 fat 包减体积）；
-  - `application/bundle_identifier="com.pccoach.client"`（出包时按实际 Apple ID 修改）、`application/app_store_team_id=""`（**严禁把真实 Team ID 或证书提交入库**）；
-  - `application/targeted_device_family=1`（或 `2` 仅 iPad / `1,2` 通用，**优先设 iPad 专属 `targeted_device_family=2`**，确保全屏非兼容模式）；
+  - `application/bundle_identifier="com.pccoach.client"`（出包 Mac 可按需微调为团队唯一 Bundle ID）；
+  - **以下签名相关字段在仓库中必须保持为空字符串**（绝不写死个人 Team ID、证书名或 Provisioning Profile，防止污染仓库或阻塞他人 Mac 导出）：
+    - `application/app_store_team_id=""`
+    - `application/provisioning_profile_uuid_debug=""`
+    - `application/provisioning_profile_uuid_release=""`
+    - `application/code_sign_identity_debug=""`
+    - `application/code_sign_identity_release=""`
+  - `application/targeted_device_family=2`（iPad 专属全屏模式，非 iPhone 放大兼容模式）；
   - `capabilities/performance_gaming_tier=false`、`rendering/renderer/rendering_method.mobile="mobile"`、`rendering/rendering_device/driver.ios="metal"`；
   - `orientation/landscape_left=true`、`orientation/landscape_right=true`、`orientation/portrait=true`（允许横竖屏旋转且不丢状态 `UI-22`）；
   - `privacy/camera_usage_description=""`、`privacy/microphone_usage_description=""`（本应用不申请相机/麦克风/相册权限，遵循隐私最小化 `PR-07`）。
@@ -217,7 +228,8 @@ game/
 │   ├── parts.json                         # [WP-05] 8 类零件 + 3 种机箱档案（合并 pc_catalog.gd & catalog.ts）
 │   ├── hardware_lessons.json              # [WP-06] HW-B1..B4 课程步骤、提示、目标与容错文案
 │   ├── explode_offsets.json               # [WP-09] HW-07 爆炸图偏移向量与飞入区间表
-│   ├── inventors.json                     # [WP-10] AI-01 发明家人设与离线确定性讲解库
+│   ├── inventors.json                     # [WP-10] AI-01 发明家与软/编学科引导人设库
+│   ├── explanations.json                  # [WP-10] 「全部讲解」全模块全对象结构化离线讲解索引（hw.* / sw.* / cd.*）
 │   ├── software_scenarios.json            # [WP-11] SW-01..06 三系统（Win/iOS/Android）皮肤与任务数据
 │   ├── pseudo_examples.json               # [WP-13] CD-01..07 初始虚拟文件、示例与通关检查断言
 │   └── i18n_zh_en.json                    # [WP-13] 中/英双语错误码文案与主按钮文本（UI-32, CD-04）
@@ -625,7 +637,7 @@ void fragment() {
      - `gpu_shroud_texture(accent_color, fan_count)`（256×128）：风罩导流棱线 + 2/3 风扇圆环；
      - `screen_texture(state: String)`（256×160）：支持 `"off"`（熄屏反光）、`"post_ok"`（绿色自检通过图标 + 条纹）、`"post_err"`（红感叹号）、`"bios"`（蓝白方格）；
      - `part_icon(category: String, tint: Color)`（64×64）：供底部 6 格托盘显示清晰卡通部件图标；
-     - `inventor_avatar(inventor_id: String)`（64×64）：按发明家 ID 生成原创卡通头像，供 `NarratorLayer` 使用（`AI-01`、`OP-09`）。
+     - `inventor_avatar(inventor_id: String)`（64×64）：按人设 ID 生成原创卡通头像，覆盖硬件发明家与软/编学科引导人物，供 `NarratorLayer` 使用（`AI-01`、`OP-09`）。
 3. **可替换 `.glb` 槽位**：
    - `PcModels.build_part(part: Dictionary) -> Node3D` 首先检查 `var glb := "res://assets/models/%s/%s.glb" % [part["category"], part["id"]]`；
    - 若 `ResourceLoader.exists(glb)`，实例化 `.glb` 并将所有非玻璃 `MeshInstance3D` 材质自动套用 `ToonKit` 卡通材质；否则回退到程序化 `MeshKit + TexKit` 模型。美术同学后续放入 `.glb` 无需修改任何脚本（`HW-31`）。
@@ -832,12 +844,27 @@ func set_tray_items(items: Array[Dictionary], selected_id: String = "") -> void 
 func set_tray_visible(visible_flag: bool) -> void
 func set_progress(value: float, hint_text: String, chapter_text: String, scrubbable: bool = false) -> void # UI-15/16
 func show_narrator(persona_data: Dictionary, text: String, is_offline: bool) -> void # UI-17，不遮挡操作目标
+func open_narrator_for_target(target_id: String) -> void                # 双向触发①：先选物体 → 点讲解（OP-03）
+func open_narrator_overview(module_id: String) -> void                  # 双向触发②：先点讲解 → 模块/整机总览（OP-03）
+func update_narrator_target(target_id: String) -> void                  # 讲解开启期间点任意对象实时切换（无刷新打断）
 func hide_narrator() -> void
-func open_ai_drawer(prefill: String = "") -> void                       # UI-18，不暂停模拟
+func open_ai_drawer(prefill: String = "") -> void                       # UI-18，不暂停模拟（与讲解分离）
 ```
 
 #### 4.2.3 关键子组件规格
 
+- `NarratorLayer`（`scripts/ui/narrator_layer.gd`，又称 `InventorNarrator` 视图层，严格独立于 `AiChatDrawer`）：
+  ```gdscript
+  signal target_changed(target_id: String)
+  signal closed()
+
+  func open_for_target(target_id: String) -> void       # 立即请求并展示 target_id（如 hw.part.cpu / sw.topic.uninstall / cd.syntax.while）讲解
+  func open_overview(module_id: String) -> void         # 立即展示 module_id（"hardware"|"software"|"pseudocode"）总览与默认引导，并保持开启态
+  func set_target(target_id: String) -> void            # 仅当 is_open() == true 时响应舞台/界面内任意点击，实时切换当前讲解对象
+  func is_open() -> bool
+  func close() -> void
+  ```
+  约束：① 讲解气泡停靠于舞台边缘空白区且 `mouse_filter = MOUSE_FILTER_PASS`，**绝不阻挡**下层物体点选与拖拽；② 打开或切换讲解对象只读展示内容，**绝不改变任何模拟状态或触发通关**（`PR-01`）。
 - `PartsTray`（`scripts/ui/parts_tray.gd`）：固定渲染 **6 个槽位**（`const PAGE_SIZE := 6`），超过 6 件自动启用 `PrevPageBtn`/`NextPageBtn` 横向翻页（`OP-11`）；选中槽位以 `tokens.accent` 3px 描边高亮；所有槽位与翻页键 ≥ `44×44 px`。
 - `HatchedProgress`（`scripts/ui/hatched_progress.gd`）：`_draw()` 绘制圆角边框 + 45° 间距 `10 px` 的斜线填充；当 `scrubbable == true`（爆炸图激活时）响应触摸/鼠标横向拖动并发射 `progress_scrubbed(clampf(x / size.x, 0.0, 1.0))`。
 - `RailPanel`（`scripts/ui/rail_panel.gd`）：顶部 `→ / ←` 折叠按钮切换展开宽度 `76 px` 与折叠宽度 `48 px`（折叠后仅保留箭头与重要编号，如白板右图保留 5、7）；最底部固定 `HintBulbBtn`（`💡`），点击仅发 `hint_requested` 弹气泡，**绝不改变模拟状态**（`UI-13`）。
@@ -1071,15 +1098,17 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
   2. 支持两种接入模式：`mode = "direct"`（比赛本地演示直连 `https://api.deepseek.com/chat/completions`）或 `mode = "proxy"`（生产发布指向团队后端代理，客户端不持密钥，对齐 [REUSE_AUDIT.md](REUSE_AUDIT.md) §2）；
   3. 模型名从配置 `model` 读取（默认 `"deepseek-chat"`，不写死）；
   4. **日志脱敏**：任何 `push_warning` / `print` 均禁止输出 Header 或密钥片段。
-- **四类任务与请求体白名单（`AI-01..04`、`AI-11`）**：
+- **四类任务与「全部讲解」请求体白名单（`AI-01..04`、`AI-11`、`OP-03`）**：
   ```gdscript
   # 仅允许白名单字段进入请求体，严禁发送文件路径、系统信息、账号或无关存档
-  func request_inventor_explain(part_id: String, context_summary: String = "") -> String
-  func request_error_explain(error_code: String, part_summary: String) -> String      # 限 <=120 字，禁含“已帮你修复”
+  func request_target_explain(target_id: String, context_summary: String = "") -> String   # 覆盖 hw.* / sw.* / cd.* 全对象双向触发
+  func request_module_overview(module_id: String, context_summary: String = "") -> String  # 模块/整机总览（hw.overview / sw.overview / cd.overview）
+  func request_inventor_explain(part_id: String, context_summary: String = "") -> String   # 兼容简写：内部归一化为 hw.part.<part_id> 调用 request_target_explain
+  func request_error_explain(error_code: String, part_summary: String) -> String           # 限 <=120 字，禁含“已帮你修复”
   func request_build_checklist(installed_names: Array[String], issues: Array[String]) -> String
-  func request_general_chat(user_question: String, topic_tag: String) -> String       # 拒绝代做通关/生成视频
-  func set_transport_override(fn: Callable) -> void                                   # 无头单测注入，禁止单测联网
-  func get_quota_status() -> Dictionary                                               # {"minute_left":int,"session_left":int,"daily_left":int,"online_ready":bool}
+  func request_general_chat(user_question: String, topic_tag: String) -> String            # 独立抽屉，拒绝代做通关/生成视频
+  func set_transport_override(fn: Callable) -> void                                        # 无头单测注入，禁止单测联网
+  func get_quota_status() -> Dictionary                                                    # {"minute_left":int,"session_left":int,"daily_left":int,"online_ready":bool}
   ```
 - **统一响应结构**：
   ```json
@@ -1096,10 +1125,11 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
   - `AiRateLimiter`：滑动窗口 **每分钟 12 次**、**单会话 40 次**、**每日预算封顶（默认 40 次，可在 `AppStore` 调整）**；超限直接走 `OfflineCoach`；
   - `HTTPRequest.timeout = 8.0`，请求体 `max_tokens = 220`；超时、断网、缺 Key、HTTP 非 200、JSON 非法均静默切 `OfflineCoach`，界面以小字标注「离线讲解」，绝不弹窗打断学习。
 
-#### 4.6.2 `data/inventors.json` 发明家人设 Schema（`AI-01`、`OP-09`）
+#### 4.6.2 `data/inventors.json` 与 `data/explanations.json` 全模块讲解 Schema（`AI-01`、`OP-03`、`OP-09`）
 
-使用**原创卡通头像**（`TexKit.inventor_avatar(id)` 程序化生成）避免肖像权问题，并在气泡固定标注「AI 扮演的历史人物，非真实言论」：
+使用**原创卡通头像**（`TexKit.inventor_avatar(id)` 程序化生成）避免肖像权问题，并在气泡固定标注「AI 扮演的历史人物/引导角色，非真实言论」。两份 JSON 分离「人设」与「全对象词条」，确保 `hw.*`、`sw.*`、`cd.*` 100% 离线确定性覆盖：
 
+1. **`game/data/inventors.json`（人设库）**：
 ```json
 {
   "inventors": [
@@ -1107,15 +1137,39 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
       "id": "von_neumann",
       "name": "冯·诺依曼（卡通讲解员）",
       "era": "1945 年 · 存储程序体系",
-      "mapped_categories": ["cpu", "motherboard"],
+      "mapped_prefixes": ["hw.part.cpu", "hw.part.motherboard", "hw.overview", "cd.principle.fde"],
       "tone": "温和启发式，喜欢用厨房和菜谱打比方",
       "forbidden": ["不代做装机步骤", "不编造未验证真实引语", "不推荐具体购买链接"],
-      "offline_script": "你可以把 CPU 想成正在按菜谱做菜的大厨，主板则是把厨房各区连起来的台面。选好后别忘了检查插槽型号是否匹配哦！"
+      "disclaimer": "AI 扮演的历史人物，非真实言论"
     }
   ]
 }
 ```
-覆盖全部 8 类部件与整机总览（`HW-05`），确保 100% 离线时每个部件都有确定性发明者台词。
+2. **`game/data/explanations.json`（「全部讲解」统一词条索引，全模块对象命名空间）**：
+```json
+{
+  "entries": {
+    "hw.overview": {
+      "title": "整机与硬件总览",
+      "persona_id": "von_neumann",
+      "offline_text": "一台电脑就像协作的团队：CPU 负责思考计算，内存暂存手头任务，硬盘长期保管资料，主板与电源把大家连在一起。点按任意部件可立即切换讲解！",
+      "safety_note": "教学模拟仅供参考，真实装机前请务必断电并参考官方说明书。"
+    },
+    "hw.desk.monitor": { "title": "显示器", "persona_id": "display_guide", "offline_text": "负责把电脑算出的画面显示给你看；接线时要注意区分 HDMI 与 DP 接口。", "safety_note": "" },
+    "hw.part.cpu": { "title": "处理器（CPU）", "persona_id": "von_neumann", "offline_text": "CPU 负责指令运算，安装前要核对主板插槽型号，并涂好硅脂再压散热器。", "safety_note": "" },
+    "hw.rear.gpu_io": { "title": "独立显卡视频输出口", "persona_id": "gpu_guide", "offline_text": "装了独显后显示器线必须插在机箱下方横排的独显口，插主板口会导致没发挥独显或黑屏。", "safety_note": "" },
+    "sw.overview": { "title": "软件与系统操作总览", "persona_id": "os_guide", "offline_text": "不同系统（Windows/iOS/Android）的界面不同，但安装、卸载、保存和排障思路相通。点按任意模拟控件可实时查看讲解！", "safety_note": "面对真实设备重要数据故障，请停止模拟并联系家长、老师或官方售后。" },
+    "sw.topic.shortcut_trap": { "title": "桌面快捷方式 ≠ 软件本体", "persona_id": "os_guide", "offline_text": "把桌面图标拖进回收站只删了入口，程序还占着空间；真正卸载要进『设置 → 应用』。", "safety_note": "" },
+    "cd.overview": { "title": "伪代码与计算机原理总览", "persona_id": "ada_guide", "offline_text": "伪代码用接近自然语言的固定规则表达步骤，不依赖特定编程语言。点按语法块或报错项即可实时讲解！", "safety_note": "" },
+    "cd.syntax.while": { "title": "WHILE 循环", "persona_id": "ada_guide", "offline_text": "每次进入循环前检查条件是否为真；别忘了在循环体内更新计数器，否则会触发步数上限保护。", "safety_note": "" }
+  }
+}
+```
+覆盖范围硬要求（`WP-10` 自测断言）：
+- **`hw.*`**：`hw.overview` + 基础 4 课设备/线材/接口/保养工具（`hw.desk.*` / `hw.cable.*` / `hw.care.*`）+ 装机工坊全部 8 类配件（`hw.part.*`）+ 背面 5 端口（`hw.rear.*`）；
+- **`sw.*`**：`sw.overview` + 三系统概念（`sw.os.windows` / `sw.os.ios` / `sw.os.android`）+ 6 主题词条（`sw.topic.theme` / `sw.topic.uninstall` / `sw.topic.shortcut_trap` / `sw.topic.genuine` / `sw.topic.shortcuts` / `sw.topic.boot_repair` / `sw.topic.save_doc`）；
+- **`cd.*`**：`cd.overview` + 核心语法（`cd.syntax.assign` / `output` / `if` / `while`）+ 常见报错解释（`cd.error.*`）+ 原理动画对象（`cd.principle.fde` / `cd.principle.tls`）。
+- 未知 `target_id` 回退至所属模块 `*.overview`，绝不返回空字符串或报错崩溃。
 
 ---
 
@@ -1175,8 +1229,8 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 - **适配**：`needs strong-model review`（锚点与安全区复杂）｜**依赖**：`WP-02`, `WP-03`
 - **输入**：本文 §2.2.1–2.2.3、§4.2、`界面设计01-01.jpg` / `01-02.jpg` 规格
 - **输出**：`game/scenes/app/home.tscn`、`game/scenes/app/workspace_shell.tscn`、`game/scenes/ui/{rail_item,tray_slot,hatched_progress,narrator_bubble,ai_chat_drawer,settings_modal}.tscn`、`game/scripts/ui/{safe_area_root,home,workspace_shell,breadcrumb_bar,rail_panel,parts_tray,hatched_progress,narrator_layer,ai_chat_drawer,settings_modal}.gd`、`game/tests/test_ui_shell.gd`、`game/project.godot`（仅向 `[application]` 追加 `run/main_scene="res://scenes/app/home.tscn"` 一行）
-- **必备签名**：§4.2.2 `WorkspaceShell` 全部方法与信号；`SafeAreaRoot`（`scripts/ui/safe_area_root.gd`）必须导出 `@export var avoid_virtual_keyboard: bool = false`（供 §1.3 与 `WP-14` 启用软键盘避让）
-- **边界条件**：1024×768 与 1366×768 下三张首页卡等宽、点击区 ≥ `120×120`；托盘固定 6 格可见，传入 9 件零件自动分页；点击灯泡按钮仅发 `hint_requested` 不改外部状态；所有可见 `BaseButton` `custom_minimum_size >= Vector2(44, 44)`；设置弹窗含 `UI-30..34` 与减少动效开关
+- **必备签名**：§4.2.2 `WorkspaceShell` 全部方法与信号、§4.2.3 `NarratorLayer` 双向触发 API（`open_for_target`/`open_overview`/`set_target`/`is_open`/`close`）；`SafeAreaRoot`（`scripts/ui/safe_area_root.gd`）必须导出 `@export var avoid_virtual_keyboard: bool = false`（供 §1.3 与 `WP-14` 启用软键盘避让）
+- **边界条件**：1024×768 与 1366×768 下三张首页卡等宽、点击区 ≥ `120×120`；托盘固定 6 格可见，传入 9 件零件自动分页；点击灯泡按钮仅发 `hint_requested` 不改外部状态；`NarratorLayer` 在 `open_overview` 打开后调用 `set_target` 实时切换目标，`close()` 后 `set_target` 不意外弹出；所有可见 `BaseButton` `custom_minimum_size >= Vector2(44, 44)`；设置弹窗含 `UI-30..34` 与减少动效开关
 - **无头验收命令**：`godot --headless --path game -s res://tests/test_ui_shell.gd`
 - **预期输出**：`PASS test_ui_shell`，退出码 `0`
 
@@ -1203,7 +1257,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 - **输入**：本文 §3.3–3.6；参考旧分支 `toon_ramp.gdshader`、`outline.gdshader`、`toon.gd`、`mesh_kit.gd`、`pc_models.gd`、`orbit_camera.gd`
 - **输出**：`game/shaders/{toon_ramp,outline,error_ring}.gdshader`、`game/scripts/core/{toon_kit,mesh_kit,tex_kit,orbit_rig}.gd`、`game/scripts/hardware/pc_models.gd`、`game/assets/models/.gitkeep`、`game/assets/README.md`
 - **必备签名**：`ToonKit.make_toon_material/make_outline_material/make_error_ring_material/glass`、`MeshKit.bevel_box/merge_into_mesh`、`TexKit.pcb_texture/cpu_ihs_texture/gpu_shroud_texture/screen_texture/part_icon/inventor_avatar/clear_cache`、`PcModels.build_part(part)`、`OrbitRig` 双指捏合缩放
-- **边界条件**：shader 中**零 `AMBIENT_LIGHT`**；玻璃 `outline_enabled=false` 无描边 `next_pass`；`PcModels.build_part` 优先检测 `res://assets/models/<cat>/<id>.glb`，不存在则平滑回退程序化几何；单整机合批后 `surfaces <= 160`、`triangles <= 20000`
+- **边界条件**：shader 中**零 `AMBIENT_LIGHT`**；玻璃 `outline_enabled=false` 无描边 `next_pass`；`TexKit.inventor_avatar(id)` 覆盖硬件发明家及软/编引导角色且未知 ID 返回默认卡通头像；`PcModels.build_part` 优先检测 `res://assets/models/<cat>/<id>.glb`，不存在则平滑回退程序化几何；单整机合批后 `surfaces <= 160`、`triangles <= 20000`
 - **无头验收命令**：`godot --headless --path game --import && godot --headless --path game --quit`（后续由 `WP-15` `model_budget.gd --strict` 量化验收）
 - **预期输出**：零 shader 编译错误、零脚本错误，退出码 `0`
 
@@ -1225,12 +1279,12 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 - **无头验收命令**：`godot --headless --path game -s res://tests/test_explode_labels.gd`
 - **预期输出**：`PASS test_explode_labels`，退出码 `0`
 
-#### `WP-10`（`T-049`）：`DeepSeekClient`、缓存/限流/预算、8s 离线兜底与发明家人设
+#### `WP-10`（`T-049`）：`DeepSeekClient`、缓存/限流/预算、8s 离线兜底与「全部讲解」人设词条库
 - **适配**：`DeepSeek ok`｜**依赖**：`WP-01`, `WP-04`
 - **输入**：本文 §4.6；参考 `apps/pc-coach-mobile/src/ai/deepseekCoach.ts` 行为规格
-- **输出**：`game/data/inventors.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient` 一行）
-- **必备签名**：§4.6.1 全部方法与信号
-- **边界条件**：缺 Key、AI 关闭、超 12/min、超 40/session、超日预算、模拟 8s 超时、模拟 HTTP 500、模拟非法 JSON 全部返回 `ok=true, source="offline_fallback"` 且文本非空；同请求第二次命中缓存 `transport_call_count == 1`；请求体仅含白名单字段且日志不含密钥；发明者回答必带「AI 扮演的历史人物，非真实言论」
+- **输出**：`game/data/inventors.json`、`game/data/explanations.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient` 一行）
+- **必备签名**：§4.6.1 全部方法与信号（含 `request_target_explain`、`request_module_overview`、`request_inventor_explain`）
+- **边界条件**：`explanations.json` 必须覆盖 `hw.*`、`sw.*`、`cd.*` 全部必学对象及三模块 `*.overview`，未知 `target_id` 自动回退对应 `*.overview` 不返回空文本；缺 Key、AI 关闭、超 12/min、超 40/session、超日预算、模拟 8s 超时、模拟 HTTP 500、模拟非法 JSON 全部返回 `ok=true, source="offline_fallback"` 且文本非空；同请求第二次命中缓存 `transport_call_count == 1`；请求体仅含白名单字段且日志不含密钥；人设回答必带免责标注
 - **无头验收命令**：`godot --headless --path game -s res://tests/test_ai.gd`
 - **预期输出**：`PASS test_ai`，退出码 `0`
 
@@ -1279,11 +1333,11 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 - **无头验收命令**：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1`（或 `bash scripts/godot-check.sh`）
 - **预期输出**：全部测试脚本打印 `PASS` / `OK`，最终退出码 `0`
 
-#### `WP-16`（`T-055`）：iPadOS 原生导出预设、Mac 出包检查表与赛事交付物（`D1..D6`）对齐
+#### `WP-16`（`T-055`）：iPadOS 原生导出预设、Mac 一键导出清单与题目三赛事交付物（`D1..D6`）对齐
 - **适配**：`needs strong-model review`（真机签名边界与赛事材料口径审查）｜**依赖**：`WP-15`
 - **输入**：本文 §1.3、§6.4、`docs/PROJECT_DESCRIPTION.md`、`docs/competition/*.md`
-- **输出**：`game/export_presets.cfg`（不含真实签名/Team ID）、`docs/competition/IPAD_GODOT_EXPORT_CHECKLIST.md`、更新 `docs/competition/{PRO_GROUP_PROPOSAL,PRESENTATION_SCRIPT,PROCESS_CARDS,EVALUATION_RUBRIC}.md` 与 `docs/handover.md` 中旧 Expo 措辞为 Godot 4.6 iPadOS 原生方案
-- **边界条件**：所有未在真实 iPad 上实测的项目必须保留 **「未验证」** 状态，严禁伪造设备日志；`export_presets.cfg` 不含任何证书路径或个人 Apple ID；严格对齐 AIY 27 官方必交（8–10 页 PPT、≤8 分钟真实录屏 Demo）与自愿提交（3 张过程记录卡、AI 协作记录）
+- **输出**：`game/export_presets.cfg`（所有 Team ID/证书/Profile 签名字段留空，确保任意 Mac 拉仓一键导出）、`docs/competition/IPAD_GODOT_EXPORT_CHECKLIST.md`、更新 `docs/competition/{PRO_GROUP_PROPOSAL,PRESENTATION_SCRIPT,PROCESS_CARDS,EVALUATION_RUBRIC}.md` 与 `docs/handover.md` 中旧 Expo 措辞为 Godot 4.6 iPadOS 原生方案并锁定题目三「无碍长大 · 方向一 学业成功」（Pro 组）
+- **边界条件**：所有未在真实 iPad 上实测的项目必须保留 **「未验证」** 状态，严禁伪造设备日志；`export_presets.cfg` 中 `app_store_team_id`/`provisioning_profile_uuid_*`/`code_sign_identity_*` 均为空字符串；严格对齐 AIY 27 题目三 Pro 组官方必交（8–10 页 PPT、≤8 分钟真实录屏 Demo，围绕硬件 4 课闭环 + 进阶装机/软件排障/伪代码 + 何时停止使用 AI 与安全求助出口）与自愿提交（3 张过程记录卡、AI 协作记录）
 - **无头验收命令**：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` + Markdown 相对链接与密钥卫生检查
 - **预期输出**：退出码 `0`，零失效链接，零敏感密钥，所有未实测真机项显式标注「未验证」
 
@@ -1299,7 +1353,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 | **M1 硬件闭环与三渲二核心** | `WP-05` ~ `WP-08` | 硬件 4 基础课（`HW-B1..B4`）、自由装机 + 兼容/硅脂/风道/背面接线/POST（`HW-S1..S6`）、4 阶 toon + 描边 + 红圈 + 0↔π 翻转；`test_hardware_*` 全绿 | 初级站核心闭环 |
 | **M2 爆炸图、发明家与 AI 教练** | `WP-09` ~ `WP-10` | 进度条联动爆炸图（`HW-07`）、3D 名牌投影开关（`HW-03`）、DeepSeek 客户端 + 限流/缓存/8s 离线兜底 + 发明家人设（`AI-01..11`）；`test_explode_labels` / `test_ai` 全绿 | Pro 组 AI 工作流亮点 |
 | **M3 软件沙箱与伪代码 IDE** | `WP-11` ~ `WP-14` | Win/iOS/Android 虚拟系统（`SW-01..06`）、手写伪代码解释器 + 内存 VFS + 中英报错 + 触屏符号条 + 防旁路（`CD-01..07`）；`test_software_engine` / `test_pseudocode` 全绿 | Pro 组系统深度扩展 |
-| **M4 精修、性能与赛事交付** | `WP-15` ~ `WP-16` | 全量无头回归 + `model_budget --strict`、Windows GPU 固定机位视觉验图、iPadOS 原生导出包（条件具备时实测，否则诚实标未验证）、赛事材料更新（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实 Demo Presentation 视频、`D3` 三张过程记录卡[问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡]、`D4` AI 协作记录、`D5` Godot 工程、`D6` 文档） | 完整比赛交付（`D1..D6`） |
+| **M4 精修、性能与赛事交付** | `WP-15` ~ `WP-16` | 全量 Windows 无头回归 + `model_budget --strict`、Windows GPU 固定机位视觉验图、任意 Mac 拉仓一键导出 iPadOS Xcode 工程（团队自签装入 iPad，实测前严格标未验证）、锁定 **AIY 27 Pro 组题目三「无碍长大 · 方向一 学业成功」** 赛事材料更新（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实 Demo Presentation 视频、`D3` 三张过程记录卡[问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡]、`D4` AI 协作记录、`D5` Godot 工程、`D6` 文档） | 完整比赛交付（`D1..D6`） |
 
 ### 6.2 自动化无头验证闭环（Windows 本地 & Docker CI）
 
@@ -1342,18 +1396,34 @@ Docker CI（`barichello/godot-ci:4.6`）执行相同 6 步（通过 `bash script
 
 ### 6.4 Apple iPadOS 原生导出与真机验收清单（严格「未验证」红线）
 
-> **流水线硬边界**：**Windows 日常开发 → Docker 无头回归 → macOS + Xcode 签名出包到 iPad**。iOS/iPadOS `.ipa` 与真机安装只能由 macOS + Xcode 完成。
+> **已拍板流水线（`OP-06`）**：**Windows 本机全量开发与测试 → Docker 无头回归 → 任意 Mac 拉仓一键导出 Xcode 工程 → 用户团队在 Xcode 自签并直接装入 iPad**。仓库不写死个人 Team ID、证书或 Provisioning Profile，签名问题不阻塞开发。
 
-#### 6.4.1 macOS + Xcode 出包步骤与两种签名路径
+#### 6.4.1 《Mac 一键导出与 iPad 装机清单》（照抄执行，不入库任何产物）
 
-1. 在 macOS 安装与仓库严格一致的 **Godot 4.6-stable（标准非 .NET 版）**、同版本导出模板（含 `ios.zip`）与最新稳定版 **Xcode**。
-2. 拉取已通过 §6.2 的分支，确认 `game/project.godot` 打开零报错。
-3. 在 Godot 中选择 `Project → Export → iOS`：
-   - 确认 `arm64=true`、`targeted_device_family=2`（iPad）、`mobile` 渲染器 + `Metal` 驱动；
-   - 导出 Xcode 工程至仓库外临时目录（如 `~/Builds/pc-coach-ios/`，**切勿提交入库**）。
-4. 在 Xcode 中选择签名方案（二选一）：
-   - **方案 A：个人免费 Apple ID（7 天真机签名）**：零费用，用 USB 连接 iPad 直接 `Run` 安装到真机，有效期 7 天，到期重新连 Mac 编译重签。**适合比赛现场短期真机演示与个人开发测试**。
-   - **方案 B：Apple Developer Program（$99/年，TestFlight / Ad-Hoc）**：`Product → Archive` 上传 TestFlight 内部测试（90 天有效期，无需审核即可无线分发至团队多台 iPad）或 Ad-Hoc UDID 安装。**适合多人长期多机测试**。
+**前置条件（出包 Mac 上一次性准备）**：
+1. 安装 **Godot 4.6-stable（标准非 .NET 版）** 与同版本官方导出模板（确认 `ios.zip` 已就位）。
+2. 安装当前稳定版 **Xcode**，并在 Xcode `Settings → Accounts` 登录团队 Apple ID（免费个人账号或 Apple Developer Program 均可）。
+
+**每次出包步骤（约 3 分钟）**：
+```bash
+# 1. 在 Mac 上拉取已通过 Windows 全量回归的最新分支
+git fetch github
+git checkout <已验收分支> && git pull --ff-only
+
+# 2. 创建仓库外的临时导出目录（严禁放进仓库目录内！）
+mkdir -p ~/Builds/pc-coach-ios
+
+# 3. 命令行或界面一键导出 Xcode 工程（GUI：Godot 打开 game/project.godot → Project → Export → 选 iOS → Export Project）
+# 若已配置好 headless Mac CLI，也可直接执行：
+godot --headless --path game --import
+godot --headless --path game --export-release "iOS" ~/Builds/pc-coach-ios/pc-coach.xcodeproj
+```
+4. 用 Xcode 打开 `~/Builds/pc-coach-ios/pc-coach.xcodeproj`：
+   - 选中主 Target → **Signing & Capabilities** → 勾选 **Automatically manage signing**；
+   - 在 **Team** 下拉菜单选择团队自己的 Apple ID / Developer Team（如 Bundle Identifier 冲突，将其本地微调为团队唯一后缀，**不要反向提交到仓库的 `export_presets.cfg`**）；
+   - **方案 A（个人免费 Apple ID · 7 天真机签名）**：USB 连接 iPad → 顶部设备栏选中实体 iPad → 点击 **Run (⌘R)** 直接安装到 iPad（首次需在 iPad `设置 → 通用 → VPN 与设备管理` 信任开发者；每 7 天连 Mac 重装续期）。
+   - **方案 B（Apple Developer Program · TestFlight / Ad-Hoc）**：执行 `Product → Archive` → 上传 TestFlight 内部测试（90 天有效期、免审核分发至多台 iPad）或导出 Ad-Hoc `.ipa`。
+5. 装机完成后，按 §6.4.2 逐项实测并留存机型/iPadOS 版本/录屏证据；未实测项严格维持 **「未验证」**。
 
 #### 6.4.2 实体 iPad 验收矩阵（拿不到实机则整表保持「未验证」，严禁用桌面缩放窗口冒充）
 
