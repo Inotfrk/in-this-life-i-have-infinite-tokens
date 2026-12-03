@@ -5,7 +5,10 @@
     "version": "1.0.0",
     "orientation": "default",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android"],
+    "platforms": ["ios", "android", "web"],
+    "web": {
+      "bundler": "metro"
+    },
     "splash": {
       "resizeMode": "contain",
       "backgroundColor": "#FAF5E8"

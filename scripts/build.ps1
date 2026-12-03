@@ -1,4 +1,4 @@
-﻿# Unified build, syntax check, offline test, and cleanup script (Windows PowerShell 5.1+ & Node 24+)
+# Unified build, syntax check, offline test, and cleanup script (Windows PowerShell 5.1+ & Node 24+)
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task [build|test|clean]
 param(
     [ValidateSet('build', 'test', 'clean')]

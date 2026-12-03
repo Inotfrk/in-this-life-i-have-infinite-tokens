@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -29,6 +29,12 @@ export interface Cartoon3DStageProps {
   onFlipToggle: () => void;
   onHotspotPress: (id: CaseHotspotId, actionType: string) => void;
   height?: number;
+}
+
+interface WebIframeHandle {
+  contentWindow?: {
+    postMessage?: (message: unknown, targetOrigin: string) => void;
+  } | null;
 }
 
 const ALLOWED_HOTSPOT_IDS: ReadonlySet<CaseHotspotId> = new Set<CaseHotspotId>([
@@ -787,10 +793,14 @@ export function Cartoon3DStage({
   onHotspotPress,
   height = 330,
 }: Cartoon3DStageProps) {
+  const isWeb = Platform.OS === 'web';
   const [preferSvg, setPreferSvg] = useState<boolean>(false);
   const [webViewFailed, setWebViewFailed] = useState<boolean>(false);
   const webViewRef = useRef<WebView | null>(null);
+  const iframeRef = useRef<WebIframeHandle | null>(null);
   const initialSnapshotRef = useRef<ToonSceneSnapshot>(snapshot);
+  const latestStateRef = useRef({ snapshot, flipState });
+  latestStateRef.current = { snapshot, flipState };
 
   const initialHtml = useMemo(
     () => buildToonSceneHtml(initialSnapshotRef.current),
@@ -801,8 +811,24 @@ export function Cartoon3DStage({
   const isRear = activeFace === 'rear';
   const showSvgStage = preferSvg || webViewFailed;
 
+  function postStateToIframe() {
+    try {
+      iframeRef.current?.contentWindow?.postMessage?.(
+        JSON.stringify(latestStateRef.current),
+        '*'
+      );
+    } catch {
+      // Ignore transient iframe readiness errors
+    }
+  }
+
   useEffect(() => {
-    if (showSvgStage || !webViewRef.current) return;
+    if (showSvgStage) return;
+    if (isWeb) {
+      postStateToIframe();
+      return;
+    }
+    if (!webViewRef.current) return;
     const payload = escapeJsonForInlineJs({ snapshot, flipState });
     const script = `
       (function () {
@@ -817,7 +843,7 @@ export function Cartoon3DStage({
       true;
     `;
     webViewRef.current.injectJavaScript(script);
-  }, [snapshot, flipState, showSvgStage]);
+  }, [snapshot, flipState, showSvgStage, isWeb]);
 
   function handleFlipPress() {
     triggerSelectionHaptic();
@@ -833,9 +859,9 @@ export function Cartoon3DStage({
     onHotspotPress(id, actionType);
   }
 
-  function handleWebViewMessage(event: WebViewMessageEvent) {
+  function handleRawMessageData(rawData: unknown) {
     try {
-      const parsed: unknown = JSON.parse(event.nativeEvent.data);
+      const parsed: unknown = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
       if (!parsed || typeof parsed !== 'object') return;
       const msg = parsed as { type?: unknown; id?: unknown; actionType?: unknown };
 
@@ -856,8 +882,43 @@ export function Cartoon3DStage({
         handleHotspot(msg.id, safeAction);
       }
     } catch {
-      // Ignore malformed WebView messages safely
+      // Ignore malformed WebView/iframe messages safely
     }
+  }
+
+  const rawMsgHandlerRef = useRef(handleRawMessageData);
+  rawMsgHandlerRef.current = handleRawMessageData;
+
+  useEffect(() => {
+    if (!isWeb) return;
+    const win = globalThis as unknown as {
+      addEventListener?: (
+        type: string,
+        listener: (ev: { data?: unknown; source?: unknown }) => void
+      ) => void;
+      removeEventListener?: (
+        type: string,
+        listener: (ev: { data?: unknown; source?: unknown }) => void
+      ) => void;
+    };
+    if (typeof win.addEventListener !== 'function') return;
+
+    const listener = (ev: { data?: unknown; source?: unknown }) => {
+      const cw = iframeRef.current?.contentWindow;
+      if (cw && ev.source && ev.source !== cw) {
+        return;
+      }
+      rawMsgHandlerRef.current(ev.data);
+    };
+
+    win.addEventListener('message', listener);
+    return () => {
+      win.removeEventListener?.('message', listener);
+    };
+  }, [isWeb]);
+
+  function handleWebViewMessage(event: WebViewMessageEvent) {
+    handleRawMessageData(event.nativeEvent.data);
   }
 
   const hotspots = visibleCaseHotspots(activeFace);
@@ -903,6 +964,20 @@ export function Cartoon3DStage({
             onCaseFlip={handleFlipPress}
             onHotspot={handleHotspot}
           />
+        ) : isWeb ? (
+          createElement('iframe', {
+            ref: iframeRef,
+            srcDoc: initialHtml,
+            title: '装机小机灵 3渲2 舞台',
+            onLoad: postStateToIframe,
+            style: {
+              width: '100%',
+              height,
+              border: 'none',
+              display: 'block',
+              backgroundColor: CARTOON_PALETTE.paperBg,
+            },
+          })
         ) : (
           <WebView
             ref={webViewRef}
