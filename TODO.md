@@ -149,6 +149,22 @@
   共享底座（UIKit / OrbitRig / Toon / MeshKit / Store / Router）一次写好、两边复用；
   数据、判定、文案按原版 1:1 迁。细节、文件表与踩坑见 [docs/godot-app-migration.md](docs/godot-app-migration.md)。
 
+### T-039 程序化 3D 模型的 draw call 优化
+
+- 状态：done
+- 目标分支：`lihaoyuan114-FedoraChan-godot`
+- 优先级：P1
+- 依赖：T-037
+- 涉及文件：`game/scripts/core/mesh_kit.gd`、`game/scripts/pc_builder/pc_models.gd`、
+  `game/scripts/hardware_course/hc_props.gd`、`game/tests/model_budget.gd`、`scripts/godot-check.sh`
+- 验收：`scripts/godot-check.sh` 全绿（新增 model budget 一步，超预算即失败）；
+  整机 draw call 540 → 78、节点 674 → 212；硬件课场景 draw call 757 → 654、独立网格 713 → 189；
+  固定机位截图与改前逐像素对比，整机 mean diff 0.013/255、硬件课 0.001/255
+- 说明：模型都是「几百个小方块拼出来」，三角形只有一万出头，开销全在每块一次 draw call 上。
+  做法：① 同尺寸基础网格缓存；② 一件静态模型搭完按「材质 + 阴影」烘成 ArrayMesh（`MeshKit.merge_static`），
+  圆环 / 线框这类由十几个方块拼的装饰件各自收成一张网格；③ 透明件（玻璃、幽灵框、线框）不投影，
+  顺带修掉玻璃把机箱内部遮黑的问题。带 meta 手柄（屏幕面、指示灯）的道具保持原样不烘。
+
 ### T-038 迁移后的画面打磨（装机工坊 / 硬件课）
 
 - 状态：queued

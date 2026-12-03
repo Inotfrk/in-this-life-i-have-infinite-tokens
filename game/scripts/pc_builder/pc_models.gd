@@ -86,6 +86,10 @@ static func wire_box(parent: Node3D, size: Vector3, mat: Material, pos: Vector3 
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			MeshKit.box(g, Vector3(t, t, size.z), mat, Vector3(sx * hx, sz * hz, 0))
+	# 12 根细条烘成一张网格：轮廓线只占一次 draw call，也不参与投影
+	MeshKit.merge_static(g)
+	for child in g.get_children():
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return g
 
 ## 一把风扇：外框 + 轮毂 + 七片扇叶。axis 是扇叶的转轴方向：'x' 风沿 X 吹，'y' 朝上，'z' 朝前。
@@ -525,6 +529,9 @@ static func make_part(part: Dictionary) -> Node3D:
 			push_error("没有 %s 的模型" % category)
 			group = MeshKit.group(null, "unknown")
 	group.name = String(part.get("id", category))
+	# 整件模型是静态的（拖动时整块平移/旋转），按材质烘成几张 ArrayMesh：
+	# 一台整机从 500+ 个 MeshInstance3D 掉到几十个，draw call 跟着降一个数量级。
+	MeshKit.merge_static(group)
 	group.set_meta("part_id", String(part.get("id", "")))
 	group.set_meta("category", category)
 	return group

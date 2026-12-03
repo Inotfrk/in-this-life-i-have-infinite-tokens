@@ -32,6 +32,8 @@ static func material(color: Color, opts: Dictionary = {}) -> ShaderMaterial:
 	return m
 
 ## 不受光的纯色（贴图占位、屏幕、发光片）
+## 注意：这里**故意不做缓存**。屏幕 / 指示灯 / 强度块是拿到材质后直接改 albedo 的
+## （HcProps.set_screen / set_glow、hc_stages 的高亮），共享一份材质会让所有同色件一起变色。
 static func flat(color: Color, unshaded: bool = true, transparent: bool = false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color

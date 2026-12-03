@@ -30,6 +30,16 @@ for f in $(find scripts -name selftest.gd -not -path '*/.godot/*' | sort); do
 	run "selftest $f" --headless --path . -s "res://$f"
 done
 
+# 模型预算：程序化模型是「几百个小方块」，容易在不经意间把 draw call 拉回去。
+# --strict 下超预算直接非 0 退出（printerr 不含 ERROR:，所以这里看退出码而不是 grep）。
+echo "=== model budget"
+if ! HOME="$HOME_DIR" "$GODOT" --headless --path . -s res://tests/model_budget.gd \
+		-- res://scenes/hardware_course/hardware_course.tscn --strict 2>&1 \
+		| tee -a /tmp/godot-check-last.log | grep -E 'model_budget'; then
+	echo "!!! model budget 超预算"
+	FAIL=1
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
 	echo "godot-check: OK"

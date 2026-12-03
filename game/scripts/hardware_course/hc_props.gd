@@ -100,6 +100,12 @@ static func ink(mi: MeshInstance3D, width: float = 0.55) -> MeshInstance3D:
 		Toon.outline(mi, Color("#1b2633"), width)
 	return mi
 
+## 把「搭完就不动」的道具烘成一张网格：同一个材质只留一个 MeshInstance3D。
+## 只对整件一起动（平移 / 缩放 / 显隐）的道具调用；挂 meta 手柄（屏幕面、指示灯）的别烘。
+static func bake(g: Node3D) -> Node3D:
+	MeshKit.merge_static(g)
+	return g
+
 # ---------------------------------------------------------------- 文字（Label3D 代替 canvas 文字贴图）
 
 ## world_h：一行字的近似世界高度。
@@ -136,6 +142,7 @@ static func plate(parent: Node3D, text: String, pos: Vector3, size: Vector2, wor
 		box(g, Vector3(size.x + 1.2, 0.45, 0.5), border, Vector3(0, size.y * 0.5, 0.35), Vector3.ZERO, flat(border))
 		box(g, Vector3(size.x + 1.2, 0.45, 0.5), border, Vector3(0, -size.y * 0.5, 0.35), Vector3.ZERO, flat(border))
 	label3d(g, text, Vector3(0, 0, 0.62), world_h, fg)
+	bake(g)
 	return g
 
 ## 后墙主匾额：木框 + 珐琅板 + 标题 / 副标题
@@ -146,6 +153,7 @@ static func header_plaque(parent: Node3D, title: String, subtitle: String = "") 
 	box(g, Vector3(58, 13.6, 0.4), Color("#fbf3de"), Vector3(0, 0, 1.15), Vector3.ZERO, flat(Color("#fbf3de")))
 	label3d(g, title, Vector3(0, 2.4, 1.5), 6.4, TEAL_DEEP)
 	label3d(g, subtitle, Vector3(0, -3.4, 1.5), 2.8, Color("#5a6b6f"))
+	bake(g)
 	return g
 
 ## 后墙带框技术蓝图（无贴图，用纸色 + 线条色块 + 标题字代替）
@@ -159,6 +167,7 @@ static func blueprint_frame(parent: Node3D, variant: int = 0) -> Node3D:
 			Vector3(-2.0 + i * 1.2, 5.2 - i * 3.4, 1.05), Vector3.ZERO, flat(Color("#8fb9b0")))
 	box(g, Vector3(9.0, 0.55, 0.3), TEAL_DEEP, Vector3(-7.0, -6.4, 1.05), Vector3.ZERO, flat(TEAL_DEEP))
 	label3d(g, "装配示意 %s" % ("A" if variant == 0 else "B"), Vector3(0, 7.6, 1.1), 2.2, TEAL_DEEP)
+	bake(g)
 	return g
 
 ## 后墙对称圆徽章
@@ -168,6 +177,7 @@ static func wall_medallion(parent: Node3D, accent: Color = TEAL) -> Node3D:
 	cyl(g, 3.9, 1.4, accent, Vector3(0, 0, 0.12), Vector3(90, 0, 0), 24)
 	box(g, Vector3(4.6, 1.1, 0.7), PAPER, Vector3(0, 0, 0.85), Vector3.ZERO, flat(PAPER))
 	box(g, Vector3(1.1, 4.6, 0.7), PAPER, Vector3(0, 0, 0.85), Vector3.ZERO, flat(PAPER))
+	bake(g)
 	return g
 
 ## 墙面小盆栽
@@ -181,6 +191,7 @@ static func potted_plant(parent: Node3D) -> Node3D:
 		var leaf := box(g, Vector3(1.4, 3.2, 0.7), leaf_colors[i % leaf_colors.size()],
 			Vector3(cos(a) * 0.9, 4.3, sin(a) * 0.9), Vector3(sin(a) * 20.0, 0, -cos(a) * 20.0))
 		leaf.name = "Leaf%d" % i
+	bake(g)
 	return g
 
 ## 大厅立柱
@@ -189,6 +200,7 @@ static func pillar(parent: Node3D, height: float = 76.0) -> Node3D:
 	box(g, Vector3(9.6, height, 9.6), PAPER, Vector3(0, height * 0.5, 0))
 	box(g, Vector3(13.6, 2.4, 13.6), WOOD, Vector3(0, 1.2, 0))
 	box(g, Vector3(13.6, 2.4, 13.6), WOOD, Vector3(0, height - 1.2, 0))
+	bake(g)
 	return g
 
 ## 吊灯（发光灯笼）
@@ -198,6 +210,7 @@ static func lantern(parent: Node3D, color: Color = GOLD) -> Node3D:
 	box(g, Vector3(5.2, 7.2, 5.2), PAPER, Vector3(0, 11.8, 0))
 	glow_block(g, Vector3(3.2, 4.6, 3.2), color, Vector3(0, 11.8, 0), 1.45)
 	box(g, Vector3(6.2, 0.9, 6.2), GOLD_DEEP, Vector3(0, 15.8, 0))
+	bake(g)
 	return g
 
 # ---------------------------------------------------------------- 工作台
@@ -225,6 +238,7 @@ static func desk(parent: Node3D, width: float, depth: float, height: float = 14.
 	# 接地软阴影（原作的 contactShadow 贴图）
 	disc(g, width * 0.62, 0.12, Color(0.09, 0.13, 0.15), Vector3(0, 0.62, z_center), 0.16)
 	g.set_meta("top", height)
+	bake(g)
 	return g
 
 # ---------------------------------------------------------------- 桌面设备
@@ -259,6 +273,7 @@ static func host(parent: Node3D) -> Node3D:
 		for sz in [-7.8, 7.8]:
 			box(g, Vector3(2.4, 1.0, 2.4), BODY_DARK, Vector3(sx, 0.5, sz))
 	g.set_meta("top", 40)
+	bake(g)
 	return g
 
 static func keyboard(parent: Node3D) -> Node3D:
@@ -275,6 +290,7 @@ static func keyboard(parent: Node3D) -> Node3D:
 				Vector3(-13.2 + col * 3.9, 2.05, -3.5 + row * 3.35))
 	box(g, Vector3(15.5, 0.65, 2.85), PAPER, Vector3(0, 2.05, 6.5))
 	g.set_meta("top", 6)
+	bake(g)
 	return g
 
 static func mouse(parent: Node3D) -> Node3D:
@@ -283,6 +299,7 @@ static func mouse(parent: Node3D) -> Node3D:
 	box(g, Vector3(0.8, 0.6, 3.6), BODY_LIGHT, Vector3(0, 4.5, -2.2))
 	glow_block(g, Vector3(0.6, 0.35, 0.6), GOLD, Vector3(0, 4.6, 3.8), 1.35)
 	g.set_meta("top", 6)
+	bake(g)
 	return g
 
 static func laptop(parent: Node3D) -> Node3D:
@@ -306,6 +323,7 @@ static func console_box(parent: Node3D) -> Node3D:
 	cyl(g, 5.4, 0.4, SILVER, Vector3(0, 10.05, 0), Vector3.ZERO, 24)
 	glow_block(g, Vector3(9.2, 0.55, 0.5), Color("#6fd4ff"), Vector3(0, 4.6, 14.1), 1.5)
 	g.set_meta("top", 14)
+	bake(g)
 	return g
 
 # ---------------------------------------------------------------- 认识电脑的道具
@@ -316,6 +334,7 @@ static func card_tile(parent: Node3D, color: Color, glyph: String, label: String
 	label3d(g, glyph, Vector3(0, 2.0, 1.05), 4.0, INK)
 	plate(g, label, Vector3(0, -3.1, 0.9), Vector2(11.0, 3.4), 2.0, PAPER, TEAL_DEEP, INK)
 	g.set_meta("top", 5)
+	bake(g)
 	return g
 
 static func bin(parent: Node3D, label: String, color: Color = PAPER_DEEP) -> Node3D:
@@ -328,6 +347,7 @@ static func bin(parent: Node3D, label: String, color: Color = PAPER_DEEP) -> Nod
 	box(g, Vector3(19.4, 1.1, 1.6), WOOD, Vector3(0, 13.0, 8))
 	plate(g, label, Vector3(0, 18.2, 0), Vector2(17.0, 4.2), 2.4, PAPER, TEAL_DEEP, INK)
 	g.set_meta("top", 20)
+	bake(g)
 	return g
 
 # ---------------------------------------------------------------- 连线道具
@@ -339,6 +359,7 @@ static func cable_spool(parent: Node3D, color: Color, label: String) -> Node3D:
 	cyl(spool, 4.4, 4.6, BODY_DARK, Vector3.ZERO, Vector3.ZERO, 20)
 	plate(g, label, Vector3(0, 10.6, 0), Vector2(14.0, 3.4), 2.0, PAPER, TEAL_DEEP, INK)
 	g.set_meta("top", 12)
+	bake(g)
 	return g
 
 ## 端口块：外壳 + 金属口 + 状态指示灯 + 标签
@@ -379,6 +400,7 @@ static func cable_assembly(parent: Node3D, points: Array, color: Color, radius: 
 		var plug := MeshKit.group(g, "Plug", p)
 		box(plug, Vector3(3.2, 2.0, 3.0), BODY_DARK, Vector3.ZERO)
 		box(plug, Vector3(2.2, 1.5, 1.4), color, Vector3(0, 0, 1.8))
+	bake(g)
 	return g
 
 # ---------------------------------------------------------------- 保养道具
@@ -390,6 +412,7 @@ static func cloth(parent: Node3D) -> Node3D:
 		var s := 12.0 - i * 0.8
 		box(g, Vector3(s, 1.1, s), colors[i], Vector3(0, 0.55 + i * 1.05, 0))
 	g.set_meta("top", 5)
+	bake(g)
 	return g
 
 static func spray_bottle(parent: Node3D) -> Node3D:
@@ -398,6 +421,7 @@ static func spray_bottle(parent: Node3D) -> Node3D:
 	cyl(g, 1.35, 3.0, PAPER, Vector3(0, 11.2, 0), Vector3.ZERO, 16)
 	box(g, Vector3(2.2, 1.3, 4.4), PAPER_DEEP, Vector3(0, 12.6, 1.4))
 	g.set_meta("top", 14)
+	bake(g)
 	return g
 
 static func paper_stack(parent: Node3D) -> Node3D:
@@ -405,6 +429,7 @@ static func paper_stack(parent: Node3D) -> Node3D:
 	for i in 4:
 		box(g, Vector3(11, 0.52, 11), Color("#faf6ec"), Vector3(0, 0.28 + i * 0.52, 0))
 	g.set_meta("top", 4)
+	bake(g)
 	return g
 
 static func corrosive_bottle(parent: Node3D) -> Node3D:
@@ -413,6 +438,7 @@ static func corrosive_bottle(parent: Node3D) -> Node3D:
 	cyl(g, 1.5, 2.0, PAPER, Vector3(0, 11.6, 0), Vector3.ZERO, 14)
 	box(g, Vector3(3.8, 3.8, 0.5), GOLD, Vector3(0, 5.8, 3.35))
 	g.set_meta("top", 14)
+	bake(g)
 	return g
 
 static func power_button(parent: Node3D) -> Node3D:
