@@ -6,7 +6,12 @@ export type CaseHotspotId =
   | 'rear-gpu-port'
   | 'rear-psu-inlet'
   | 'rear-psu-switch'
-  | 'rear-front-panel';
+  | 'rear-front-panel'
+  | 'course-pc-hdmi'
+  | 'course-pc-dp'
+  | 'course-console-hdmi'
+  | 'course-console-dp'
+  | 'course-console-power';
 
 export interface CaseHotspot {
   id: CaseHotspotId;
@@ -163,7 +168,65 @@ const REAR_HOTSPOTS: readonly CaseHotspot[] = [
   },
 ];
 
-export function visibleCaseHotspots(face: CaseFace): CaseHotspot[] {
-  const list = face === 'rear' ? REAR_HOTSPOTS : FRONT_HOTSPOTS;
-  return list.map((item) => ({ ...item }));
+const COURSE_PC_REAR_HOTSPOTS: readonly CaseHotspot[] = [
+  {
+    id: 'case-body',
+    label: '点击电脑主机翻回正面',
+    face: 'rear',
+    actionType: 'toggle-flip',
+  },
+  {
+    id: 'course-pc-hdmi',
+    label: '电脑背面 HDMI 接口（插/拔信号线）',
+    face: 'rear',
+    actionType: 'course-port-pc-hdmi',
+  },
+  {
+    id: 'course-pc-dp',
+    label: '电脑背面 DP 接口（插/拔信号线）',
+    face: 'rear',
+    actionType: 'course-port-pc-dp',
+  },
+];
+
+const COURSE_CONSOLE_REAR_HOTSPOTS: readonly CaseHotspot[] = [
+  {
+    id: 'case-body',
+    label: '点击游戏主机翻回正面',
+    face: 'rear',
+    actionType: 'toggle-flip',
+  },
+  {
+    id: 'course-console-hdmi',
+    label: '游戏主机背面 HDMI 接口（插/拔 HDMI 线）',
+    face: 'rear',
+    actionType: 'course-port-console-hdmi',
+  },
+  {
+    id: 'course-console-dp',
+    label: '游戏主机背面预留槽（DP 线不匹配）',
+    face: 'rear',
+    actionType: 'course-port-console-dp',
+  },
+  {
+    id: 'course-console-power',
+    label: '游戏主机背面 AC 电源口（接通/断开）',
+    face: 'rear',
+    actionType: 'course-console-power',
+  },
+];
+
+export function visibleCaseHotspots(
+  face: CaseFace,
+  mode: 'pro' | 'course' = 'pro',
+  connectScene: 'pc' | 'console' = 'pc'
+): CaseHotspot[] {
+  if (face !== 'rear') {
+    return FRONT_HOTSPOTS.map((item) => ({ ...item }));
+  }
+  if (mode === 'course') {
+    const list = connectScene === 'console' ? COURSE_CONSOLE_REAR_HOTSPOTS : COURSE_PC_REAR_HOTSPOTS;
+    return list.map((item) => ({ ...item }));
+  }
+  return REAR_HOTSPOTS.map((item) => ({ ...item }));
 }

@@ -7,6 +7,8 @@ import {
   CARTOON_RADIUS,
   CARTOON_SPACING,
   CARTOON_TYPOGRAPHY,
+  getCartoonPalette,
+  type ThemeMode,
 } from '../theme/cartoonTokens.ts';
 
 export type CartoonCardTone =
@@ -23,55 +25,49 @@ export interface CartoonCardProps {
   icon?: string;
   badge?: string;
   tone?: CartoonCardTone;
+  themeMode?: ThemeMode;
   padding?: number;
   style?: StyleProp<ViewStyle>;
   headerRight?: ReactNode;
   children?: ReactNode;
 }
 
-const TONE_BG_MAP: Record<CartoonCardTone, string> = {
-  default: CARTOON_PALETTE.cardBg,
-  tray: CARTOON_PALETTE.trayBg,
-  primary: CARTOON_PALETTE.primarySoft,
-  accent: CARTOON_PALETTE.accentSoft,
-  sun: CARTOON_PALETTE.sunSoft,
-  sky: CARTOON_PALETTE.skySoft,
-  danger: CARTOON_PALETTE.dangerSoft,
-};
-
-const TONE_BADGE_MAP: Record<CartoonCardTone, string> = {
-  default: CARTOON_PALETTE.trayBg,
-  tray: CARTOON_PALETTE.cardBg,
-  primary: CARTOON_PALETTE.primary,
-  accent: CARTOON_PALETTE.accent,
-  sun: CARTOON_PALETTE.sun,
-  sky: CARTOON_PALETTE.sky,
-  danger: CARTOON_PALETTE.danger,
-};
-
-const DARK_TEXT_TONES: Record<CartoonCardTone, boolean> = {
-  default: true,
-  tray: true,
-  primary: false,
-  accent: false,
-  sun: true,
-  sky: false,
-  danger: false,
-};
+function getToneColors(
+  tone: CartoonCardTone,
+  palette: Record<keyof typeof CARTOON_PALETTE, string>
+): { bg: string; badgeBg: string; badgeFg: string } {
+  switch (tone) {
+    case 'tray':
+      return { bg: palette.trayBg, badgeBg: palette.cardBg, badgeFg: palette.ink };
+    case 'primary':
+      return { bg: palette.primarySoft, badgeBg: palette.primary, badgeFg: palette.white };
+    case 'accent':
+      return { bg: palette.accentSoft, badgeBg: palette.accent, badgeFg: palette.white };
+    case 'sun':
+      return { bg: palette.sunSoft, badgeBg: palette.sun, badgeFg: CARTOON_PALETTE.ink };
+    case 'sky':
+      return { bg: palette.skySoft, badgeBg: palette.sky, badgeFg: palette.white };
+    case 'danger':
+      return { bg: palette.dangerSoft, badgeBg: palette.danger, badgeFg: palette.white };
+    case 'default':
+    default:
+      return { bg: palette.cardBg, badgeBg: palette.trayBg, badgeFg: palette.ink };
+  }
+}
 
 export function CartoonCard({
   title,
   icon,
   badge,
   tone = 'default',
+  themeMode = 'light',
   padding = CARTOON_SPACING.md,
   style,
   headerRight,
   children,
 }: CartoonCardProps) {
-  const backgroundColor = TONE_BG_MAP[tone];
-  const badgeBackground = TONE_BADGE_MAP[tone];
-  const badgeTextColor = DARK_TEXT_TONES[tone] ? CARTOON_PALETTE.ink : CARTOON_PALETTE.white;
+  const palette = getCartoonPalette(themeMode);
+  const toneColors = getToneColors(tone, palette);
   const hasHeader = Boolean(title || icon || badge || headerRight);
 
   return (
@@ -79,7 +75,9 @@ export function CartoonCard({
       style={[
         styles.card,
         {
-          backgroundColor,
+          backgroundColor: toneColors.bg,
+          borderColor: palette.ink,
+          shadowColor: palette.ink,
           padding,
         },
         style,
@@ -93,10 +91,15 @@ export function CartoonCard({
                 {icon}
               </Text>
             ) : null}
-            {title ? <Text style={styles.title}>{title}</Text> : null}
+            {title ? <Text style={[styles.title, { color: palette.ink }]}>{title}</Text> : null}
             {badge ? (
-              <View style={[styles.badge, { backgroundColor: badgeBackground }]}>
-                <Text style={[styles.badgeText, { color: badgeTextColor }]}>{badge}</Text>
+              <View
+                style={[
+                  styles.badge,
+                  { backgroundColor: toneColors.badgeBg, borderColor: palette.ink },
+                ]}
+              >
+                <Text style={[styles.badgeText, { color: toneColors.badgeFg }]}>{badge}</Text>
               </View>
             ) : null}
           </View>

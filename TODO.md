@@ -38,6 +38,21 @@
 
 ## 已完成（近期平台与赛事原型）
 
+### T-037 四标签一体化外壳、全模块交互深化与 CI 清理同步（12-02 / 12-03）
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-pc-coach-mobile`
+- 优先级：P0
+- 依赖：T-036
+- 涉及文件：`apps/pc-coach-mobile/App.tsx`、`apps/pc-coach-mobile/src/{theme/cartoonTokens,domain/*,three/*,ai/deepseekCoach}.ts`、`apps/pc-coach-mobile/src/components/{Cartoon3DStage,CartoonCard,MascotBanner,CoachModal,InventorDrawer}.tsx`、`apps/pc-coach-mobile/src/hooks/useKeyboardNav.ts`、`apps/pc-coach-mobile/src/screens/*.tsx`、`apps/pc-coach-mobile/tests/*.test.ts`、`.github/workflows/release.yml`、`.github/agents/project-designer.agent.md`、`README*.md`、`TODO.md`、`docs/handover.md`、`docs/competition/*.md`
+- 验收：`npm run typecheck` 及 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 全绿（11 个离线测试套件），零 `sk-` 密钥泄露；物理 iPad Expo Go 扫码与在线 DeepSeek HTTP 响应待真机实测。
+- 说明：
+  - **统一 4 标签外壳与全局能力**：收敛为 `学习中心` / `硬 · 硬件`（`基础四课` ⇄ `3渲2 装机工坊`）/ `软 · 软件` / `编 · 伪代码` 四标签，加入 Finder 风格面包屑 + `Back` 返回 + 圆形步骤徽标、右侧可折叠步骤抽屉，以及全局 `黑白模式`、`音效开/关`、`护眼降动效` 与键盘导航；
+  - **`01` 硬件与 3渲2 装机深化**：新增 2D 虚拟发明家/人物讲解抽屉（`InventorDrawer`）、`🏷️ 标签` 覆盖层、`💥 爆炸图` 分步拆解 + 舞台底部进度条 + `💡 提示` 灯泡、`学习模式 / 练习模式`、`🚨 实时报错` 红色报警环与静音受控 WebAudio 提示音、PS5 背面翻转交接与非阻断式 USB-A/C 辨识、保养滑动+点击双交互；
+  - **`02` 软件修复 6 案例**：在案例 A（桌面可视+回收站）/ B（可视主机+电源+U盘）/ C（WPS 工具栏+触屏插入条）基础上补齐案例 D（多系统 Windows/Android/iOS）、E（黑白高对比模式）与 F（正版/盗版下载甄别）；
+  - **`03` 平台治理与 `04` 伪代码深化**：补齐 `PLATFORM_MODULE_ADAPTERS`、`PI7` 生命周期异常/重试与 `PI9` `PLATFORM_MOCK_PROBES`（隔离 `测试数据`）；伪代码工作区补齐单文件 `代码未变化` 提示、脏修改重置确认、无碰撞重命名/删除、纯 AST Python/JS 转译预览与 `Ctrl/Cmd+Enter` / `Esc` 快捷键；
+  - **CI 与文档清理**：将 `.github/workflows/release.yml` 占位测试替换为 Node 24 + `npm ci` + `scripts/build.sh test`，同步清理 `.github/agents/project-designer.agent.md` 过时引用并对齐全套竞赛/交接文档。
+
 ### T-036 四合一统一软件整合与冗余桌面目录清理（`apps/pc-coach-mobile`）
 
 - 状态：done

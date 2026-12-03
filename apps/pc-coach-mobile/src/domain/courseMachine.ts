@@ -27,6 +27,7 @@ export type CareStrength = 'light' | 'heavy';
 export type CareZoneId = 'top' | 'mid' | 'bottom';
 export type CareZoneStatus = 'dirty' | 'clean' | 'hazard' | 'water' | 'mark';
 export type BuildPartId = 'cpu' | 'ram' | 'gpu';
+export type UsbInspectItem = 'usb-a' | 'usb-c-video' | 'usb-c-power';
 
 export interface ConnectLinkEnd {
   device: 'pc' | 'console' | 'monitor';
@@ -61,6 +62,8 @@ export interface CourseState {
     cable: CableId | null;
     pending: ConnectLinkEnd | null;
     linksByScene: Record<ConnectSceneId, ConnectLink[]>;
+    consolePowered: boolean;
+    usbChecked: Partial<Record<UsbInspectItem, boolean>>;
   };
   care: {
     powered: boolean;
@@ -90,6 +93,9 @@ export type CourseAction =
   | { type: 'connect-scene'; scene: ConnectSceneId }
   | { type: 'connect-cable'; cable: CableId }
   | { type: 'connect-port'; device: 'pc' | 'console' | 'monitor'; port: CableId }
+  | { type: 'connect-inspect-usb'; item: UsbInspectItem }
+  | { type: 'connect-unplug-scene'; scene: ConnectSceneId }
+  | { type: 'connect-toggle-console-power' }
   | { type: 'connect-reset' }
   | { type: 'care-power' }
   | { type: 'care-unplug' }
@@ -252,6 +258,8 @@ export function createCourseState(): CourseState {
       cable: null,
       pending: null,
       linksByScene: { pc: [], console: [] },
+      consolePowered: false,
+      usbChecked: {},
     },
     care: {
       powered: true,
@@ -413,6 +421,16 @@ function isSceneDevice(id: unknown): id is 'pc' | 'console' | 'monitor' {
   return id === 'pc' || id === 'console' || id === 'monitor';
 }
 
+function isUsbInspectItem(id: unknown): id is UsbInspectItem {
+  return id === 'usb-a' || id === 'usb-c-video' || id === 'usb-c-power';
+}
+
+const USB_INSPECT_NOTES: Record<UsbInspectItem, string> = {
+  'usb-a': 'USB-A 是经典矩形防呆口（单向插入），适合键鼠与 U 盘，不能替代 HDMI/DP 传画面。',
+  'usb-c-video': 'USB-C（支持视频输出）虽可正反盲插，但只有带 DP 视频通道的口与全功能线才能亮屏。',
+  'usb-c-power': 'USB-C（仅充电线）外形和全功能线一模一样，但内部缺视频线芯——同外形不代表同功能！',
+};
+
 function reduceCourse(state: CourseState, action: Record<string, unknown>): Feedback {
   switch (action.type) {
     // ------------------------------------------------------------ 认识电脑
@@ -539,10 +557,38 @@ function reduceCourse(state: CourseState, action: Record<string, unknown>): Feed
       const fromName = scene.devices[link.from.device]?.name ?? link.from.device;
       return say('ok', `信号已接通：${fromName} → ${device.name}（${cable.toUpperCase()}）。`);
     }
+    case 'connect-inspect-usb': {
+      if (!isUsbInspectItem(action.item)) return say('error', '没有这个 USB 接口演示项');
+      if (!state.connect.usbChecked) state.connect.usbChecked = {};
+      state.connect.usbChecked[action.item] = true;
+      return say('ok', USB_INSPECT_NOTES[action.item]);
+    }
+    case 'connect-unplug-scene': {
+      if (!isSceneId(action.scene)) return say('error', '没有这个场景');
+      state.connect.linksByScene[action.scene] = [];
+      if (state.connect.scene === action.scene) {
+        state.connect.pending = null;
+      }
+      return say(
+        'info',
+        action.scene === 'pc'
+          ? '电脑主机与显示器之间的连线已全部拔出。'
+          : '游戏主机与显示器之间的连线已全部拔出。'
+      );
+    }
+    case 'connect-toggle-console-power': {
+      state.connect.consolePowered = !state.connect.consolePowered;
+      return state.connect.consolePowered
+        ? say('ok', '游戏主机背面电源已插通（待机灯亮起），确认 HDMI 也接好即可。')
+        : say('info', '游戏主机电源已断开。');
+    }
     case 'connect-reset': {
       state.connect.linksByScene[state.connect.scene] = [];
       state.connect.cable = null;
       state.connect.pending = null;
+      if (state.connect.scene === 'console') {
+        state.connect.consolePowered = false;
+      }
       return say('info', '这个场景的连线清空了。');
     }
 

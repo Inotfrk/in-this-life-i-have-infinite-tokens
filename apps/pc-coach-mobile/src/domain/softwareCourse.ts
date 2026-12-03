@@ -1,10 +1,13 @@
 /**
- * Software Course & System Repair Simulation Engine (02).
+ * Software Course & System Repair Simulation Engine (02 + 12-02 Extensions).
  *
  * 100% pure in-memory, deterministic state machine with zero host OS,
  * filesystem, registry, or network side effects.
  * Implements Case A (Shortcut != Uninstall), Case B (Startup Repair + Unplug USB),
- * and Case C (Virtual Document Save / Dirty State Tracking).
+ * Case C (Virtual Document Save / Dirty State Tracking),
+ * Case D (Multi-OS Install/Uninstall & Shortcuts: Windows / Android / iOS),
+ * Case E (Dark/Light Mode Toggle & Contrast Readability Verification),
+ * and Case F (Official Software Search & Anti-Piracy Verification).
  */
 
 export const SOFTWARE_SAFETY_DISCLAIMER =
@@ -12,7 +15,7 @@ export const SOFTWARE_SAFETY_DISCLAIMER =
 
 export type SoftwareFeedbackKind = 'ok' | 'error' | 'info';
 
-export type SoftwareCaseId = 'case-a' | 'case-b' | 'case-c';
+export type SoftwareCaseId = 'case-a' | 'case-b' | 'case-c' | 'case-d' | 'case-e' | 'case-f';
 
 export type ShortcutStatus = 'desktop' | 'picked' | 'recycle-bin' | 'restored';
 export type AppInstallStatus = 'installed' | 'uninstalled';
@@ -73,11 +76,57 @@ export interface CaseCState {
   hasEditedAfterSave: boolean;
 }
 
+export type OsTrackId = 'windows' | 'android' | 'ios';
+
+export interface OsTrackPractice {
+  shortcut: boolean;
+  uninstall: boolean;
+}
+
+export interface CaseDState {
+  osTrack: OsTrackId;
+  practicedOsTracks: Record<OsTrackId, OsTrackPractice>;
+  logs: ReadonlyArray<string>;
+}
+
+export interface CaseEState {
+  simTheme: 'light' | 'dark';
+  hasToggledTheme: boolean;
+  contrastVerified: boolean;
+  lastContrastChoice: 'high-contrast' | 'low-contrast' | null;
+  logs: ReadonlyArray<string>;
+}
+
+export type DownloadChannelId =
+  | 'official-site'
+  | 'system-store'
+  | 'fake-highspeed-downloader'
+  | 'crack-bundle';
+
+export interface DownloadChannelDescriptor {
+  id: DownloadChannelId;
+  title: string;
+  sourceHint: string;
+  isOfficial: boolean;
+  summary: string;
+  riskWarning: string;
+}
+
+export interface CaseFState {
+  inspectedIds: ReadonlyArray<string>;
+  selectedChannelId: DownloadChannelId | null;
+  verifiedOfficial: boolean;
+  logs: ReadonlyArray<string>;
+}
+
 export interface SoftwareCourseState {
   activeCase: SoftwareCaseId;
   caseA: CaseAState;
   caseB: CaseBState;
   caseC: CaseCState;
+  caseD: CaseDState;
+  caseE: CaseEState;
+  caseF: CaseFState;
   feedback: { kind: SoftwareFeedbackKind; text: string };
 }
 
@@ -85,7 +134,11 @@ export interface SoftwareCourseCompletion {
   caseAComplete: boolean;
   caseBComplete: boolean;
   caseCComplete: boolean;
+  caseDComplete: boolean;
+  caseEComplete: boolean;
+  caseFComplete: boolean;
   completedCount: number;
+  totalCases: 6;
   allComplete: boolean;
 }
 
@@ -122,12 +175,100 @@ export type SoftwareAction =
   | { type: 'set-filename'; fileName: string }
   | { type: 'confirm-save' }
   | { type: 'reset-case-c' }
+  // Case D
+  | { type: 'select-os-track'; track: OsTrackId }
+  | { type: 'practice-os-shortcut'; track?: OsTrackId }
+  | { type: 'practice-os-uninstall'; track?: OsTrackId }
+  | { type: 'reset-case-d' }
+  // Case E
+  | { type: 'toggle-sim-theme' }
+  | { type: 'verify-contrast-readability'; choice: 'high-contrast' | 'low-contrast' }
+  | { type: 'reset-case-e' }
+  // Case F
+  | { type: 'inspect-download-channel'; channelId: DownloadChannelId }
+  | { type: 'select-official-channel'; channelId: DownloadChannelId }
+  | { type: 'reset-case-f' }
   // Global
   | { type: 'reset-all' };
 
 export const SOFTWARE_FOLDERS: ReadonlyArray<string> = ['示例文件夹', '学习笔记'];
 export const INITIAL_DOC_CONTENT = '我的第一份电脑学习笔记（模拟文档）';
 export const INITIAL_DOC_FILENAME = '学习笔记.txt';
+
+export interface OsTrackDescriptor {
+  id: OsTrackId;
+  title: string;
+  shortcutLabel: string;
+  shortcutTip: string;
+  uninstallLabel: string;
+  uninstallTip: string;
+  systemNote: string;
+}
+
+export const OS_TRACK_DESCRIPTORS: Record<OsTrackId, OsTrackDescriptor> = {
+  windows: {
+    id: 'windows',
+    title: 'Windows 桌面端',
+    shortcutLabel: 'Ctrl + S / Ctrl + Z',
+    shortcutTip: 'Windows 常用 Ctrl+S 保存、Ctrl+Z 撤销；卸载需进「设置 -> 已安装的应用」或卸载向导。',
+    uninstallLabel: '设置 -> 应用 -> 卸载',
+    uninstallTip: '删除桌面快捷方式只移除入口；通过系统应用列表卸载才会真正移除程序本体。',
+    systemNote: '补充对比：macOS 常用 Cmd+S / Cmd+Z 并把 App 移入废纸篓，Linux 常用包管理器（apt/dnf）卸载。',
+  },
+  android: {
+    id: 'android',
+    title: 'Android 平板/手机',
+    shortcutLabel: '手势返回 / 分屏多任务',
+    shortcutTip: 'Android 以触控手势与返回键为主（外接键盘支持 Ctrl+Z 等），桌面图标也可能是主屏快捷入口。',
+    uninstallLabel: '长按图标 -> 应用信息 -> 卸载',
+    uninstallTip: '部分启动器点「移除」只是从主屏幕拿走图标，点「卸载」或进入应用信息卸载才会清除应用。',
+    systemNote: '补充对比：Android 仅应从官方应用市场或可信官网安装包安装，警惕来历不明的 APK。',
+  },
+  ios: {
+    id: 'ios',
+    title: 'iOS / iPadOS',
+    shortcutLabel: 'Cmd + S / Cmd + Z（外接键盘）',
+    shortcutTip: 'iPad 外接键盘常用 Cmd+S 保存、Cmd+Z 撤销，触控时用三指轻扫撤销或边缘上滑切任务。',
+    uninstallLabel: '长按抖动 -> 移除 App -> 删除 App',
+    uninstallTip: 'iOS 弹窗会区分「从主屏幕移除」（仍保留在 App 资源库）与「删除 App」（彻底卸载）。',
+    systemNote: '补充对比：iPadOS/iOS 默认通过 App Store 安装并自动隔离应用沙盒，安全性较高。',
+  },
+};
+
+export const SOFTWARE_DOWNLOAD_CHANNELS: ReadonlyArray<DownloadChannelDescriptor> = [
+  {
+    id: 'official-site',
+    title: '软件开发者官方网站直链',
+    sourceHint: '官方备案域名（HTTPS + 官方数字签名）',
+    isOfficial: true,
+    summary: '核对官网域名与安装包数字签名，无广告弹窗与捆绑全家桶。',
+    riskWarning: '可信官方来源：安装前仍建议核对网址拼写是否被仿冒。',
+  },
+  {
+    id: 'system-store',
+    title: '系统自带官方应用商店',
+    sourceHint: 'Microsoft Store / App Store / 品牌官方应用市场',
+    isOfficial: true,
+    summary: '经平台签名审核，支持一键更新与干净卸载，适合新手首选。',
+    riskWarning: '可信官方来源：注意认准开发商名称，避免同名山寨应用。',
+  },
+  {
+    id: 'fake-highspeed-downloader',
+    title: '搜索广告位「高速下载器.exe」',
+    sourceHint: '第三方下载站伪装按钮（默认勾选捆绑推广）',
+    isOfficial: false,
+    summary: '打着“高速下载”旗号，实际先装一个下载器并悄悄勾选一堆推广软件。',
+    riskWarning: '陷阱渠道：极易带入广告弹窗、浏览器劫持与捆绑全家桶！',
+  },
+  {
+    id: 'crack-bundle',
+    title: '「免费破解版 / 绿色激活包」',
+    sourceHint: '网盘分享 / 不明论坛压缩包',
+    isOfficial: false,
+    summary: '声称永久免费激活，但常被篡改可执行文件并关闭安全校验。',
+    riskWarning: '高危盗版渠道：不仅侵犯知识产权，还可能植入木马、勒索病毒或窃取账号！',
+  },
+];
 
 function createInitialCaseA(): CaseAState {
   return {
@@ -168,12 +309,46 @@ function createInitialCaseC(): CaseCState {
   };
 }
 
+function createInitialCaseD(): CaseDState {
+  return {
+    osTrack: 'windows',
+    practicedOsTracks: {
+      windows: { shortcut: false, uninstall: false },
+      android: { shortcut: false, uninstall: false },
+      ios: { shortcut: false, uninstall: false },
+    },
+    logs: ['初始状态：请切换不同操作系统轨道（Windows / Android / iOS），各完成快捷键与卸载操作至少 2 个系统。'],
+  };
+}
+
+function createInitialCaseE(): CaseEState {
+  return {
+    simTheme: 'light',
+    hasToggledTheme: false,
+    contrastVerified: false,
+    lastContrastChoice: null,
+    logs: ['初始状态：当前为浅色纸感主题，请先切换黑白模式，再辨识高对比度可读样式。'],
+  };
+}
+
+function createInitialCaseF(): CaseFState {
+  return {
+    inspectedIds: [],
+    selectedChannelId: null,
+    verifiedOfficial: false,
+    logs: ['初始状态：请先点按检查各个软件下载渠道，识别并选中真正安全可信的正版官方渠道。'],
+  };
+}
+
 export function createInitialSoftwareCourseState(): SoftwareCourseState {
   return {
     activeCase: 'case-a',
     caseA: createInitialCaseA(),
     caseB: createInitialCaseB(),
     caseC: createInitialCaseC(),
+    caseD: createInitialCaseD(),
+    caseE: createInitialCaseE(),
+    caseF: createInitialCaseF(),
     feedback: {
       kind: 'info',
       text: '欢迎来到软件与系统修复模拟台！每一步都请亲自点按模拟对象完成操作。',
@@ -186,6 +361,8 @@ function appendLog(logs: ReadonlyArray<string>, entry: string): ReadonlyArray<st
   return next.length > 8 ? next.slice(next.length - 8) : next;
 }
 
+const MAX_CASE_B_HISTORY = 20;
+
 function snapshotB(b: CaseBState): CaseBSnapshot {
   return {
     powerOn: b.powerOn,
@@ -193,6 +370,32 @@ function snapshotB(b: CaseBState): CaseBSnapshot {
     usbInserted: b.usbInserted,
     repairAttempted: b.repairAttempted,
   };
+}
+
+function appendCaseBHistory(
+  history: ReadonlyArray<CaseBSnapshot>,
+  state: CaseBState
+): ReadonlyArray<CaseBSnapshot> {
+  const next = [...history, snapshotB(state)];
+  return next.length > MAX_CASE_B_HISTORY
+    ? next.slice(next.length - MAX_CASE_B_HISTORY)
+    : next;
+}
+
+function isOsTrackId(value: unknown): value is OsTrackId {
+  return value === 'windows' || value === 'android' || value === 'ios';
+}
+
+export function countCompletedOsTracks(caseD: CaseDState): number {
+  const tracks: ReadonlyArray<OsTrackId> = ['windows', 'android', 'ios'];
+  let count = 0;
+  for (const track of tracks) {
+    const p = caseD.practicedOsTracks[track];
+    if (p && p.shortcut && p.uninstall) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function getSoftwareCourseCompletion(
@@ -209,14 +412,26 @@ export function getSoftwareCourseCompletion(
     state.caseC.hasSavedOnce &&
     state.caseC.hasEditedAfterSave &&
     state.caseC.dirty;
+  const caseDComplete = countCompletedOsTracks(state.caseD) >= 2;
+  const caseEComplete = state.caseE.hasToggledTheme && state.caseE.contrastVerified;
+  const caseFComplete = state.caseF.verifiedOfficial;
   const completedCount =
-    (caseAComplete ? 1 : 0) + (caseBComplete ? 1 : 0) + (caseCComplete ? 1 : 0);
+    (caseAComplete ? 1 : 0) +
+    (caseBComplete ? 1 : 0) +
+    (caseCComplete ? 1 : 0) +
+    (caseDComplete ? 1 : 0) +
+    (caseEComplete ? 1 : 0) +
+    (caseFComplete ? 1 : 0);
   return {
     caseAComplete,
     caseBComplete,
     caseCComplete,
+    caseDComplete,
+    caseEComplete,
+    caseFComplete,
     completedCount,
-    allComplete: completedCount === 3,
+    totalCases: 6,
+    allComplete: completedCount === 6,
   };
 }
 
@@ -233,21 +448,27 @@ export function applySoftwareAction(
       if (
         action.caseId !== 'case-a' &&
         action.caseId !== 'case-b' &&
-        action.caseId !== 'case-c'
+        action.caseId !== 'case-c' &&
+        action.caseId !== 'case-d' &&
+        action.caseId !== 'case-e' &&
+        action.caseId !== 'case-f'
       ) {
         return state;
       }
+      const caseIntroMap: Record<SoftwareCaseId, string> = {
+        'case-a': '案例 A：点选桌面快捷方式放到回收站，再到应用列表模拟卸载。',
+        'case-b': '案例 B：先按电源键开机，再排查高级选项并拔除干扰外设。',
+        'case-c': '案例 C：编辑模拟文档并保存到虚拟文件夹，再改写一个词观察未保存标记。',
+        'case-d': '案例 D：切换 Windows / Android / iOS，亲手演练至少 2 个系统的快捷键与卸载区别。',
+        'case-e': '案例 E：亲手切换浅色/深色黑白模式，并识别更清晰的高对比度排版。',
+        'case-f': '案例 F：点按检查下载渠道，躲开高速下载器与破解包陷阱，选择正版官方源。',
+      };
       return {
         ...state,
         activeCase: action.caseId,
         feedback: {
           kind: 'info',
-          text:
-            action.caseId === 'case-a'
-              ? '案例 A：点选桌面快捷方式放到回收站，再到应用列表模拟卸载。'
-              : action.caseId === 'case-b'
-                ? '案例 B：先按电源键开机，再排查高级选项并拔除干扰外设。'
-                : '案例 C：编辑模拟文档并保存到虚拟文件夹，再改写一个词观察未保存标记。',
+          text: caseIntroMap[action.caseId],
         },
       };
     }
@@ -508,7 +729,7 @@ export function applySoftwareAction(
           ...b,
           powerOn: true,
           screen: 'boot-error',
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(b.logs, '已按虚拟电源键开机，屏幕显示「模拟启动异常」。'),
         },
         feedback: {
@@ -553,7 +774,7 @@ export function applySoftwareAction(
         caseB: {
           ...b,
           screen: 'advanced-options',
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(b.logs, '进入模拟「高级选项」界面。'),
         },
         feedback: {
@@ -586,7 +807,7 @@ export function applySoftwareAction(
           ...b,
           screen: 'startup-repair-failed',
           repairAttempted: true,
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(
             b.logs,
             '启动修复执行完毕：结果「修复失败（预设）」，提示检查外接设备。'
@@ -612,7 +833,7 @@ export function applySoftwareAction(
         caseB: {
           ...b,
           usbInserted: false,
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(b.logs, '已拔除机箱外的模拟 U 盘，接口已空出。'),
         },
         feedback: {
@@ -657,7 +878,7 @@ export function applySoftwareAction(
         caseB: {
           ...b,
           screen: 'boot-menu',
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(b.logs, '已移除 U 盘并重启，进入模拟启动菜单。'),
         },
         feedback: {
@@ -683,7 +904,7 @@ export function applySoftwareAction(
         caseB: {
           ...b,
           screen: 'recovered',
-          history: [...b.history, snapshotB(b)],
+          history: appendCaseBHistory(b.history, b),
           logs: appendLog(b.logs, '进入「模拟恢复」桌面（仅假设案例，非真实维修保证）。'),
         },
         feedback: {
@@ -858,6 +1079,241 @@ export function applySoftwareAction(
         ...state,
         caseC: createInitialCaseC(),
         feedback: { kind: 'info', text: '已重置案例 C 虚拟文档与内存文件列表。' },
+      };
+    }
+
+    // ---- Case D (Multi-OS) ----
+    case 'select-os-track': {
+      if (!isOsTrackId(action.track)) {
+        return state;
+      }
+      const desc = OS_TRACK_DESCRIPTORS[action.track];
+      return {
+        ...state,
+        caseD: {
+          ...state.caseD,
+          osTrack: action.track,
+          logs: appendLog(state.caseD.logs, `切换到系统轨道：${desc.title}`),
+        },
+        feedback: {
+          kind: 'info',
+          text: `已切换到「${desc.title}」，请分别点击快捷键演练与模拟卸载。`,
+        },
+      };
+    }
+
+    case 'practice-os-shortcut': {
+      const targetTrack = action.track ?? state.caseD.osTrack;
+      if (!isOsTrackId(targetTrack)) {
+        return state;
+      }
+      const desc = OS_TRACK_DESCRIPTORS[targetTrack];
+      const nextPracticed: Record<OsTrackId, OsTrackPractice> = {
+        ...state.caseD.practicedOsTracks,
+        [targetTrack]: {
+          ...state.caseD.practicedOsTracks[targetTrack],
+          shortcut: true,
+        },
+      };
+      const nextCaseD: CaseDState = {
+        ...state.caseD,
+        osTrack: targetTrack,
+        practicedOsTracks: nextPracticed,
+        logs: appendLog(state.caseD.logs, `${desc.title}：完成快捷键演练（${desc.shortcutLabel}）。`),
+      };
+      const completedTracks = countCompletedOsTracks(nextCaseD);
+      return {
+        ...state,
+        caseD: nextCaseD,
+        feedback: {
+          kind: 'ok',
+          text:
+            completedTracks >= 2
+              ? `已完成 ${desc.title} 快捷键演练！你已掌握 ${completedTracks} 个系统的核心差异，案例 D 达成！`
+              : `已完成 ${desc.title} 快捷键（${desc.shortcutLabel}），继续完成本系统卸载或切换另一系统练习。`,
+        },
+      };
+    }
+
+    case 'practice-os-uninstall': {
+      const targetTrack = action.track ?? state.caseD.osTrack;
+      if (!isOsTrackId(targetTrack)) {
+        return state;
+      }
+      const desc = OS_TRACK_DESCRIPTORS[targetTrack];
+      const nextPracticed: Record<OsTrackId, OsTrackPractice> = {
+        ...state.caseD.practicedOsTracks,
+        [targetTrack]: {
+          ...state.caseD.practicedOsTracks[targetTrack],
+          uninstall: true,
+        },
+      };
+      const nextCaseD: CaseDState = {
+        ...state.caseD,
+        osTrack: targetTrack,
+        practicedOsTracks: nextPracticed,
+        logs: appendLog(state.caseD.logs, `${desc.title}：完成卸载路径演练（${desc.uninstallLabel}）。`),
+      };
+      const completedTracks = countCompletedOsTracks(nextCaseD);
+      return {
+        ...state,
+        caseD: nextCaseD,
+        feedback: {
+          kind: 'ok',
+          text:
+            completedTracks >= 2
+              ? `已完成 ${desc.title} 卸载演练！已达标 ${completedTracks}/3 个系统，案例 D 通关！`
+              : `已完成 ${desc.title} 卸载路径（${desc.uninstallLabel}），再练完第 2 个系统即可通关！`,
+        },
+      };
+    }
+
+    case 'reset-case-d': {
+      return {
+        ...state,
+        caseD: createInitialCaseD(),
+        feedback: { kind: 'info', text: '已重置案例 D 多系统演练记录。' },
+      };
+    }
+
+    // ---- Case E (Dark/Light Mode & Contrast) ----
+    case 'toggle-sim-theme': {
+      const nextTheme: 'light' | 'dark' = state.caseE.simTheme === 'light' ? 'dark' : 'light';
+      const nextCaseE: CaseEState = {
+        ...state.caseE,
+        simTheme: nextTheme,
+        hasToggledTheme: true,
+        logs: appendLog(
+          state.caseE.logs,
+          `已将黑白模式预览切至「${nextTheme === 'dark' ? '深色模式' : '浅色模式'}」。`
+        ),
+      };
+      return {
+        ...state,
+        caseE: nextCaseE,
+        feedback: {
+          kind: 'ok',
+          text: nextCaseE.contrastVerified
+            ? `已切至${nextTheme === 'dark' ? '深色' : '浅色'}模式且高对比度已确认，案例 E 完成！`
+            : `已切至${nextTheme === 'dark' ? '深色' : '浅色'}模式！现在请对比下方两张样本卡，选出清晰易读的高对比度方案。`,
+        },
+      };
+    }
+
+    case 'verify-contrast-readability': {
+      if (action.choice !== 'high-contrast' && action.choice !== 'low-contrast') {
+        return state;
+      }
+      if (action.choice === 'low-contrast') {
+        return {
+          ...state,
+          caseE: {
+            ...state.caseE,
+            contrastVerified: false,
+            lastContrastChoice: 'low-contrast',
+            logs: appendLog(state.caseE.logs, '对比度辨识：误选低对比度灰字样本（已提示可读性风险）。'),
+          },
+          feedback: {
+            kind: 'error',
+            text: '低对比度方案（如浅灰字配浅底或深灰字配黑底）容易看不清字、加重用眼疲劳！请选高对比度清晰样本。',
+          },
+        };
+      }
+      const nextCaseE: CaseEState = {
+        ...state.caseE,
+        contrastVerified: true,
+        lastContrastChoice: 'high-contrast',
+        logs: appendLog(state.caseE.logs, '对比度辨识：正确选出高对比度清晰可读方案。'),
+      };
+      return {
+        ...state,
+        caseE: nextCaseE,
+        feedback: {
+          kind: 'ok',
+          text: nextCaseE.hasToggledTheme
+            ? '选对了！明暗黑白模式切换 + 高对比度文字才能既护眼又清晰，案例 E 完成！'
+            : '高对比度辨识正确！别忘了再点一次「切换黑白模式」亲手体验深浅色主题。',
+        },
+      };
+    }
+
+    case 'reset-case-e': {
+      return {
+        ...state,
+        caseE: createInitialCaseE(),
+        feedback: { kind: 'info', text: '已重置案例 E 黑白模式与对比度练习。' },
+      };
+    }
+
+    // ---- Case F (Genuine Software & Anti-Piracy) ----
+    case 'inspect-download-channel': {
+      const channel = SOFTWARE_DOWNLOAD_CHANNELS.find((c) => c.id === action.channelId);
+      if (!channel) {
+        return state;
+      }
+      const already = state.caseF.inspectedIds.includes(channel.id);
+      const nextInspected = already
+        ? state.caseF.inspectedIds
+        : [...state.caseF.inspectedIds, channel.id];
+      return {
+        ...state,
+        caseF: {
+          ...state.caseF,
+          inspectedIds: nextInspected,
+          logs: appendLog(state.caseF.logs, `检查渠道「${channel.title}」：${channel.sourceHint}`),
+        },
+        feedback: {
+          kind: 'info',
+          text: `【渠道检查】${channel.title}（${channel.sourceHint}）：${channel.summary} ${channel.riskWarning}`,
+        },
+      };
+    }
+
+    case 'select-official-channel': {
+      const channel = SOFTWARE_DOWNLOAD_CHANNELS.find((c) => c.id === action.channelId);
+      if (!channel) {
+        return state;
+      }
+      const nextInspected = state.caseF.inspectedIds.includes(channel.id)
+        ? state.caseF.inspectedIds
+        : [...state.caseF.inspectedIds, channel.id];
+      if (!channel.isOfficial) {
+        return {
+          ...state,
+          caseF: {
+            ...state.caseF,
+            inspectedIds: nextInspected,
+            selectedChannelId: channel.id,
+            verifiedOfficial: false,
+            logs: appendLog(state.caseF.logs, `拦截陷阱选择：「${channel.title}」存在捆绑/盗版风险。`),
+          },
+          feedback: {
+            kind: 'error',
+            text: `已拦截！「${channel.title}」不是正规官方渠道：${channel.riskWarning} 请改选官网直链或系统官方商店。`,
+          },
+        };
+      }
+      return {
+        ...state,
+        caseF: {
+          ...state.caseF,
+          inspectedIds: nextInspected,
+          selectedChannelId: channel.id,
+          verifiedOfficial: true,
+          logs: appendLog(state.caseF.logs, `验证通过：选择正版可信渠道「${channel.title}」。`),
+        },
+        feedback: {
+          kind: 'ok',
+          text: `选对了！「${channel.title}」属于可信正版下载渠道，既防捆绑木马也尊重正版版权，案例 F 通关！`,
+        },
+      };
+    }
+
+    case 'reset-case-f': {
+      return {
+        ...state,
+        caseF: createInitialCaseF(),
+        feedback: { kind: 'info', text: '已重置案例 F 正版渠道辨识状态。' },
       };
     }
 

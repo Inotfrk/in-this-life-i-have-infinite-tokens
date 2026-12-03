@@ -679,6 +679,55 @@ export function runPostDiagnostics(input: {
   };
 }
 
+function mapErrorCodeToCategories(code: string): PartCategory[] {
+  if (code === 'socket') return ['cpu', 'motherboard'];
+  if (code === 'ram-type') return ['ram', 'motherboard'];
+  if (code === 'form-factor-fit') return ['motherboard', 'case'];
+  if (code === 'gpu-length') return ['gpu', 'case'];
+  if (code === 'cooler-height') return ['cooler', 'case'];
+  if (
+    code === 'psu-power' ||
+    code === 'missing-psu' ||
+    code === 'psu-cord-unplugged' ||
+    code === 'psu-switch-off'
+  ) {
+    return ['psu'];
+  }
+  if (code === 'front-panel-unwired') return ['case', 'motherboard'];
+  if (code === 'no-paste' || code === 'stale-paste' || code === 'thermal-throttle') {
+    return ['cpu', 'cooler'];
+  }
+  if (code.startsWith('display-cable-')) return ['gpu', 'motherboard'];
+  if (code.startsWith('missing-')) {
+    const cat = code.slice('missing-'.length) as PartCategory;
+    if (CATEGORIES.some((c) => c.id === cat)) {
+      return [cat];
+    }
+  }
+  return [];
+}
+
+export function getHighlightedErrorCategories(
+  parts: Partial<Record<PartCategory, HardwarePart>>,
+  lastPost: PostDiagnosticReport | null
+): PartCategory[] {
+  const highlighted = new Set<PartCategory>();
+  const compatErrors = checkCompatibility(parts).filter((issue) => issue.level === 'error');
+  for (const issue of compatErrors) {
+    for (const cat of mapErrorCodeToCategories(issue.code)) {
+      highlighted.add(cat);
+    }
+  }
+  if (lastPost && lastPost.errors.length > 0) {
+    for (const err of lastPost.errors) {
+      for (const cat of mapErrorCodeToCategories(err.code)) {
+        highlighted.add(cat);
+      }
+    }
+  }
+  return Array.from(highlighted);
+}
+
 export function createProStudioState(initialBuild?: Partial<Record<PartCategory, string>>): ProStudioState {
   const parts: Partial<Record<PartCategory, HardwarePart>> = {};
   if (initialBuild) {
@@ -817,6 +866,12 @@ function reduceProStudio(state: ProStudioState, action: ProStudioAction): Feedba
     }
 
     case 'set-cooler-orientation': {
+      if (
+        typeof action.degrees !== 'number' ||
+        !Object.prototype.hasOwnProperty.call(COOLER_ORIENTATIONS, action.degrees)
+      ) {
+        return { kind: 'error', text: '无效的散热器朝向角度（仅支持 0° / 90° / 180° / 270°）。' };
+      }
       state.coolerDeg = action.degrees;
       state.lastPost = null;
       const info = COOLER_ORIENTATIONS[action.degrees];
@@ -827,6 +882,12 @@ function reduceProStudio(state: ProStudioState, action: ProStudioAction): Feedba
     }
 
     case 'set-psu-orientation': {
+      if (
+        typeof action.degrees !== 'number' ||
+        !Object.prototype.hasOwnProperty.call(PSU_ORIENTATIONS, action.degrees)
+      ) {
+        return { kind: 'error', text: '无效的电源朝向角度（仅支持 0° / 180°）。' };
+      }
       state.psuDeg = action.degrees;
       state.lastPost = null;
       const info = PSU_ORIENTATIONS[action.degrees];

@@ -279,6 +279,66 @@ test('static TSX coherence: all relative imports, named exports, package deps, a
       while ((rm = refRe.exec(body)) !== null) {
         assert.equal(definedKeys.has(rm[1]), true, `${rel}: missing StyleSheet key styles.${rm[1]}`);
       }
+
+      // Verify all top-level StyleSheet.create keys are 2-space indented (not 4-space or tab)
+      const lines = ssBlock.split(/\r?\n/);
+      let braceDepth = 0;
+      for (let idx = 0; idx < lines.length; idx += 1) {
+        const line = lines[idx];
+        if (braceDepth === 1 && /^\s+[A-Za-z0-9_]+\s*:\s*\{/.test(line)) {
+          assert.match(
+            line,
+            /^  [A-Za-z0-9_]+\s*:\s*\{/,
+            `${rel}: StyleSheet key at block line ${idx + 1} must be 2-space indented`
+          );
+        }
+        for (const ch of line) {
+          if (ch === '{') braceDepth += 1;
+          else if (ch === '}') braceDepth -= 1;
+        }
+        if (idx > 0 && braceDepth <= 0) break;
+      }
+    }
+
+    // No RN Pressable uses web-only tabIndex or onKeyDown
+    const pressableRe = /<Pressable\b[\s\S]*?>/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = pressableRe.exec(src)) !== null) {
+      assert.equal(
+        /\btabIndex\b/.test(pm[0]),
+        false,
+        `${rel}: Pressable must not use web-only tabIndex prop`
+      );
+      assert.equal(
+        /\bonKeyDown\b/.test(pm[0]),
+        false,
+        `${rel}: Pressable must not use web-only onKeyDown prop`
+      );
+    }
+
+    // No hardcoded 3 for sw-repair totalCases
+    assert.equal(
+      /\/\s*3\s*案例/.test(src),
+      false,
+      `${rel}: must not hardcode '/3 案例' for sw-repair`
+    );
+    if (rel === 'App.tsx' || rel.includes('SoftwareCourseScreen')) {
+      assert.equal(
+        /sw-repair[\s\S]{0,120}(?:0\/3|totalSteps\s*:\s*3)/.test(src),
+        false,
+        `${rel}: sw-repair must use totalCases (6), not hardcoded 3`
+      );
     }
   }
+
+  // Verify src/hooks/useKeyboardNav.ts: no unguarded DOM-only globals, no tabIndex/onKeyDown, erasable TS syntax
+  const hookPath = path.join(APP_ROOT, 'src', 'hooks', 'useKeyboardNav.ts');
+  assert.equal(fs.existsSync(hookPath), true, 'src/hooks/useKeyboardNav.ts must exist');
+  const hookSrc = fs.readFileSync(hookPath, 'utf8');
+  assert.ok(hookSrc.includes("Platform.OS !== 'web'"), 'useKeyboardNav must guard Platform.OS !== web');
+  assert.ok(hookSrc.includes("typeof window === 'undefined'"), 'useKeyboardNav must guard typeof window === undefined');
+  assert.equal(/\bdocument\b|\bHTMLElement\b|\blocalStorage\b/.test(hookSrc), false, 'useKeyboardNav must not reference DOM-only globals');
+  assert.equal(/\btabIndex\b|\bonKeyDown\b/.test(hookSrc), false, 'useKeyboardNav must not pass tabIndex or onKeyDown to Pressable');
+  assert.equal(/^\s*(?:export\s+)?(?:enum|namespace)\s+/m.test(hookSrc), false, 'useKeyboardNav must use erasable TS syntax only');
+  assert.equal(/constructor\s*\([^)]*\b(?:public|private|protected|readonly)\b/.test(hookSrc), false, 'useKeyboardNav must not use TS parameter properties');
 });
