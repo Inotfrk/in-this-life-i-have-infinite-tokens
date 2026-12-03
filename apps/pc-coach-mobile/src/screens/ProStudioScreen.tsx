@@ -38,6 +38,7 @@ import {
   type ProStudioState,
   type PsuOrientationDeg,
 } from '../domain/proStudio.ts';
+import { type ModuleProgressSummary } from '../domain/platformRegistry.ts';
 import {
   CARTOON_BORDER_WIDTH,
   CARTOON_HARD_SHADOW,
@@ -70,6 +71,8 @@ export interface ProStudioScreenProps {
   coach: ReturnType<typeof createDeepSeekCoach>;
   onOpenCoach: (opts?: ProCoachContext) => void;
   onContextChange?: (ctx: ProCoachContext) => void;
+  onProgressChange?: (summary: ModuleProgressSummary) => void;
+  reducedMotion?: boolean;
 }
 
 const DEBUG_LEDS: ReadonlyArray<{ id: PostDebugLed; label: string }> = [
@@ -105,7 +108,8 @@ const PASTE_OFFSET_PRESETS: ReadonlyArray<{ cm: number; label: string }> = [
   { cm: 1.8, label: '1.8cm 挤歪' },
 ];
 
-function triggerHaptic(kind: FeedbackKind): void {
+function triggerHaptic(kind: FeedbackKind, reducedMotion?: boolean): void {
+  if (reducedMotion) return;
   try {
     if (kind === 'ok') {
       void Promise.resolve(
@@ -127,6 +131,8 @@ export function ProStudioScreen({
   coach: _coach,
   onOpenCoach,
   onContextChange,
+  onProgressChange,
+  reducedMotion,
 }: ProStudioScreenProps) {
   const { width } = useWindowDimensions();
   const isSideBySide = width >= 768;
@@ -137,6 +143,8 @@ export function ProStudioScreen({
   const [activeVendor, setActiveVendor] = useState<string | null>(null);
   const onContextChangeRef = useRef(onContextChange);
   onContextChangeRef.current = onContextChange;
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
 
   // Smoothly advance 180° case flip animation
   useEffect(() => {
@@ -215,8 +223,21 @@ export function ProStudioScreen({
   function dispatchStudio(action: ProStudioAction) {
     const res = applyProStudioAction(studio, action);
     setStudio(res.state);
-    triggerHaptic(res.feedback.kind);
+    triggerHaptic(res.feedback.kind, reducedMotion);
   }
+
+  useEffect(() => {
+    const compatReady = buildComplete && errorIssues.length === 0;
+    const pasteReady = Boolean(pasteEval && pasteEval.coverage >= 0.7 && !pasteEval.spill);
+    const postReady = Boolean(studio.lastPost?.booted);
+    const doneSteps = (compatReady ? 1 : 0) + (pasteReady ? 1 : 0) + (postReady ? 1 : 0);
+    onProgressChangeRef.current?.({
+      completedSteps: doneSteps,
+      totalSteps: 3,
+      completed: compatReady && postReady,
+      label: postReady ? '装配 + POST 点亮完成' : `${doneSteps}/3 阶段`,
+    });
+  }, [buildComplete, errorIssues.length, pasteEval, studio.lastPost]);
 
   function loadItxConflictDrill() {
     let next = createProStudioState();

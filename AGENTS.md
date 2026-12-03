@@ -189,23 +189,17 @@ gh pr merge --merge
 
 ## 4. 验证
 
-仓库当前包含三个可验证模块（按统一验证脚本 `scripts/build.ps1` / `scripts/build.sh` 调度）：
+仓库当前以 **`apps/pc-coach-mobile`** 为唯一统一应用（整合 `01` 硬件基础与 3渲2 装机、`02` 软件修复模拟、`03` 交互学习平台、`04` 伪代码运行工具及 DeepSeek V4.1 flash AI 教练），按统一验证脚本 `scripts/build.ps1` / `scripts/build.sh` 调度：
 
-1. **`apps/pc-coach-mobile`**（AIY 27 高中专业组 Expo Go / iPad 原型，Node 24 原生 TS 剥离，**100% 离线可测**）：
+1. **`apps/pc-coach-mobile`**（AIY 27 高中专业组 Expo Go / iPad 一体化应用，Node 24 原生 TS 剥离，**100% 离线可测**）：
    - 离线单测：`node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts`
    - 装机/真机验证（联网安装依赖后）：`cd apps/pc-coach-mobile && npm install && npm run typecheck && npx expo start`（iPad Expo Go 扫码）
-2. **`apps/hardware-course`**（四环节硬件认知与装机练习，**100% 离线可测**）：
-   - 离线单测：`cd apps/hardware-course && node --test tests/*.test.js`（19 项）
-   - 若已安装 `esbuild`（本目录或 `apps/pc-builder/node_modules`）：`npm run build && npm run check:syntax`
-3. **`apps/pc-builder`**（Electron + Three.js 3D 装机模拟器 demo）：
-   - 无 `node_modules` 时可离线运行纯逻辑单测：`cd apps/pc-builder && node --test tests/catalog.test.js tests/compat.test.js tests/perf.test.js tests/physics.test.js tests/tutorial.test.js`（35 项）
-   - 完整测试与打包（需 `npm install`）：`cd apps/pc-builder && npm test && npm run build && npm run check:syntax`
-4. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
+2. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
    - Windows：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `-Task build` / `-Task clean`）
    - macOS / Linux：`bash scripts/build.sh test`（或 `build` / `clean`）
-   - `test` 任务同时执行**密钥卫生扫描**（若跟踪/源码文件出现真实 `sk-` 密钥或未忽略的 `.env` 密钥立即失败）；测试不过不得进入上一层。
-5. 改动只涉及规则 / 文档时**不跑完整构建**，但要检查 Markdown 链接、命令示例、`TODO.md` 状态以及密钥卫生（绝不写入真实 API Key）。
-6. 不要再引用已删除的 `scripts/sandbox.*`、`scripts/desktop.sh`、`docs/docker-sandbox*.md`，
+   - `test` 任务同时执行 `.tsx`/`.ts` 语法与 `tsc --noEmit`（存在 `node_modules` 时）以及**密钥卫生扫描**（若跟踪/源码文件出现真实 `sk-` 密钥或未忽略的 `.env` 密钥立即失败）；测试不过不得进入上一层。
+3. 改动只涉及规则 / 文档时**不跑完整构建**，但要检查 Markdown 链接、命令示例、`TODO.md` 状态以及密钥卫生（绝不写入真实 API Key）。
+4. 不要再引用已删除的 `apps/hardware-course/`、`apps/pc-builder/`、`scripts/sandbox.*`、`scripts/desktop.sh`、`docs/docker-sandbox*.md`，
    也不要引用已清空的 `worldsim/`、`tests/`、`examples/`、`docs/design-*.md`、`docs/server-plan.md`、
    `docs/software-guide.md`、`docs/worldsim-mvp.md` 与 `docs/screenshots/`。
 

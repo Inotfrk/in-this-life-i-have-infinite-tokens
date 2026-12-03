@@ -42,6 +42,7 @@ import {
   type FeedbackKind,
   type IntroPartId,
 } from '../domain/courseMachine.ts';
+import { type ModuleProgressSummary } from '../domain/platformRegistry.ts';
 import {
   CARTOON_BORDER_WIDTH,
   CARTOON_HARD_SHADOW_SM,
@@ -73,6 +74,8 @@ export interface PreCourseScreenProps {
   coach: ReturnType<typeof createDeepSeekCoach>;
   onOpenCoach: (opts?: PreCoachContext) => void;
   onContextChange?: (ctx: PreCoachContext) => void;
+  onProgressChange?: (summary: ModuleProgressSummary) => void;
+  reducedMotion?: boolean;
 }
 
 const INTRO_PICK_ITEMS: ReadonlyArray<{ id: IntroPartId; icon: string }> = [
@@ -91,7 +94,8 @@ const CARE_STATUS_META: Record<CareZoneStatus, { icon: string; label: string; to
   mark: { icon: '〰️', label: '刮花划痕', tone: CARTOON_PALETTE.accentSoft },
 };
 
-function triggerHaptic(kind: FeedbackKind): void {
+function triggerHaptic(kind: FeedbackKind, reducedMotion?: boolean): void {
+  if (reducedMotion) return;
   try {
     if (kind === 'ok') {
       void Promise.resolve(
@@ -113,6 +117,8 @@ export function PreCourseScreen({
   coach: _coach,
   onOpenCoach,
   onContextChange,
+  onProgressChange,
+  reducedMotion,
 }: PreCourseScreenProps) {
   const { width } = useWindowDimensions();
   const isSideBySide = width >= 768;
@@ -121,9 +127,25 @@ export function PreCourseScreen({
   const [flipState, setFlipState] = useState<CaseFlipState>(() => createCaseFlipState('front'));
   const onContextChangeRef = useRef(onContextChange);
   onContextChangeRef.current = onContextChange;
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
 
   const completion = useMemo(() => getCourseCompletion(courseState), [courseState]);
   const progress = useMemo(() => getCourseProgress(courseState), [courseState]);
+
+  useEffect(() => {
+    const doneSteps =
+      (completion.intro ? 1 : 0) +
+      (completion.connect ? 1 : 0) +
+      (completion.care ? 1 : 0) +
+      (completion.build ? 1 : 0);
+    onProgressChangeRef.current?.({
+      completedSteps: doneSteps,
+      totalSteps: 4,
+      completed: completion.all,
+      label: `${doneSteps}/4 环节`,
+    });
+  }, [completion]);
 
   // Smoothly advance 180° flip animation state
   useEffect(() => {
@@ -168,7 +190,7 @@ export function PreCourseScreen({
   function dispatchCourse(action: CourseAction) {
     const res = applyCourseAction(courseState, action);
     setCourseState(res.state);
-    triggerHaptic(res.feedback.kind);
+    triggerHaptic(res.feedback.kind, reducedMotion);
 
     if (action.type === 'lesson' && action.id !== 'connect' && action.id !== 'intro') {
       setFlipState((prev) => setCaseFace(prev, 'front'));
@@ -176,7 +198,7 @@ export function PreCourseScreen({
   }
 
   function handleFlipToggle() {
-    triggerHaptic('info');
+    triggerHaptic('info', reducedMotion);
     setFlipState((prev) => toggleCaseFlip(prev));
   }
 

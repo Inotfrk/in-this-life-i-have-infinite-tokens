@@ -1,22 +1,23 @@
 # In this life I have infinite tokens.
 
-> **仓库当前状态：AIY 27 高中专业组跨平台装机教学原型 + 桌面教学模块 + 多 Agent 协作工作流。**
+> **仓库当前状态：AIY 27 高中专业组一体化跨平台 iPad 应用（整合硬件基础、3渲2 装机、软件修复模拟、伪代码工具与统一学习平台）+ 多 Agent 协作工作流。**
 >
-> 仓库现包含三个离线可测、职责清晰的应用模块，以及配套赛事材料与统一脚本：
+> 仓库现以唯一的统一应用及配套赛事材料、统一脚本交付：
 >
-> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json)：**装机小机灵 · PC Coach（AIY 27 高中专业组 Expo Go / iPad 原型）**。
->   - **初级组 4 环节完整闭环**：`认识电脑` → `虚拟连线` → `保养判断` → `虚拟装机`，全触屏点选、≥44pt 热区、严格动手通关门控（零跳过）。
->   - **专业组双进阶**：
+> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json)：**装机小机灵 · PC Coach（AIY 27 高中专业组 Expo Go / iPad 一体化软件）**。
+>   - **统一交互学习平台（`03` 学习中心）**：基础/进阶分层筛选、v0.2 清单强交互校验、生命周期状态隔离、实时进度汇总与护眼降动效模式。
+>   - **硬件基础四课（`01` 初级闭环）**：`认识电脑` → `虚拟连线` → `保养判断` → `虚拟装机`，全触屏点选、≥44pt 热区、严格动手通关门控（零跳过）。
+>   - **3渲2 装机工坊 & AI 教练（`01` 专业进阶）**：
 >     1. **Pro Build & Compatibility Studio**：`ATX` / `mATX` / `ITX` 三尺寸机箱档案、8 类硬件目录、兼容/冲突检测（故意允许选错以观察报错）、硅脂涂抹与风道朝向热力学模型、FPS/瓶颈遥测，以及结合机箱背面真实接线的 **POST 开机自检沙盘**。
->     2. **DeepSeek V4.1 flash AI 教练**：内置错误科普、装机建议与场景问答，带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
->   - **「三渲二」3D 卡通渲染 + 丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置零加载延迟的 3D 投影 Canvas2D / `react-native-svg` 兜底；支持在 3D 机箱上直接点击或通过 HUD 按钮实现 `0 ↔ π` 平滑 Y 轴翻转，露出机箱背面（主板 I/O、独显接口、电源 AC 插座、电源背板开关 `I/O`、开机跳线）。
-> - [apps/hardware-course](apps/hardware-course/README.md)：**硬件认知与装机练习（Electron + 原生 JS + Three.js 三渲二）**，四环节模拟教学桌面版（19 项离线单测全绿）。
-> - [apps/pc-builder](apps/pc-builder/README.md)：**3D 装机模拟器 demo（Electron + Three.js）**，真实机箱布局、硅脂与物理掉落、六步教程与开机自检（35 项纯逻辑离线单测 / 74 项完整单测）。
+>     2. **「三渲二」3D 卡通渲染 + 丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置零加载延迟的 3D 投影 Canvas2D / `react-native-svg` 兜底；支持在 3D 机箱上直接点击或通过 HUD 按钮实现 `0 ↔ π` 平滑 Y 轴翻转，露出机箱背面 5 大接线热点。
+>     3. **DeepSeek V4.1 flash AI 教练**：内置错误科普、装机建议与场景问答，带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
+>   - **软件课程与系统修复模拟（`02` 纯内存沙盒）**：案例 A（桌面快捷方式不等于卸载 + 回收站还原/模拟卸载）、案例 B（开机故障 + 拔除干扰 U 盘重启恢复 + 安全求助出口）、案例 C（模拟文档保存与未保存跟踪）。
+>   - **伪代码运行工具（`04` 试点语法）**：手写词法/语法/AST 解释器（零 `eval`）、最多 10 个内存虚拟文件、触屏符号条、中文/EN 错误定位切换、分片可中断运行/停止与防旁路通关门控。
 > - [docs/competition/](docs/competition/PRO_GROUP_PROPOSAL.md)：AIY 27 高中专业组立项方案、路演逐字稿、工序卡、iPad Expo Go 上手指南与独立评审标准。
 >
 > 协作与接手文档：
 > - 完整规则：[AGENTS.md](AGENTS.md)（每次对话自动加载）
-> - 交接手册：[docs/handover.md](docs/handover.md)（跑法、验证现状、沙箱边界与下一步）
+> - 交接手册：[docs/handover.md](docs/handover.md)（跑法、验证现状与下一步）
 > - 待办队列：[TODO.md](TODO.md)（唯一清单）
 > - agent 留言板：[NOTE.md](NOTE.md)（只追加）
 > - 分支对照表：[.agents/branch-registry.md](.agents/branch-registry.md)
@@ -24,7 +25,7 @@
 
 ## 快速验证与运行
 
-### 1. 统一离线验证（推荐，Node 24+，无需联网）
+### 1. 统一验证（Node 24+，离线可跑）
 
 ```powershell
 # Windows PowerShell
@@ -39,9 +40,8 @@ bash scripts/build.sh test
 ```
 
 `test` 任务会自动运行：
-- `apps/pc-coach-mobile/tests/*.test.ts`（Node 24 原生 TS 剥离，全离线）
-- `apps/hardware-course/tests/*.test.js`（19 项离线单测）
-- `apps/pc-builder` 纯逻辑离线单测（存在 `node_modules` 时跑全量）
+- `apps/pc-coach-mobile` 全部 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
+- `apps/pc-coach-mobile/tests/*.test.ts`（10 个全离线自动化测试套件）
 - 全仓密钥卫生检查（确认无真实 `sk-` 密钥或未忽略的 `.env` 密钥）
 
 ### 2. iPad Expo Go 真机预览（`apps/pc-coach-mobile`）

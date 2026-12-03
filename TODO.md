@@ -38,19 +38,28 @@
 
 ## 已完成（近期平台与赛事原型）
 
+### T-036 四合一统一软件整合与冗余桌面目录清理（`apps/pc-coach-mobile`）
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-pc-coach-mobile`
+- 优先级：P0
+- 依赖：T-035
+- 涉及文件：`apps/pc-coach-mobile/src/domain/{platformRegistry,softwareCourse,pseudocodeEngine}.ts`、`apps/pc-coach-mobile/src/screens/{PlatformHubScreen,SoftwareCourseScreen,PseudocodeLabScreen,PreCourseScreen,ProStudioScreen}.tsx`、`apps/pc-coach-mobile/App.tsx`、`apps/pc-coach-mobile/tests/{platformRegistry,softwareCourse,pseudocodeEngine}.test.ts`、`scripts/build.{ps1,sh}`、`AGENTS.md` §4、`README*.md`、`docs/`（并移除冗余旧目录 `apps/hardware-course` 与 `apps/pc-builder`）
+- 验收：`npm run typecheck`、`expo config --type public` 及 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 全绿，零密钥泄露。
+- 说明：将 `WPSDrive\AI马拉松` 文档中的 `01` 硬件与 3渲2 装机、`02` 软件课程与系统修复模拟、`03` 交互学习平台与运行框架、`04` 伪代码运行工具全部整合进单一 iPad Expo Go 应用 `apps/pc-coach-mobile`，删除多余桌面独立模块目录。
+
 ### T-035 AIY 27 高中专业组 Expo Go / iPad 跨平台装机教学原型（`apps/pc-coach-mobile`）
 
 - 状态：done
-- 目标分支：`<账号段>-<电脑段>-pc-coach-mobile`
+- 目标分支：`inotfrk-Fairy-pc-coach-mobile`
 - 优先级：P0
 - 依赖：T-033、T-034
-- 涉及文件：`apps/pc-coach-mobile/`（`App.tsx`、`app.json`、`package.json`、`tsconfig.json`、`babel.config.js`、`.env.example`、`src/domain/{courseMachine,catalog,proStudio}.ts`、`src/three/{caseFlip,toonSceneHtml}.ts`、`src/ai/deepseekCoach.ts`、`src/theme/cartoonTokens.ts`、`src/components/{CartoonCard,MascotBanner,Cartoon3DStage,CoachModal}.tsx`、`src/screens/{PreCourseScreen,ProStudioScreen}.tsx`、`tests/*.test.ts`）、`.gitignore`、`AGENTS.md` §4、`scripts/build.{ps1,sh}`、`README*.md`、`docs/handover.md`、`docs/competition/*.md`
-- 验收：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 全绿（Node 24 原生 TS 剥离运行 `apps/pc-coach-mobile/tests/*.test.ts` + `apps/hardware-course` 19 项 + `apps/pc-builder` 35 项纯逻辑单测 + 全仓 `sk-` 密钥卫生扫描）；iPad Expo Go 真机预览待用户联网执行 `npm install && npm run typecheck && npx expo start` 复验。
+- 涉及文件：`apps/pc-coach-mobile/`、`AGENTS.md` §4、`scripts/build.{ps1,sh}`、`README*.md`、`docs/handover.md`、`docs/competition/*.md`
+- 验收：`npm run typecheck` 与 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 全绿；物理 iPad Expo Go 真机扫码待现场实测。
 - 说明：
-  - 完整继承 `apps/hardware-course` 的初级组 4 环节交互状态机（`intro` / `connect` / `care` / `build`，严格动手通关、零跳过）；
-  - 落地专业组双进阶：**Pro Build & Compatibility Studio**（`ATX` / `mATX` / `ITX` 多机箱尺寸档案、允许故意选错以揭示不兼容报错、硅脂涂抹与冷却器/电源朝向热力学模型、FPS/瓶颈遥测、带机箱背面真实接线的 POST 开机自检沙盘）+ **DeepSeek V4.1 flash AI 教练**（缓存、每分钟/会话配额限制与确定性离线兜底）；
-  - 实现**「三渲二」卡通 3D 渲染与丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置即时首帧 Canvas2D 3D 投影与 `react-native-svg` 矢量兜底，点击机箱或 HUD 按钮即可平滑绕 Y 轴翻转 `0 ↔ π`，直观操作背面主板 I/O、独显接口、电源 AC 插座、电源总开关 `I/O` 与开机跳线；
-  - 新手友好卡通 UI（暖纸 `#FAF5E8` + `#2A2721` 墨线 + 硬阴影 + 吉祥物「小机灵」+ 图标文字双通道 + ≥44pt 触控热区 + iPad 横竖屏与安全区适配）。
+  - 落地初级组 4 环节交互状态机（`intro` / `connect` / `care` / `build`，严格动手通关、零跳过）；
+  - 落地专业组双进阶：**Pro Build & Compatibility Studio** + **DeepSeek V4.1 flash AI 教练**；
+  - 实现**「三渲二」卡通 3D 渲染与丝滑点按翻转机箱**与新手友好卡通 UI。
 
 ### T-034 硬件认知与装机练习（四环节模拟课）
 
@@ -106,7 +115,7 @@
 
 ## 已归档 / 已取代（历史 Qt6 & StudyApp / worldsim 任务）
 
-> 说明：C++/Qt StudyApp、`server/` 与 `worldsim/` 原型已于 2026-11-18 与 2026-11-25 清空并保留在 git 历史中；以下历史条目统一归档标记为 `done`（已由当前硬件教学模块 `apps/hardware-course` / `apps/pc-builder` / `apps/pc-coach-mobile` 取代），不再作为待领取任务执行。
+> 说明：C++/Qt StudyApp、`server/`、`worldsim/` 与早期独立桌面原型 `apps/hardware-course` / `apps/pc-builder` 已先后归档于 git 历史中；以下历史条目统一归档标记为 `done`（已由当前一体化 iPad 应用 `apps/pc-coach-mobile` 全面整合取代），不再作为待领取任务执行。
 
 ### T-011 / T-012 / T-013 / T-014 / T-015 ~ T-029 历史 StudyApp（Qt 6）与 Node 服务端任务（已归档）
 

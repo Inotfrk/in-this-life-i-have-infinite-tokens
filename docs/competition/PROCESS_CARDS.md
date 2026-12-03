@@ -12,8 +12,8 @@
 | **PC-02 三渲二与翻转卡** | `src/three/{caseFlip,toonSceneHtml}.ts` | `0 ↔ π` 阻尼翻转状态机 + 5 个背面热点 + Three.js / Canvas2D 双引擎 HTML | `MeshToonMaterial` + 4 阶 `NearestFilter` + `BackSide` 描边 + XSS 安全转义 |
 | **PC-03 AI 教练卡** | `src/ai/deepseekCoach.ts` | DeepSeek V4.1 flash 客户端 + 缓存 + 限流 + 离线兜底 | 静态点读取 `EXPO_PUBLIC_DEEPSEEK_*`、缓存命中 0 API 消耗、密钥零泄露 |
 | **PC-04 卡通 UI 组件卡** | `src/theme/cartoonTokens.ts` + `src/components/*.tsx` | 暖纸 `#FAF5E8` + `#2A2721` 墨线设计令牌 + 吉祥物横幅 + 3D/SVG 舞台 + AI 抽屉 | 全交互按钮 `>=44pt`、图标+文字双通道、WebView 只挂载一次并通过 `injectJavaScript` 同步 |
-| **PC-05 iPad 壳与双屏卡** | `App.tsx`, `app.json`, `src/screens/*.tsx` | `SafeAreaProvider` + 横竖屏自适应布局 + 初级课程屏 + 专业组 Studio 屏 | `supportsTablet: true`、`orientation: "default"`、无压力/悬停/强制拖拽依赖 |
-| **PC-06 离线测试与治理卡** | `tests/*.test.ts`, `scripts/build.*`, `docs/` | 6 组 Node 24 离线单测 + 密钥卫生扫描 + 统一构建脚本 + 竞赛文档 | `scripts/build.ps1 -Task test` 全绿、`.env*` 被 gitignore、明确未验证边界 |
+| **PC-05 iPad 一体化壳与多屏卡** | `App.tsx`, `app.json`, `src/screens/*.tsx` | `SafeAreaProvider` + 横竖屏自适应布局 + 学习中心 / 硬件基础 / 3渲2 装机 / 软件修复 / 伪代码五合一屏 | `supportsTablet: true`、`orientation: "default"`、切标签保留状态、无压力/悬停/强制拖拽依赖 |
+| **PC-06 离线测试与治理卡** | `tests/*.test.ts`, `scripts/build.*`, `docs/` | 10 组 Node 24 离线单测 + `tsc --noEmit` + 密钥卫生扫描 + 统一构建脚本 + 竞赛文档 | `scripts/build.ps1 -Task test` 全绿、`.env*` 被 gitignore、明确未验证边界 |
 
 ---
 

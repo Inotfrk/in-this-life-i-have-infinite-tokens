@@ -23,10 +23,8 @@
 
 通过统一脚本 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 实测（Node.js `v24.22.3`）：
 
-- **`apps/pc-coach-mobile/tests/*.test.ts`**：**31 / 31 通过**（7 个测试文件：`adversarial`、`caseFlip`、`courseMachine`、`deepseekCoach`、`expoConfig`、`proStudio`、`toonSceneHtml`，合计 31 项全绿）。
-- **`apps/hardware-course/tests/*.test.js`**：**19 / 19 通过**。
-- **`apps/pc-builder` 纯逻辑离线套件**（`catalog` / `compat` / `perf` / `physics` / `tutorial`）：**35 / 35 通过**。
-- **总计**：**85 / 85 离线测试全绿**；`scripts/build.ps1 -Task build` 校验全部 JSON 配置、JS/TS 语法与全仓 `sk-` 密钥卫生扫描通过（0 泄露）。
+- **`apps/pc-coach-mobile/tests/*.test.ts`**：覆盖原有 7 个测试文件及新增的 `platformRegistry.test.ts`、`softwareCourse.test.ts`、`pseudocodeEngine.test.ts`（整合四合一全部板块，旧桌面独立目录 `apps/hardware-course` 与 `apps/pc-builder` 已清理归档）。
+- **编译与卫生检查**：`npm run typecheck`（`tsc --noEmit`）通过，`scripts/build.ps1 -Task test` 全绿且 `sk-` 密钥扫描 0 泄露。
 - **Challenger 对抗探针**：验证了极端 `NaN` / `±Infinity` / 负值硅脂输入净化、`deepFreeze` 状态不可变性与非法 `skip`/`answer`/`__proto__` 动作零旁路、`caseFlip` 极值 `deltaMs` 边界收敛、`vm.Script` 对 `</script>` 注入的防逃逸安全、`AbortError` 真超时兜底、密钥脱敏以及 `.tsx` 跨文件导入/导出/样式一致性静态检查。
 
 ---
@@ -40,8 +38,8 @@
    - `npm.cmd --prefix apps/pc-coach-mobile run typecheck`（`tsc --noEmit`，覆盖 `App.tsx` 与全部 `src/**/*.ts` / `src/**/*.tsx` / `tests/**/*.ts`）退出码 `0`、零类型错误；
    - `expo config --type public` 正常解析 SDK `52.0.0`、`supportsTablet: true` 及 `.env.local` 环境变量注入；
    - 统一脚本 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 实测包含 `[tsc] OK: apps/pc-coach-mobile typecheck passed`、密钥卫生扫描（0 泄露）与 **85 / 85** 自动化测试通过。
-2. **外部 `WPSDrive` 文档直读与命题书对齐**：
-   - 已直接读取并核对 `WPSDrive\AI马拉松` 中的 **`00-项目文档总入口.md`**、**`01-硬件课程与装机模拟-Agent项目文档.md`**、**`03-交互学习平台与运行框架-Agent项目文档.md`**、**`05-项目统筹与质量验证-Agent项目文档.md`** 及 **《AIY 27 初级站 命题书（高中组）》** 原文，确认“硬件优先、每步亲手模拟操作、状态门控防旁路、卡通直观、iPad `>=44pt` 触控优先、横竖屏与安全区适配”均已对齐实现（`02` 软件课程与 `04` 伪代码工具按 `00` 总入口定位为硬件优先后的可选延展，未纳入本次最小切片）。
+2. **外部 `WPSDrive` 文档直读与四合一全部落盘**：
+   - 已直接读取并核对 `WPSDrive\AI马拉松` 中的 **`00-项目文档总入口.md`**、**`01-硬件课程与装机模拟-Agent项目文档.md`**、**`02-软件课程与系统修复模拟-Agent项目文档.md`**、**`03-交互学习平台与运行框架-Agent项目文档.md`**、**`04-伪代码运行工具-Agent项目文档.md`**、**`05-项目统筹与质量验证-Agent项目文档.md`** 及 **《AIY 27 初级站 命题书（高中组）》** 原文；四个板块已全部合入 `apps/pc-coach-mobile`，并移除冗余旧目录 `apps/hardware-course` 与 `apps/pc-builder`。
 
 ### 3.2 仍待真机实测项（未用桌面环境替代）
 

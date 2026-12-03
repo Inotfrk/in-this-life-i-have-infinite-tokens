@@ -71,11 +71,7 @@ function Invoke-BuildAndSyntax {
     $jsonTargets = @(
         'apps/pc-coach-mobile/package.json',
         'apps/pc-coach-mobile/app.json',
-        'apps/pc-coach-mobile/tsconfig.json',
-        'apps/hardware-course/package.json',
-        'apps/hardware-course/module.json',
-        'apps/pc-builder/package.json',
-        'apps/pc-builder/module.json'
+        'apps/pc-coach-mobile/tsconfig.json'
     )
     $jsonCheck = @'
 const fs = require('fs');
@@ -93,27 +89,10 @@ for (const rel of files) {
 '@
     Invoke-NodeScript -NodeArgs (@('-e', $jsonCheck, $root) + $jsonTargets)
 
-    $jsTargets = @(
-        'apps/pc-coach-mobile/babel.config.js',
-        'apps/hardware-course/main.js',
-        'apps/hardware-course/scripts/build.mjs',
-        'apps/hardware-course/scripts/start.mjs',
-        'apps/pc-builder/main.js'
-    )
-    foreach ($dir in @('apps/hardware-course/src', 'apps/pc-builder/src')) {
-        $fullDir = Join-Path $root $dir
-        if (Test-Path $fullDir) {
-            Get-ChildItem -Path $fullDir -Filter '*.js' -File | ForEach-Object {
-                $jsTargets += "$dir/$($_.Name)"
-            }
-        }
-    }
-    foreach ($rel in $jsTargets) {
-        $full = Join-Path $root $rel
-        if (Test-Path $full) {
-            Invoke-NodeScript -NodeArgs @('--check', $full)
-            Write-Host "[js] OK: $rel"
-        }
+    $babelConfig = Join-Path $root 'apps\pc-coach-mobile\babel.config.js'
+    if (Test-Path $babelConfig) {
+        Invoke-NodeScript -NodeArgs @('--check', $babelConfig)
+        Write-Host '[js] OK: apps/pc-coach-mobile/babel.config.js'
     }
 
     $tsCheck = @'
@@ -186,39 +165,6 @@ function Invoke-Tests {
     }
     Write-Host "[test] Running apps/pc-coach-mobile ($($coachTests.Count) files)..."
     Invoke-NodeScript -NodeArgs (@('--no-warnings', '--test') + $coachTests)
-
-    Write-Host '[test] Running apps/hardware-course offline suite...'
-    Push-Location (Join-Path $root 'apps\hardware-course')
-    try {
-        $hcTests = @(Get-ChildItem -Path 'tests' -Filter '*.test.js' -File | Sort-Object Name | ForEach-Object { $_.FullName })
-        Invoke-NodeScript -NodeArgs (@('--test') + $hcTests)
-    } finally {
-        Pop-Location
-    }
-
-    $pbRoot = Join-Path $root 'apps\pc-builder'
-    $pbModules = Join-Path $pbRoot 'node_modules'
-    Push-Location $pbRoot
-    try {
-        if (Test-Path $pbModules) {
-            Write-Host '[test] Running apps/pc-builder full suite (node_modules present)...'
-            $pbTests = @(Get-ChildItem -Path 'tests' -Filter '*.test.js' -File | Sort-Object Name | ForEach-Object { $_.FullName })
-            Invoke-NodeScript -NodeArgs (@('--test') + $pbTests)
-        } else {
-            Write-Host '[test] Running apps/pc-builder pure non-three offline suite (node_modules absent)...'
-            $purePbTests = @(
-                'tests\catalog.test.js',
-                'tests\compat.test.js',
-                'tests\perf.test.js',
-                'tests\physics.test.js',
-                'tests\tutorial.test.js'
-            ) | ForEach-Object { Join-Path $pbRoot $_ }
-            Invoke-NodeScript -NodeArgs (@('--test') + $purePbTests)
-        }
-    } finally {
-        Pop-Location
-    }
-
     Write-Host '[test] All test suites and secret-hygiene checks passed.'
 }
 
@@ -229,9 +175,7 @@ function Invoke-Clean {
         'apps\pc-coach-mobile\.expo',
         'apps\pc-coach-mobile\.expo-shared',
         'apps\pc-coach-mobile\dist',
-        'apps\pc-coach-mobile\web-build',
-        'apps\hardware-course\dist',
-        'apps\pc-builder\dist'
+        'apps\pc-coach-mobile\web-build'
     )
     foreach ($rel in $targets) {
         $full = Join-Path $root $rel

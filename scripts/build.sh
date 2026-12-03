@@ -60,11 +60,7 @@ build_and_syntax() {
   node - "$ROOT" \
     "apps/pc-coach-mobile/package.json" \
     "apps/pc-coach-mobile/app.json" \
-    "apps/pc-coach-mobile/tsconfig.json" \
-    "apps/hardware-course/package.json" \
-    "apps/hardware-course/module.json" \
-    "apps/pc-builder/package.json" \
-    "apps/pc-builder/module.json" <<'EOF'
+    "apps/pc-coach-mobile/tsconfig.json" <<'EOF'
 const fs = require('fs');
 const path = require('path');
 const root = process.argv[2];
@@ -76,26 +72,10 @@ for (const rel of process.argv.slice(3)) {
 }
 EOF
 
-  local js_files=(
-    "$ROOT/apps/pc-coach-mobile/babel.config.js"
-    "$ROOT/apps/hardware-course/main.js"
-    "$ROOT/apps/hardware-course/scripts/build.mjs"
-    "$ROOT/apps/hardware-course/scripts/start.mjs"
-    "$ROOT/apps/pc-builder/main.js"
-  )
-  for dir in "$ROOT/apps/hardware-course/src" "$ROOT/apps/pc-builder/src"; do
-    if [ -d "$dir" ]; then
-      for f in "$dir"/*.js; do
-        [ -f "$f" ] && js_files+=("$f")
-      done
-    fi
-  done
-  for f in "${js_files[@]}"; do
-    if [ -f "$f" ]; then
-      node --check "$f"
-      echo "[js] OK: ${f#$ROOT/}"
-    fi
-  done
+  if [ -f "$ROOT/apps/pc-coach-mobile/babel.config.js" ]; then
+    node --check "$ROOT/apps/pc-coach-mobile/babel.config.js"
+    echo "[js] OK: apps/pc-coach-mobile/babel.config.js"
+  fi
 
   node --no-warnings - "$ROOT" <<'EOF'
 const fs = require('fs');
@@ -161,18 +141,6 @@ run_tests() {
   fi
   echo "[test] Running apps/pc-coach-mobile (${#coach_tests[@]} files)..."
   node --no-warnings --test "${coach_tests[@]}"
-
-  echo "[test] Running apps/hardware-course offline suite..."
-  (cd "$ROOT/apps/hardware-course" && node --test tests/*.test.js)
-
-  if [ -d "$ROOT/apps/pc-builder/node_modules" ]; then
-    echo "[test] Running apps/pc-builder full suite (node_modules present)..."
-    (cd "$ROOT/apps/pc-builder" && node --test)
-  else
-    echo "[test] Running apps/pc-builder pure non-three offline suite (node_modules absent)..."
-    (cd "$ROOT/apps/pc-builder" && node --test tests/catalog.test.js tests/compat.test.js tests/perf.test.js tests/physics.test.js tests/tutorial.test.js)
-  fi
-
   echo "[test] All test suites and secret-hygiene checks passed."
 }
 
@@ -184,8 +152,6 @@ clean_artifacts() {
     "$ROOT/apps/pc-coach-mobile/.expo-shared"
     "$ROOT/apps/pc-coach-mobile/dist"
     "$ROOT/apps/pc-coach-mobile/web-build"
-    "$ROOT/apps/hardware-course/dist"
-    "$ROOT/apps/pc-builder/dist"
   )
   for target in "${targets[@]}"; do
     if [ -e "$target" ]; then

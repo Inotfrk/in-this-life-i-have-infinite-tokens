@@ -1,7 +1,8 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,8 +14,32 @@ import {
   type CoachStats,
 } from './src/ai/deepseekCoach.ts';
 import { CoachModal } from './src/components/CoachModal.tsx';
+import {
+  applyPlatformAction,
+  createPlatformSession,
+  type ModuleProgressSummary,
+  type PlatformAction,
+  type PlatformModuleId,
+  type PlatformSessionState,
+} from './src/domain/platformRegistry.ts';
+import {
+  applyPseudoWorkspaceAction,
+  createInitialPseudoWorkspace,
+  type PseudoWorkspaceAction,
+  type PseudoWorkspaceState,
+} from './src/domain/pseudocodeEngine.ts';
+import {
+  applySoftwareAction,
+  createInitialSoftwareCourseState,
+  getSoftwareCourseCompletion,
+  type SoftwareAction,
+  type SoftwareCourseState,
+} from './src/domain/softwareCourse.ts';
+import { PlatformHubScreen } from './src/screens/PlatformHubScreen.tsx';
 import { PreCourseScreen } from './src/screens/PreCourseScreen.tsx';
 import { ProStudioScreen } from './src/screens/ProStudioScreen.tsx';
+import { PseudocodeLabScreen } from './src/screens/PseudocodeLabScreen.tsx';
+import { SoftwareCourseScreen } from './src/screens/SoftwareCourseScreen.tsx';
 import {
   CARTOON_BORDER_WIDTH,
   CARTOON_HARD_SHADOW,
@@ -26,7 +51,7 @@ import {
   MIN_TAP_TARGET,
 } from './src/theme/cartoonTokens.ts';
 
-type AppMode = 'pre' | 'pro';
+type AppTab = 'hub' | 'pre' | 'pro' | 'software' | 'pseudocode';
 
 export interface CoachOpenPayload {
   stageLabel?: string;
@@ -36,21 +61,110 @@ export interface CoachOpenPayload {
   initialPrompt?: string;
 }
 
+const TAB_TO_MODULE: Record<Exclude<AppTab, 'hub'>, PlatformModuleId> = {
+  pre: 'hw-basic',
+  pro: 'hw-pro',
+  software: 'sw-repair',
+  pseudocode: 'pseudo-lab',
+};
+
+const MODULE_TO_TAB: Record<PlatformModuleId, Exclude<AppTab, 'hub'>> = {
+  'hw-basic': 'pre',
+  'hw-pro': 'pro',
+  'sw-repair': 'software',
+  'pseudo-lab': 'pseudocode',
+};
+
 export default function App() {
   const { width } = useWindowDimensions();
   const isCompact = width < 768;
 
   const coach = useMemo(() => createDeepSeekCoach(), []);
-  const [mode, setMode] = useState<AppMode>('pre');
+  const [activeTab, setActiveTab] = useState<AppTab>('hub');
+  const [platformSession, setPlatformSession] = useState<PlatformSessionState>(() =>
+    createPlatformSession()
+  );
+  const [softwareState, setSoftwareState] = useState<SoftwareCourseState>(() =>
+    createInitialSoftwareCourseState()
+  );
+  const [pseudoState, setPseudoState] = useState<PseudoWorkspaceState>(() =>
+    createInitialPseudoWorkspace()
+  );
+
   const [coachVisible, setCoachVisible] = useState<boolean>(false);
   const [coachContext, setCoachContext] = useState<CoachOpenPayload>({
-    stageLabel: 'Pre 基础四课 · 认识电脑',
-    contextSummary: '当前处于新手入门四步教学：认识电脑、虚拟连线、保养判断、虚拟装机。',
+    stageLabel: '统一学习中心',
+    contextSummary: '整合硬件基础四课、3渲2 装机工坊、软件修复模拟与伪代码运行工具的一体化 iPad 应用。',
   });
   const [coachStats, setCoachStats] = useState<CoachStats>(() => coach.getStats());
 
   const handleContextChange = useCallback((ctx: CoachOpenPayload) => {
     setCoachContext(ctx);
+  }, []);
+
+  const dispatchPlatform = useCallback((action: PlatformAction) => {
+    setPlatformSession((prev) => applyPlatformAction(prev, action));
+  }, []);
+
+  const handleHardwarePreProgress = useCallback(
+    (summary: ModuleProgressSummary) => {
+      dispatchPlatform({
+        type: 'record-module-progress',
+        moduleId: 'hw-basic',
+        summary,
+      });
+    },
+    [dispatchPlatform]
+  );
+
+  const handleHardwareProProgress = useCallback(
+    (summary: ModuleProgressSummary) => {
+      dispatchPlatform({
+        type: 'record-module-progress',
+        moduleId: 'hw-pro',
+        summary,
+      });
+    },
+    [dispatchPlatform]
+  );
+
+  const swCompletion = useMemo(
+    () => getSoftwareCourseCompletion(softwareState),
+    [softwareState]
+  );
+
+  useEffect(() => {
+    dispatchPlatform({
+      type: 'record-module-progress',
+      moduleId: 'sw-repair',
+      summary: {
+        completedSteps: swCompletion.completedCount,
+        totalSteps: 3,
+        completed: swCompletion.allComplete,
+        label: `${swCompletion.completedCount}/3 案例`,
+      },
+    });
+  }, [swCompletion, dispatchPlatform]);
+
+  useEffect(() => {
+    dispatchPlatform({
+      type: 'record-module-progress',
+      moduleId: 'pseudo-lab',
+      summary: {
+        completedSteps: pseudoState.mastered ? 1 : 0,
+        totalSteps: 1,
+        completed: pseudoState.mastered,
+        label: pseudoState.mastered ? '已改写并运行成功' : '待改写并运行',
+      },
+    });
+  }, [pseudoState.mastered, dispatchPlatform]);
+
+  const handleSoftwareDispatch = useCallback((action: SoftwareAction) => {
+    setSoftwareState((prev) => applySoftwareAction(prev, action));
+  }, []);
+
+  const handlePseudoDispatch = useCallback((action: PseudoWorkspaceAction) => {
+    setPseudoState((prev) => applyPseudoWorkspaceAction(prev, action));
   }, []);
 
   function handleOpenCoach(payload?: CoachOpenPayload) {
@@ -63,20 +177,33 @@ export default function App() {
     setCoachVisible(true);
   }
 
-  function handleSwitchMode(nextMode: AppMode) {
-    setMode(nextMode);
-    if (nextMode === 'pre') {
+  function handleSelectTab(nextTab: AppTab) {
+    setActiveTab(nextTab);
+    if (nextTab === 'hub') {
+      dispatchPlatform({ type: 'exit-module' });
       setCoachContext({
-        stageLabel: 'Pre 基础四课',
-        contextSummary: '正在学习基础四课（认识电脑、虚拟连线、保养判断、虚拟装机）。',
+        stageLabel: '统一学习中心',
+        contextSummary: '整合硬件基础四课、3渲2 装机工坊、软件修复模拟与伪代码运行工具的一体化 iPad 应用。',
       });
-    } else {
-      setCoachContext({
-        stageLabel: 'Pro 装机工坊',
-        contextSummary: '正在使用 Pro 装机工坊（多机箱兼容、硅脂风道、性能估分与背面插线开机自检）。',
-      });
+      return;
     }
+
+    const moduleId = TAB_TO_MODULE[nextTab];
+    dispatchPlatform({ type: 'enter-module', moduleId });
+    dispatchPlatform({ type: 'mark-ready', moduleId });
   }
+
+  function handleOpenModuleFromHub(moduleId: PlatformModuleId) {
+    setActiveTab(MODULE_TO_TAB[moduleId]);
+  }
+
+  const navItems: ReadonlyArray<{ id: AppTab; label: string; activeStyle: 'primary' | 'pro' }> = [
+    { id: 'hub', label: '🏠 学习中心', activeStyle: 'primary' },
+    { id: 'pre', label: '🎒 硬件基础', activeStyle: 'primary' },
+    { id: 'pro', label: '🛠️ 3渲2装机', activeStyle: 'pro' },
+    { id: 'software', label: '💻 软件修复', activeStyle: 'primary' },
+    { id: 'pseudocode', label: '⌨️ 伪代码', activeStyle: 'pro' },
+  ];
 
   return (
     <SafeAreaProvider>
@@ -90,46 +217,44 @@ export default function App() {
               <Text style={styles.mascotBadgeIcon}>🖥️</Text>
               <View>
                 <Text style={styles.brandTitle}>装机小机灵 · AIY 27 Pro</Text>
-                <Text style={styles.brandSub}>3渲2 交互式装机教练（iPad 离线可用）</Text>
+                <Text style={styles.brandSub}>一体化电脑科普学习平台（硬件 · 软件 · 伪代码 · 3渲2）</Text>
               </View>
             </View>
           </View>
 
           <View style={styles.headerControls}>
-            {/* Mode Switcher Tabs */}
-            <View style={styles.tabGroup} accessibilityRole="tablist">
-              <Pressable
-                onPress={() => handleSwitchMode('pre')}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === 'pre' }}
-                accessibilityLabel="切换到 Pre 基础四课"
-                style={({ pressed }) => [
-                  styles.tabBtn,
-                  mode === 'pre' ? styles.tabBtnActive : null,
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.tabText, mode === 'pre' ? styles.tabTextActive : null]}>
-                  🎒 Pre 基础四课
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => handleSwitchMode('pro')}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: mode === 'pro' }}
-                accessibilityLabel="切换到 Pro 装机工坊"
-                style={({ pressed }) => [
-                  styles.tabBtn,
-                  mode === 'pro' ? styles.tabBtnActivePro : null,
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.tabText, mode === 'pro' ? styles.tabTextActive : null]}>
-                  🛠️ Pro 装机工坊
-                </Text>
-              </Pressable>
-            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabGroup}
+              accessibilityRole="tablist"
+            >
+              {navItems.map((item) => {
+                const selected = activeTab === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => handleSelectTab(item.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`切换到${item.label}`}
+                    style={({ pressed }) => [
+                      styles.tabBtn,
+                      selected
+                        ? item.activeStyle === 'pro'
+                          ? styles.tabBtnActivePro
+                          : styles.tabBtnActive
+                        : null,
+                      pressed ? styles.btnPressed : null,
+                    ]}
+                  >
+                    <Text style={[styles.tabText, selected ? styles.tabTextActive : null]}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             {/* AI Coach Trigger */}
             <Pressable
@@ -146,21 +271,56 @@ export default function App() {
           </View>
         </View>
 
-        {/* Active Screen */}
+        {/* Active Views (keep mounted so switching tabs never drops simulation or 3D state) */}
         <View style={styles.body}>
-          {mode === 'pre' ? (
+          <View style={[styles.pane, activeTab === 'hub' ? null : styles.hiddenPane]}>
+            <PlatformHubScreen
+              session={platformSession}
+              onDispatch={dispatchPlatform}
+              onOpenModule={handleOpenModuleFromHub}
+              onOpenCoach={handleOpenCoach}
+            />
+          </View>
+
+          <View style={[styles.pane, activeTab === 'pre' ? null : styles.hiddenPane]}>
             <PreCourseScreen
               coach={coach}
               onOpenCoach={handleOpenCoach}
-              onContextChange={handleContextChange}
+              onContextChange={activeTab === 'pre' ? handleContextChange : undefined}
+              onProgressChange={handleHardwarePreProgress}
+              reducedMotion={platformSession.reducedMotion}
             />
-          ) : (
+          </View>
+
+          <View style={[styles.pane, activeTab === 'pro' ? null : styles.hiddenPane]}>
             <ProStudioScreen
               coach={coach}
               onOpenCoach={handleOpenCoach}
-              onContextChange={handleContextChange}
+              onContextChange={activeTab === 'pro' ? handleContextChange : undefined}
+              onProgressChange={handleHardwareProProgress}
+              reducedMotion={platformSession.reducedMotion}
             />
-          )}
+          </View>
+
+          <View style={[styles.pane, activeTab === 'software' ? null : styles.hiddenPane]}>
+            <SoftwareCourseScreen
+              state={softwareState}
+              onDispatch={handleSoftwareDispatch}
+              reducedMotion={platformSession.reducedMotion}
+              onOpenCoach={handleOpenCoach}
+              onContextChange={activeTab === 'software' ? handleContextChange : undefined}
+            />
+          </View>
+
+          <View style={[styles.pane, activeTab === 'pseudocode' ? null : styles.hiddenPane]}>
+            <PseudocodeLabScreen
+              state={pseudoState}
+              onDispatch={handlePseudoDispatch}
+              reducedMotion={platformSession.reducedMotion}
+              onOpenCoach={handleOpenCoach}
+              onContextChange={activeTab === 'pseudocode' ? handleContextChange : undefined}
+            />
+          </View>
         </View>
 
         {/* Shared DeepSeek Coach Modal */}
@@ -256,7 +416,7 @@ const styles = StyleSheet.create({
   tabBtn: {
     minHeight: MIN_TAP_TARGET,
     minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: CARTOON_RADIUS.sm,
     borderWidth: 2,
@@ -275,7 +435,7 @@ const styles = StyleSheet.create({
     ...CARTOON_HARD_SHADOW_SM,
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
     color: CARTOON_PALETTE.ink,
   },
@@ -302,6 +462,12 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  pane: {
+    flex: 1,
+  },
+  hiddenPane: {
+    display: 'none',
   },
   btnPressed: {
     transform: [{ translateY: 2 }],

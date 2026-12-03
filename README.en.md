@@ -1,17 +1,15 @@
 # In this life I have infinite tokens.
 
-> **Current repository state: AIY 27 High School Pro-group cross-platform iPad prototype + desktop learning modules + multi-agent collaboration rules.**
+> **Current repository state: Unified AIY 27 High School Pro-group cross-platform iPad application (Hardware Basics + 3D-to-2D PC Studio + Software Repair + Pseudocode Lab + Platform Hub) and multi-agent collaboration rules.**
 >
-> The workspace ships three offline-testable modules and competition documentation:
+> The workspace ships one unified cross-platform app alongside competition documentation and verification scripts:
 >
-> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json): **PC Coach ("装机小机灵") — AIY 27 High School Pro-group Expo Go / iPad Prototype**.
->   - **Pre-group 4-stage core flow**: `intro` (认识电脑) → `connect` (虚拟连线) → `care` (保养判断) → `build` (虚拟装机), touch-first (`>=44pt` targets), strict hands-on completion gating (zero skip bypasses).
->   - **Pro-group advancements**:
->     1. **Pro Build & Compatibility Studio**: `ATX` / `mATX` / `ITX` multi-case profiles, 8-category catalog, real compatibility errors (deliberately permits invalid selections to demonstrate faults), thermal paste & cooler/PSU airflow orientation physics, FPS/bottleneck telemetry, and an interactive **POST Boot Diagnostic Sandbox** linked to **rear-case wiring** (AC cord, PSU rocker switch, GPU vs motherboard display port, front-panel power header).
->     2. **DeepSeek V4.1 flash AI Coach**: beginner-friendly error explanations, build hints, and scene-aware Q&A with in-memory caching, per-minute/session rate limits, and deterministic offline fallback.
->   - **"3渲2" (3D-to-2D Cel-Shading) & Smooth Tap-to-Flip Case**: `MeshToonMaterial` + 4-step `NearestFilter` gradient texture + `BackSide` ink outline + `OrthographicCamera`, paired with instant offline Canvas2D / `react-native-svg` fallback. Tapping the 3D PC case or HUD flip button smoothly rotates the case `0 ↔ π` along the Y-axis to expose the rear wiring face.
-> - [apps/hardware-course](apps/hardware-course/README.md): **4-stage Hardware Course** (Electron + Vanilla JS + Three.js cel-shading; 19 offline tests passing).
-> - [apps/pc-builder](apps/pc-builder/README.md): **3D PC Builder Demo** (Electron + Three.js; 35 pure-logic offline tests / 74 full tests).
+> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json): **PC Coach ("装机小机灵") — Unified AIY 27 High School Pro-group Expo Go / iPad App**.
+>   - **Unified Learning Platform Hub (`03`)**: basic/advanced filtering, v0.2 manifest & strong-interaction validation, clean module lifecycle isolation, live progress tracking, and reduced-motion toggle.
+>   - **Hardware Basics 4-Stage Core (`01`)**: `intro` → `connect` → `care` → `build`, touch-first (`>=44pt` targets), strict hands-on completion gating (zero skip bypasses).
+>   - **3D-to-2D ("3渲2") PC Studio & DeepSeek AI Coach (`01` Pro)**: `ATX` / `mATX` / `ITX` case profiles, 8-category catalog, real compatibility errors, paste & airflow thermal physics, 5-stage POST diagnostics linked to tap-to-flip rear case wiring (`0 ↔ π`), plus `DeepSeek V4.1 flash` AI coach with caching, rate budgets, and deterministic offline fallback.
+>   - **Software Course & System Repair Simulator (`02`)**: in-memory Case A (Shortcut != Uninstall + Recycle Bin restore), Case B (Startup Repair + unplug USB + help exit), and Case C (Virtual doc save / dirty state tracking).
+>   - **Pseudocode Lab (`04` Pilot Syntax)**: pure-TS Lexer + Recursive-Descent AST + Whitelist Interpreter (zero `eval`), up to 10 in-memory virtual files, touch symbol bar, zh/en diagnostics with 1-based line/column, cancellable step-limited execution, and anti-bypass mastery gating.
 > - [docs/competition/](docs/competition/PRO_GROUP_PROPOSAL.md): AIY 27 Pro-group proposal, presentation script, process cards, iPad Expo Go guide, and independent evaluation rubric.
 >
 > Collaboration & handover docs:
@@ -24,7 +22,7 @@
 
 ## Quick Verification & Running
 
-### 1. Unified Offline Verification (Node 24+, no network required)
+### 1. Unified Verification (Node 24+)
 
 ```powershell
 # Windows PowerShell
@@ -39,9 +37,8 @@ bash scripts/build.sh test
 ```
 
 The `test` task runs:
-- `apps/pc-coach-mobile/tests/*.test.ts` (Node 24 native TypeScript stripping, 100% offline)
-- `apps/hardware-course/tests/*.test.js` (19 offline tests)
-- `apps/pc-builder` pure non-`three` offline tests (or full `npm test` when `node_modules` is present)
+- JSON/JS/TS/TSX syntax validation and `tsc --noEmit` (when `node_modules` is installed)
+- `apps/pc-coach-mobile/tests/*.test.ts` (10 offline test suites using Node 24 native TypeScript stripping)
 - Workspace secret-hygiene check (fails if any real `sk-` API key literal appears in tracked/source files)
 
 ### 2. iPad Expo Go Preview (`apps/pc-coach-mobile`)
