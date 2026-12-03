@@ -5,7 +5,11 @@
     "version": "1.0.0",
     "orientation": "default",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "web": {
       "bundler": "metro"
     },
@@ -22,6 +26,9 @@
       "adaptiveIcon": {
         "backgroundColor": "#FAF5E8"
       }
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }
