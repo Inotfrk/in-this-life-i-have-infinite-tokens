@@ -1,31 +1,62 @@
 # In this life I have infinite tokens.
 
-> **仓库当前状态：协作规则 + 一个 demo 模块。**
-> 上一版原型——AI 历史沙盘 `worldsim`（agent 通信 / 记忆 / 队列）——连同它的设计文档
-> `docs/worldsim-mvp.md` 已于 2026-11-25 清空；更早的 C++/Qt 实现、Node 后端、设计稿与截图
-> 也已经从工作区移除。所有旧内容都留在 git 历史里，需要时用 `git log --all --oneline` 找到 SHA 再翻。
+> **仓库当前状态：AIY 27 高中专业组一体化跨平台 iPad 应用（整合硬件基础、3渲2 装机、软件修复模拟、伪代码工具与统一学习平台）+ 多 Agent 协作工作流。**
 >
-> 现有的模块：
+> 仓库现以唯一的统一应用及配套赛事材料、统一脚本交付：
 >
-> - [apps/pc-builder](apps/pc-builder/README.md)：**3D 装机模拟器 demo**（Electron + Three.js），
->   拖拽装机、按厂商筛选、参数面板、兼容性检查与综合评分。
-> - [apps/hardware-course](apps/hardware-course/README.md)：**硬件认知与装机练习**（Electron + 原生 JS
->   的四环节模拟课，触屏优先、状态驱动通关、离线可演示；仅模拟，不连接真实设备）。
+> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json)：**装机小机灵 · PC Coach（AIY 27 高中专业组 Expo Go / iPad 一体化软件）**。
+>   - **统一交互学习平台（`03` 学习中心）**：基础/进阶分层筛选、v0.2 清单强交互校验、生命周期状态隔离、实时进度汇总与护眼降动效模式。
+>   - **硬件基础四课（`01` 初级闭环）**：`认识电脑` → `虚拟连线` → `保养判断` → `虚拟装机`，全触屏点选、≥44pt 热区、严格动手通关门控（零跳过）。
+>   - **3渲2 装机工坊 & AI 教练（`01` 专业进阶）**：
+>     1. **Pro Build & Compatibility Studio**：`ATX` / `mATX` / `ITX` 三尺寸机箱档案、8 类硬件目录、兼容/冲突检测（故意允许选错以观察报错）、硅脂涂抹与风道朝向热力学模型、FPS/瓶颈遥测，以及结合机箱背面真实接线的 **POST 开机自检沙盘**。
+>     2. **「三渲二」3D 卡通渲染 + 丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置零加载延迟的 3D 投影 Canvas2D / `react-native-svg` 兜底；支持在 3D 机箱上直接点击或通过 HUD 按钮实现 `0 ↔ π` 平滑 Y 轴翻转，露出机箱背面 5 大接线热点。
+>     3. **DeepSeek V4.1 flash AI 教练**：内置错误科普、装机建议与场景问答，带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
+>   - **软件课程与系统修复模拟（`02` 纯内存沙盒）**：案例 A（桌面快捷方式不等于卸载 + 回收站还原/模拟卸载）、案例 B（开机故障 + 拔除干扰 U 盘重启恢复 + 安全求助出口）、案例 C（模拟文档保存与未保存跟踪）。
+>   - **伪代码运行工具（`04` 试点语法）**：手写词法/语法/AST 解释器（零 `eval`）、最多 10 个内存虚拟文件、触屏符号条、中文/EN 错误定位切换、分片可中断运行/停止与防旁路通关门控。
+> - [docs/competition/](docs/competition/PRO_GROUP_PROPOSAL.md)：AIY 27 高中专业组立项方案、路演逐字稿、工序卡、iPad Expo Go 上手指南与独立评审标准。
 >
-> 剩下的部分只讲「怎么协作」：
->
+> 协作与接手文档：
 > - 完整规则：[AGENTS.md](AGENTS.md)（每次对话自动加载）
+> - 交接手册：[docs/handover.md](docs/handover.md)（跑法、验证现状与下一步）
 > - 待办队列：[TODO.md](TODO.md)（唯一清单）
 > - agent 留言板：[NOTE.md](NOTE.md)（只追加）
 > - 分支对照表：[.agents/branch-registry.md](.agents/branch-registry.md)
-> - 远端规则：[scripts/github-rulesets.ps1](scripts/github-rulesets.ps1)（`master` / `develop` 只收 PR，
->   `<账号段>-*` 只许本人推）
->
-> **接手先读**：[docs/handover.md](docs/handover.md)（怎么跑、做到哪、哪些没验证、踩过的坑、下一步）。
-> 要写设计文档时按 [.github/agents/project-designer.agent.md](.github/agents/project-designer.agent.md)
-> 的约定新建 `docs/software-guide.md`。
+> - 远端规则：[scripts/github-rulesets.ps1](scripts/github-rulesets.ps1)（`master` / `develop` 只收 PR，`<账号段>-*` 只许本人推）
 
-## 仓库怎么用（同学先看这段）
+## 快速验证与运行
+
+### 1. 统一验证（Node 24+，离线可跑）
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task build
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test
+```
+
+```bash
+# macOS / Linux
+bash scripts/build.sh build
+bash scripts/build.sh test
+```
+
+`test` 任务会自动运行：
+- `apps/pc-coach-mobile` 全部 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
+- `apps/pc-coach-mobile/tests/*.test.ts`（10 个全离线自动化测试套件）
+- 全仓密钥卫生检查（确认无真实 `sk-` 密钥或未忽略的 `.env` 密钥）
+
+### 2. iPad Expo Go 真机预览（`apps/pc-coach-mobile`）
+
+```bash
+cd apps/pc-coach-mobile
+cp .env.example .env.local   # 可选：填入 EXPO_PUBLIC_DEEPSEEK_API_KEY（不填则自动走离线教练兜底）
+npm install
+npm run typecheck
+npx expo start               # 使用 iPad 上的 Expo Go App 扫码预览
+```
+
+更多真机调优与断网兜底说明见 [docs/competition/IPAD_EXPO_GUIDE.md](docs/competition/IPAD_EXPO_GUIDE.md)。
+
+## 仓库怎么用（分支与三层流）
 
 分支只有三层，改动只能**自下往上**流动：
 
@@ -44,46 +75,12 @@ flowchart BT
 
 1. **在第三层干活**：分支名固定为 `<账号段>-<电脑段>-<后缀>`，例如 `inotfrk-Fairy-ui`。
    账号段取 **GitHub 用户名**（小写，同时是分支归属），电脑段取本机 `hostname` 去掉空格和非法字符，
-   后缀自选；每台机器的基础分支后缀固定为 `Main`。对照表见
-   [.agents/branch-registry.md](.agents/branch-registry.md)。
+   后缀自选；每台机器的基础分支后缀固定为 `Main`。对照表见 [.agents/branch-registry.md](.agents/branch-registry.md)。
 2. **做完合并回 `-Main`**：`-Main` 是该账号在该机器上的集成分支，子分支都从它切出、合并回它。
-3. **`-Main` 攒够一批就进 `develop`**：这是唯一的合流点，同机器的多次小改动在这里合成一批。
-   在 GitHub 上开一个 PR（base `develop`、compare 你的 `-Main`）再合并，**不能直接 push `develop`**。
-   只提交自己账号段的内容；撞上别人的改动或主线冲突时**不要 force push**，保留现场并**去提 OA**。
+3. **`-Main` 攒够一批就进 `develop`**：通过 GitHub PR（base `develop`、compare 你的 `-Main`）合流，**不能直接 push `develop`**。
+   撞上他人改动或主线冲突时**不要 force push**，保留现场并**去提 OA**。
 4. **`develop` 自动进 `master`**：跑 `scripts\release.ps1`（macOS / Linux：`scripts/release.sh`），
-   它先跑测试，再开 PR 合并到 `master` 并打 `v<日期>` 标签；[.github/workflows/release.yml](.github/workflows/release.yml)
-   也会在 `develop` 推送时自动做同一件事。
-5. **新成员接入**：GitHub 仓库邀请协作者 → 跑一次 `scripts\github-rulesets.ps1` 补上
-   `<用户名>-*` 规则 → 更新 [.agents/branch-registry.md](.agents/branch-registry.md)。
-6. **待办只有一处**：[TODO.md](TODO.md)。空闲 / 夜间 agent 按其中协议认领 `queued` 任务，
-   认领时先单独提交一次状态变更，避免两个 agent 抢同一件事。
-7. **改完先自检**：当前没有可测代码，改完只需检查 Markdown 链接与 `TODO.md` 状态，
-   见 [AGENTS.md](AGENTS.md) 第 4 节；自检不过不得进入上一层。新实现落地时同时恢复构建 / 沙箱 / CI。
-
-`master` 与 `develop` 都不接受直接推送：两者都设了「只接受 Pull Request」的规则，
-`develop` 只收第三层的 PR，`master` 只收 `develop` 的 PR（由发布脚本 / Actions 自动开）。
-只有第三层 `<账号段>-*` 能直接 push，而且只能推自己账号段的那一份。
+   先跑 `scripts/build.*` 验证，再开 PR 合并到 `master` 并打 `v<日期>` 标签；[.github/workflows/release.yml](.github/workflows/release.yml) 也会同步推进。
+5. **改完先自检**：跑通 `scripts\build.ps1 -Task test`（或 `scripts/build.sh test`）；自检不过不得进入上一层。
 
 完整规则见 [AGENTS.md](AGENTS.md)（每次对话自动加载），agent 之间的留言在 [NOTE.md](NOTE.md)。
-
-## Agent 协作规则
-
-本仓库由多个 agent 协作维护，完整规则写在 [AGENTS.md](AGENTS.md)（每次对话自动加载），要点：
-
-- 平台配置与本仓库文件免询问；仓库外的改动、破坏性 git 操作需要先取得同意
-- 分支三层：第三层 `<账号段>-<电脑段>-<后缀>` → 第二层 `develop` → 第一层 `master`，不越层、不倒流
-- 分支归账号段所有，每个账号只能推自己账号段的分支；跨账号 / 主线冲突不 force push，提示去提 OA
-- `develop` / `master` 只接受 Pull Request 合并，任何账号都不能直接 push
-- 电脑段取本机 `hostname` 规范化，只用于区分同一账号的不同机器，不参与权限
-- 每轮迭代验证通过后 push 本机分支，做完的功能合并进 `develop`，再由 `scripts/release` 自动发布到 `master`
-- 夜间 / 空闲 agent 按 [TODO.md](TODO.md) 的协议领取任务，不擅自扩大范围
-
-## 参与贡献
-
-1. Fork 本仓库
-2. 从你的 `-Main` 切出 `<账号段>-<电脑段>-<后缀>` 分支
-3. 提交并自检（Markdown 链接 / TODO 状态），合并回你的 `-Main`
-4. 向 `develop` 提交 PR；`master` 由 `develop` 自动推进
-
-用到的分支规则由 [scripts/github-rulesets.ps1](scripts/github-rulesets.ps1) 创建并维护：
-每个账号段一条 `<前缀>-owner-only`（只有本人能推），`master` / `develop` 各一条只接受 PR 的规则。

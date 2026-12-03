@@ -1,0 +1,1204 @@
+/**
+ * Pilot Pseudocode Lexer, Recursive-Descent AST Parser, Whitelist Interpreter,
+ * and Virtual File Workspace (04).
+ *
+ * 100% pure TypeScript with ZERO eval, Function, vm, host OS, fs, or network access.
+ */
+
+export const PSEUDO_SYNTAX_DISCLAIMER =
+  '试点语法（纯内存白名单解释器），非 IGCSE / A-Level 考试标准；绝不执行宿主代码或读写真实磁盘。' as const;
+
+export const PSEUDO_LIMITS = {
+  maxSourceBytes: 65536,
+  maxStringChars: 4096,
+  maxAstNodes: 10000,
+  maxNestingDepth: 32,
+  maxSteps: 10000,
+  maxWallTimeMs: 2000,
+  maxOutputLines: 1000,
+  maxOutputBytes: 65536,
+  maxInt: 1000000,
+  minInt: -1000000,
+  maxVirtualFiles: 10,
+} as const;
+
+export const DEFAULT_PILOT_EXAMPLE = [
+  'count <- 0',
+  'WHILE count < 3 DO',
+  '  OUTPUT count',
+  '  count <- count + 1',
+  'ENDWHILE',
+  'IF count = 3 THEN',
+  '  OUTPUT "完成"',
+  'ELSE',
+  '  OUTPUT "未完成"',
+  'ENDIF',
+].join('\n');
+
+export const SYMBOL_BAR_TOKENS: ReadonlyArray<string> = [
+  '<-',
+  '<>',
+  '<=',
+  '>=',
+  '=',
+  '(',
+  ')',
+  '"',
+  '#',
+];
+
+export type PseudoLocale = 'zh' | 'en';
+export type PseudoStatus = 'success' | 'error' | 'cancelled';
+
+export type PseudoErrorCode =
+  | 'SOURCE_LIMIT'
+  | 'STRING_LIMIT'
+  | 'STRUCTURE_LIMIT'
+  | 'SYNTAX_ERROR'
+  | 'UNCLOSED_STRING'
+  | 'UNEXPECTED_TOKEN'
+  | 'MISSING_ENDIF'
+  | 'MISSING_ENDWHILE'
+  | 'UNEXPECTED_ELSE'
+  | 'UNASSIGNED_VAR'
+  | 'TYPE_MISMATCH'
+  | 'NON_BOOLEAN_COND'
+  | 'INT_OVERFLOW'
+  | 'STEP_LIMIT'
+  | 'TIME_LIMIT'
+  | 'OUTPUT_LIMIT'
+  | 'CANCELLED';
+
+export interface PseudoDiagnostic {
+  code: PseudoErrorCode;
+  line: number | null;
+  column: number | null;
+  message: string;
+}
+
+export interface PseudoRunResult {
+  status: PseudoStatus;
+  outputs: ReadonlyArray<string>;
+  diagnostic: PseudoDiagnostic | null;
+  steps: number;
+}
+
+export interface PseudoRunOptions {
+  maxSteps?: number;
+  maxWallTimeMs?: number;
+  maxOutputLines?: number;
+  maxOutputBytes?: number;
+  maxAstNodes?: number;
+  maxNestingDepth?: number;
+  now?: () => number;
+}
+
+export function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+        continue;
+      }
+      bytes += 3;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+export function formatDiagnostic(
+  code: PseudoErrorCode,
+  locale: PseudoLocale,
+  line: number | null,
+  column: number | null,
+  detail?: string
+): PseudoDiagnostic {
+  const zhTemplates: Record<PseudoErrorCode, string> = {
+    SOURCE_LIMIT: '源码超过 64 KiB 上限，已拒绝解析。',
+    STRING_LIMIT: '单个字符串超过 4096 字符上限，已拒绝解析。',
+    STRUCTURE_LIMIT: '语法树节点数或嵌套深度超过限制（最多 10000 节点 / 32 层）。',
+    SYNTAX_ERROR: '语法不支持或结构不合法，仅接受白名单试点语法。',
+    UNCLOSED_STRING: '双引号字符串未闭合或包含非法换行。',
+    UNEXPECTED_TOKEN: '出现意外符号或不支持的运算符（例如一元负号或多余比较）。',
+    MISSING_ENDIF: '缺少对应的 ENDIF 结束标记。',
+    MISSING_ENDWHILE: '缺少对应的 ENDWHILE 结束标记。',
+    UNEXPECTED_ELSE: '出现多余或未配对的 ELSE。',
+    UNASSIGNED_VAR: '使用了尚未赋值的变量。',
+    TYPE_MISMATCH: '运算或比较两侧类型不匹配。',
+    NON_BOOLEAN_COND: 'IF / WHILE 条件必须为布尔比较表达式。',
+    INT_OVERFLOW: '整数超出允许范围（字面量 0..1000000，结果 -1000000..1000000）。',
+    STEP_LIMIT: '运行步数达到上限（10000 步），已中止以防止无限循环。',
+    TIME_LIMIT: '单次运行达到 2 秒时间上限，已自动中止。',
+    OUTPUT_LIMIT: '控制台输出超过行数（1000 行）或体积（64 KiB）上限，已中止。',
+    CANCELLED: '用户已手动停止本次运行。',
+  };
+
+  const enTemplates: Record<PseudoErrorCode, string> = {
+    SOURCE_LIMIT: 'Source exceeds the 64 KiB limit and was rejected.',
+    STRING_LIMIT: 'A string literal exceeds the 4096-character limit.',
+    STRUCTURE_LIMIT: 'AST nodes or nesting depth exceed the safety limit (10000 nodes / 32 depth).',
+    SYNTAX_ERROR: 'Unsupported or invalid syntax; only the whitelisted pilot syntax is allowed.',
+    UNCLOSED_STRING: 'Unterminated string literal or unexpected newline inside quotes.',
+    UNEXPECTED_TOKEN: 'Unexpected token or unsupported operator.',
+    MISSING_ENDIF: 'Missing matching ENDIF keyword.',
+    MISSING_ENDWHILE: 'Missing matching ENDWHILE keyword.',
+    UNEXPECTED_ELSE: 'Unexpected or unmatched ELSE keyword.',
+    UNASSIGNED_VAR: 'Variable read before being assigned.',
+    TYPE_MISMATCH: 'Type mismatch in arithmetic or comparison expression.',
+    NON_BOOLEAN_COND: 'IF / WHILE condition must evaluate to a boolean comparison.',
+    INT_OVERFLOW: 'Integer value out of allowed range (literals 0..1000000, results -1000000..1000000).',
+    STEP_LIMIT: 'Execution aborted after reaching the step budget (10000 steps).',
+    TIME_LIMIT: 'Execution aborted after reaching the 2-second wall-clock limit.',
+    OUTPUT_LIMIT: 'Output aborted after reaching 1000 lines or 64 KiB.',
+    CANCELLED: 'Execution cancelled by user.',
+  };
+
+  const base = locale === 'zh' ? zhTemplates[code] : enTemplates[code];
+  const loc =
+    line !== null
+      ? locale === 'zh'
+        ? `（第 ${line} 行${column !== null ? `第 ${column} 列` : ''}）`
+        : ` (line ${line}${column !== null ? `, col ${column}` : ''})`
+      : '';
+  const suffix = detail ? ` [${detail}]` : '';
+  return {
+    code,
+    line,
+    column,
+    message: `${base}${loc}${suffix}`,
+  };
+}
+
+type TokenType =
+  | 'IDENT'
+  | 'KEYWORD'
+  | 'INT'
+  | 'STRING'
+  | 'ASSIGN'
+  | 'OP'
+  | 'LPAREN'
+  | 'RPAREN';
+
+interface Token {
+  type: TokenType;
+  value: string;
+  line: number;
+  column: number;
+}
+
+const KEYWORDS = new Set([
+  'OUTPUT',
+  'IF',
+  'THEN',
+  'ELSE',
+  'ENDIF',
+  'WHILE',
+  'DO',
+  'ENDWHILE',
+]);
+
+class PseudoSyntaxException {
+  code: PseudoErrorCode;
+  line: number | null;
+  column: number | null;
+  detail?: string;
+
+  constructor(
+    code: PseudoErrorCode,
+    line: number | null,
+    column: number | null,
+    detail?: string
+  ) {
+    this.code = code;
+    this.line = line;
+    this.column = column;
+    this.detail = detail;
+  }
+}
+
+function isAlpha(ch: string): boolean {
+  return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+}
+
+function isDigit(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
+}
+
+function isIdentContinue(ch: string): boolean {
+  return isAlpha(ch) || isDigit(ch) || ch === '_';
+}
+
+function tokenizeLine(rawLine: string, lineNumber: number): Token[] {
+  const chars = Array.from(rawLine);
+  const tokens: Token[] = [];
+  let i = 0;
+
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (ch === ' ' || ch === '\t') {
+      i += 1;
+      continue;
+    }
+    if (ch === '#') {
+      break;
+    }
+    const col = i + 1;
+
+    if (ch === '"') {
+      i += 1;
+      let strVal = '';
+      let closed = false;
+      while (i < chars.length) {
+        const inner = chars[i];
+        if (inner === '"') {
+          closed = true;
+          i += 1;
+          break;
+        }
+        strVal += inner;
+        if (Array.from(strVal).length > PSEUDO_LIMITS.maxStringChars) {
+          throw new PseudoSyntaxException('STRING_LIMIT', lineNumber, col);
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new PseudoSyntaxException('UNCLOSED_STRING', lineNumber, col);
+      }
+      tokens.push({ type: 'STRING', value: strVal, line: lineNumber, column: col });
+      continue;
+    }
+
+    const two = i + 1 < chars.length ? ch + chars[i + 1] : '';
+    if (two === '<-') {
+      tokens.push({ type: 'ASSIGN', value: '<-', line: lineNumber, column: col });
+      i += 2;
+      continue;
+    }
+    if (two === '<>' || two === '<=' || two === '>=') {
+      tokens.push({ type: 'OP', value: two, line: lineNumber, column: col });
+      i += 2;
+      continue;
+    }
+
+    if (ch === '<' || ch === '>' || ch === '=' || ch === '+' || ch === '-' || ch === '*') {
+      tokens.push({ type: 'OP', value: ch, line: lineNumber, column: col });
+      i += 1;
+      continue;
+    }
+    if (ch === '(') {
+      tokens.push({ type: 'LPAREN', value: '(', line: lineNumber, column: col });
+      i += 1;
+      continue;
+    }
+    if (ch === ')') {
+      tokens.push({ type: 'RPAREN', value: ')', line: lineNumber, column: col });
+      i += 1;
+      continue;
+    }
+
+    if (isDigit(ch)) {
+      let numStr = '';
+      while (i < chars.length && isDigit(chars[i])) {
+        numStr += chars[i];
+        i += 1;
+      }
+      if (i < chars.length && (isAlpha(chars[i]) || chars[i] === '_')) {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', lineNumber, col, numStr + chars[i]);
+      }
+      const parsed = Number(numStr);
+      if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > PSEUDO_LIMITS.maxInt) {
+        throw new PseudoSyntaxException('INT_OVERFLOW', lineNumber, col, numStr);
+      }
+      tokens.push({ type: 'INT', value: numStr, line: lineNumber, column: col });
+      continue;
+    }
+
+    if (isAlpha(ch)) {
+      let word = '';
+      while (i < chars.length && isIdentContinue(chars[i])) {
+        word += chars[i];
+        i += 1;
+      }
+      if (KEYWORDS.has(word)) {
+        tokens.push({ type: 'KEYWORD', value: word, line: lineNumber, column: col });
+      } else {
+        tokens.push({ type: 'IDENT', value: word, line: lineNumber, column: col });
+      }
+      continue;
+    }
+
+    throw new PseudoSyntaxException('SYNTAX_ERROR', lineNumber, col, ch);
+  }
+
+  return tokens;
+}
+
+type ExprNode =
+  | { kind: 'int'; value: number; line: number; column: number }
+  | { kind: 'str'; value: string; line: number; column: number }
+  | { kind: 'var'; name: string; line: number; column: number }
+  | {
+      kind: 'bin';
+      op: '+' | '-' | '*' | '=' | '<>' | '<' | '<=' | '>' | '>=';
+      left: ExprNode;
+      right: ExprNode;
+      line: number;
+      column: number;
+    };
+
+type StmtNode =
+  | { kind: 'assign'; name: string; expr: ExprNode; line: number; column: number }
+  | { kind: 'output'; expr: ExprNode; line: number; column: number }
+  | {
+      kind: 'if';
+      cond: ExprNode;
+      thenBody: StmtNode[];
+      elseBody: StmtNode[] | null;
+      line: number;
+      column: number;
+    }
+  | {
+      kind: 'while';
+      cond: ExprNode;
+      body: StmtNode[];
+      line: number;
+      column: number;
+    };
+
+const COMP_OPS = new Set(['=', '<>', '<', '<=', '>', '>=']);
+
+function parseProgram(
+  source: string,
+  maxAstNodes: number,
+  maxNestingDepth: number
+): StmtNode[] {
+  let nodeCount = 0;
+  function countNode(line: number, col: number): void {
+    nodeCount += 1;
+    if (nodeCount > maxAstNodes) {
+      throw new PseudoSyntaxException('STRUCTURE_LIMIT', line, col);
+    }
+  }
+
+  function parseExpression(tokens: Token[], startIdx: number): { node: ExprNode; nextIdx: number } {
+    let idx = startIdx;
+
+    function peek(): Token | undefined {
+      return tokens[idx];
+    }
+
+    function parsePrimary(): ExprNode {
+      const tok = peek();
+      if (!tok) {
+        const last = tokens[tokens.length - 1];
+        throw new PseudoSyntaxException(
+          'UNEXPECTED_TOKEN',
+          last ? last.line : 1,
+          last ? last.column : 1
+        );
+      }
+      if (tok.type === 'INT') {
+        idx += 1;
+        countNode(tok.line, tok.column);
+        return { kind: 'int', value: Number(tok.value), line: tok.line, column: tok.column };
+      }
+      if (tok.type === 'STRING') {
+        idx += 1;
+        countNode(tok.line, tok.column);
+        return { kind: 'str', value: tok.value, line: tok.line, column: tok.column };
+      }
+      if (tok.type === 'IDENT') {
+        idx += 1;
+        countNode(tok.line, tok.column);
+        return { kind: 'var', name: tok.value, line: tok.line, column: tok.column };
+      }
+      if (tok.type === 'LPAREN') {
+        idx += 1;
+        const inner = parseComparison();
+        const close = peek();
+        if (!close || close.type !== 'RPAREN') {
+          throw new PseudoSyntaxException('SYNTAX_ERROR', tok.line, tok.column, ')');
+        }
+        idx += 1;
+        return inner;
+      }
+      throw new PseudoSyntaxException('UNEXPECTED_TOKEN', tok.line, tok.column, tok.value);
+    }
+
+    function parseMult(): ExprNode {
+      let left = parsePrimary();
+      while (peek() && peek()!.type === 'OP' && peek()!.value === '*') {
+        const opTok = peek()!;
+        idx += 1;
+        const right = parsePrimary();
+        countNode(opTok.line, opTok.column);
+        left = {
+          kind: 'bin',
+          op: '*',
+          left,
+          right,
+          line: opTok.line,
+          column: opTok.column,
+        };
+      }
+      return left;
+    }
+
+    function parseAdditive(): ExprNode {
+      let left = parseMult();
+      while (
+        peek() &&
+        peek()!.type === 'OP' &&
+        (peek()!.value === '+' || peek()!.value === '-')
+      ) {
+        const opTok = peek()!;
+        idx += 1;
+        const right = parseMult();
+        countNode(opTok.line, opTok.column);
+        left = {
+          kind: 'bin',
+          op: opTok.value as '+' | '-',
+          left,
+          right,
+          line: opTok.line,
+          column: opTok.column,
+        };
+      }
+      return left;
+    }
+
+    function parseComparison(): ExprNode {
+      const left = parseAdditive();
+      const opTok = peek();
+      if (opTok && opTok.type === 'OP' && COMP_OPS.has(opTok.value)) {
+        idx += 1;
+        const right = parseAdditive();
+        if (peek() && peek()!.type === 'OP' && COMP_OPS.has(peek()!.value)) {
+          throw new PseudoSyntaxException(
+            'UNEXPECTED_TOKEN',
+            peek()!.line,
+            peek()!.column,
+            peek()!.value
+          );
+        }
+        countNode(opTok.line, opTok.column);
+        return {
+          kind: 'bin',
+          op: opTok.value as '=' | '<>' | '<' | '<=' | '>' | '>=',
+          left,
+          right,
+          line: opTok.line,
+          column: opTok.column,
+        };
+      }
+      return left;
+    }
+
+    const node = parseComparison();
+    return { node, nextIdx: idx };
+  }
+
+  const lines = source.split(/\r?\n/);
+  interface OpenIfBlock {
+    kind: 'if';
+    cond: ExprNode;
+    thenBody: StmtNode[];
+    elseBody: StmtNode[] | null;
+    inElse: boolean;
+    line: number;
+    column: number;
+  }
+  interface OpenWhileBlock {
+    kind: 'while';
+    cond: ExprNode;
+    body: StmtNode[];
+    line: number;
+    column: number;
+  }
+  type OpenBlock = OpenIfBlock | OpenWhileBlock;
+
+  const rootBody: StmtNode[] = [];
+  const blockStack: OpenBlock[] = [];
+
+  function currentTargetBody(): StmtNode[] {
+    if (blockStack.length === 0) {
+      return rootBody;
+    }
+    const top = blockStack[blockStack.length - 1];
+    if (top.kind === 'while') {
+      return top.body;
+    }
+    return top.inElse && top.elseBody ? top.elseBody : top.thenBody;
+  }
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
+    const lineNum = lineIdx + 1;
+    const tokens = tokenizeLine(lines[lineIdx], lineNum);
+    if (tokens.length === 0) {
+      continue;
+    }
+
+    const first = tokens[0];
+
+    if (first.type === 'IDENT') {
+      if (tokens.length < 3 || tokens[1].type !== 'ASSIGN') {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, first.value);
+      }
+      const { node, nextIdx } = parseExpression(tokens, 2);
+      if (nextIdx !== tokens.length) {
+        const extra = tokens[nextIdx];
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', extra.line, extra.column, extra.value);
+      }
+      countNode(first.line, first.column);
+      currentTargetBody().push({
+        kind: 'assign',
+        name: first.value,
+        expr: node,
+        line: first.line,
+        column: first.column,
+      });
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'OUTPUT') {
+      if (tokens.length < 2) {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, 'OUTPUT');
+      }
+      const { node, nextIdx } = parseExpression(tokens, 1);
+      if (nextIdx !== tokens.length) {
+        const extra = tokens[nextIdx];
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', extra.line, extra.column, extra.value);
+      }
+      countNode(first.line, first.column);
+      currentTargetBody().push({
+        kind: 'output',
+        expr: node,
+        line: first.line,
+        column: first.column,
+      });
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'IF') {
+      if (blockStack.length + 1 > maxNestingDepth) {
+        throw new PseudoSyntaxException('STRUCTURE_LIMIT', first.line, first.column);
+      }
+      const thenIdx = tokens.findIndex((t) => t.type === 'KEYWORD' && t.value === 'THEN');
+      if (thenIdx <= 1 || thenIdx !== tokens.length - 1) {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, 'IF ... THEN');
+      }
+      const { node, nextIdx } = parseExpression(tokens, 1);
+      if (nextIdx !== thenIdx) {
+        const extra = tokens[nextIdx];
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', extra.line, extra.column, extra.value);
+      }
+      countNode(first.line, first.column);
+      blockStack.push({
+        kind: 'if',
+        cond: node,
+        thenBody: [],
+        elseBody: null,
+        inElse: false,
+        line: first.line,
+        column: first.column,
+      });
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'ELSE') {
+      if (tokens.length !== 1) {
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', tokens[1].line, tokens[1].column, tokens[1].value);
+      }
+      const top = blockStack[blockStack.length - 1];
+      if (!top || top.kind !== 'if' || top.inElse) {
+        throw new PseudoSyntaxException('UNEXPECTED_ELSE', first.line, first.column);
+      }
+      top.inElse = true;
+      top.elseBody = [];
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'ENDIF') {
+      if (tokens.length !== 1) {
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', tokens[1].line, tokens[1].column, tokens[1].value);
+      }
+      const top = blockStack.pop();
+      if (!top || top.kind !== 'if') {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, 'ENDIF');
+      }
+      currentTargetBody().push({
+        kind: 'if',
+        cond: top.cond,
+        thenBody: top.thenBody,
+        elseBody: top.elseBody,
+        line: top.line,
+        column: top.column,
+      });
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'WHILE') {
+      if (blockStack.length + 1 > maxNestingDepth) {
+        throw new PseudoSyntaxException('STRUCTURE_LIMIT', first.line, first.column);
+      }
+      const doIdx = tokens.findIndex((t) => t.type === 'KEYWORD' && t.value === 'DO');
+      if (doIdx <= 1 || doIdx !== tokens.length - 1) {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, 'WHILE ... DO');
+      }
+      const { node, nextIdx } = parseExpression(tokens, 1);
+      if (nextIdx !== doIdx) {
+        const extra = tokens[nextIdx];
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', extra.line, extra.column, extra.value);
+      }
+      countNode(first.line, first.column);
+      blockStack.push({
+        kind: 'while',
+        cond: node,
+        body: [],
+        line: first.line,
+        column: first.column,
+      });
+      continue;
+    }
+
+    if (first.type === 'KEYWORD' && first.value === 'ENDWHILE') {
+      if (tokens.length !== 1) {
+        throw new PseudoSyntaxException('UNEXPECTED_TOKEN', tokens[1].line, tokens[1].column, tokens[1].value);
+      }
+      const top = blockStack.pop();
+      if (!top || top.kind !== 'while') {
+        throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, 'ENDWHILE');
+      }
+      currentTargetBody().push({
+        kind: 'while',
+        cond: top.cond,
+        body: top.body,
+        line: top.line,
+        column: top.column,
+      });
+      continue;
+    }
+
+    throw new PseudoSyntaxException('SYNTAX_ERROR', first.line, first.column, first.value);
+  }
+
+  if (blockStack.length > 0) {
+    const unclosed = blockStack[blockStack.length - 1];
+    throw new PseudoSyntaxException(
+      unclosed.kind === 'if' ? 'MISSING_ENDIF' : 'MISSING_ENDWHILE',
+      unclosed.line,
+      unclosed.column
+    );
+  }
+
+  return rootBody;
+}
+
+type RuntimeVal =
+  | { kind: 'int'; value: number }
+  | { kind: 'str'; value: string }
+  | { kind: 'bool'; value: boolean };
+
+export interface PseudocodeRunner {
+  stepChunk: (budget?: number) => { done: boolean; result?: PseudoRunResult };
+  cancel: () => PseudoRunResult;
+}
+
+export function createPseudocodeRunner(
+  source: string,
+  locale: PseudoLocale,
+  options?: PseudoRunOptions
+): PseudocodeRunner {
+  const maxSteps = options?.maxSteps ?? PSEUDO_LIMITS.maxSteps;
+  const maxWallTimeMs = options?.maxWallTimeMs ?? PSEUDO_LIMITS.maxWallTimeMs;
+  const maxOutputLines = options?.maxOutputLines ?? PSEUDO_LIMITS.maxOutputLines;
+  const maxOutputBytes = options?.maxOutputBytes ?? PSEUDO_LIMITS.maxOutputBytes;
+  const maxAstNodes = options?.maxAstNodes ?? PSEUDO_LIMITS.maxAstNodes;
+  const maxNestingDepth = options?.maxNestingDepth ?? PSEUDO_LIMITS.maxNestingDepth;
+  const now = options?.now ?? (() => Date.now());
+
+  if (utf8ByteLength(source) > PSEUDO_LIMITS.maxSourceBytes) {
+    const errRes: PseudoRunResult = {
+      status: 'error',
+      outputs: [],
+      diagnostic: formatDiagnostic('SOURCE_LIMIT', locale, 1, 1),
+      steps: 0,
+    };
+    return {
+      stepChunk: () => ({ done: true, result: errRes }),
+      cancel: () => errRes,
+    };
+  }
+
+  let program: StmtNode[] = [];
+  try {
+    program = parseProgram(source, maxAstNodes, maxNestingDepth);
+  } catch (err) {
+    const ex = err instanceof PseudoSyntaxException
+      ? err
+      : new PseudoSyntaxException('SYNTAX_ERROR', 1, 1);
+    const errRes: PseudoRunResult = {
+      status: 'error',
+      outputs: [],
+      diagnostic: formatDiagnostic(ex.code, locale, ex.line, ex.column, ex.detail),
+      steps: 0,
+    };
+    return {
+      stepChunk: () => ({ done: true, result: errRes }),
+      cancel: () => errRes,
+    };
+  }
+
+  interface ExecFrame {
+    stmts: StmtNode[];
+    index: number;
+    whileStmt?: Extract<StmtNode, { kind: 'while' }>;
+    checkingCond?: boolean;
+  }
+
+  const env = new Map<string, RuntimeVal>();
+  const outputs: string[] = [];
+  let outputBytes = 0;
+  let steps = 0;
+  const startedAt = now();
+  let finishedResult: PseudoRunResult | null = null;
+  const stack: ExecFrame[] = [{ stmts: program, index: 0 }];
+
+  function abortWith(
+    status: PseudoStatus,
+    code: PseudoErrorCode,
+    line: number | null,
+    col: number | null,
+    detail?: string
+  ): PseudoRunResult {
+    finishedResult = {
+      status,
+      outputs: [...outputs],
+      diagnostic: formatDiagnostic(code, locale, line, col, detail),
+      steps,
+    };
+    return finishedResult;
+  }
+
+  function tickStep(line: number, col: number): void {
+    steps += 1;
+    if (steps > maxSteps) {
+      throw new PseudoSyntaxException('STEP_LIMIT', line, col);
+    }
+    if (now() - startedAt > maxWallTimeMs) {
+      throw new PseudoSyntaxException('TIME_LIMIT', line, col);
+    }
+  }
+
+  function evalExpr(expr: ExprNode): RuntimeVal {
+    tickStep(expr.line, expr.column);
+    switch (expr.kind) {
+      case 'int':
+        return { kind: 'int', value: expr.value };
+      case 'str':
+        return { kind: 'str', value: expr.value };
+      case 'var': {
+        const val = env.get(expr.name);
+        if (!val) {
+          throw new PseudoSyntaxException('UNASSIGNED_VAR', expr.line, expr.column, expr.name);
+        }
+        return val;
+      }
+      case 'bin': {
+        const l = evalExpr(expr.left);
+        const r = evalExpr(expr.right);
+        if (expr.op === '+' || expr.op === '-' || expr.op === '*') {
+          if (l.kind !== 'int' || r.kind !== 'int') {
+            throw new PseudoSyntaxException('TYPE_MISMATCH', expr.line, expr.column, expr.op);
+          }
+          const raw =
+            expr.op === '+'
+              ? l.value + r.value
+              : expr.op === '-'
+                ? l.value - r.value
+                : l.value * r.value;
+          if (
+            !Number.isSafeInteger(raw) ||
+            raw < PSEUDO_LIMITS.minInt ||
+            raw > PSEUDO_LIMITS.maxInt
+          ) {
+            throw new PseudoSyntaxException('INT_OVERFLOW', expr.line, expr.column);
+          }
+          return { kind: 'int', value: raw };
+        }
+        if (expr.op === '=' || expr.op === '<>') {
+          if (l.kind === 'bool' || r.kind === 'bool' || l.kind !== r.kind) {
+            throw new PseudoSyntaxException('TYPE_MISMATCH', expr.line, expr.column, expr.op);
+          }
+          const eq = l.value === r.value;
+          return { kind: 'bool', value: expr.op === '=' ? eq : !eq };
+        }
+        if (l.kind !== 'int' || r.kind !== 'int') {
+          throw new PseudoSyntaxException('TYPE_MISMATCH', expr.line, expr.column, expr.op);
+        }
+        const cmp =
+          expr.op === '<'
+            ? l.value < r.value
+            : expr.op === '<='
+              ? l.value <= r.value
+              : expr.op === '>'
+                ? l.value > r.value
+                : l.value >= r.value;
+        return { kind: 'bool', value: cmp };
+      }
+    }
+  }
+
+  return {
+    cancel(): PseudoRunResult {
+      if (finishedResult) {
+        return finishedResult;
+      }
+      return abortWith('cancelled', 'CANCELLED', null, null);
+    },
+
+    stepChunk(budget = 250): { done: boolean; result?: PseudoRunResult } {
+      if (finishedResult) {
+        return { done: true, result: finishedResult };
+      }
+      let localOps = 0;
+
+      try {
+        while (stack.length > 0 && localOps < budget) {
+          if (now() - startedAt > maxWallTimeMs) {
+            throw new PseudoSyntaxException('TIME_LIMIT', null, null);
+          }
+          const frame = stack[stack.length - 1];
+
+          if (frame.whileStmt && frame.checkingCond) {
+            tickStep(frame.whileStmt.line, frame.whileStmt.column);
+            localOps += 1;
+            const condVal = evalExpr(frame.whileStmt.cond);
+            if (condVal.kind !== 'bool') {
+              throw new PseudoSyntaxException(
+                'NON_BOOLEAN_COND',
+                frame.whileStmt.line,
+                frame.whileStmt.column
+              );
+            }
+            if (!condVal.value) {
+              stack.pop();
+              continue;
+            }
+            frame.checkingCond = false;
+            frame.index = 0;
+            continue;
+          }
+
+          if (frame.index >= frame.stmts.length) {
+            if (frame.whileStmt) {
+              frame.checkingCond = true;
+              continue;
+            }
+            stack.pop();
+            continue;
+          }
+
+          const stmt = frame.stmts[frame.index];
+          frame.index += 1;
+          tickStep(stmt.line, stmt.column);
+          localOps += 1;
+
+          if (stmt.kind === 'assign') {
+            const v = evalExpr(stmt.expr);
+            env.set(stmt.name, v);
+          } else if (stmt.kind === 'output') {
+            const v = evalExpr(stmt.expr);
+            const text =
+              v.kind === 'int'
+                ? String(v.value)
+                : v.kind === 'str'
+                  ? v.value
+                  : v.value
+                    ? 'TRUE'
+                    : 'FALSE';
+            const lineBytes = utf8ByteLength(text) + (outputs.length > 0 ? 1 : 0);
+            if (
+              outputs.length + 1 > maxOutputLines ||
+              outputBytes + lineBytes > maxOutputBytes
+            ) {
+              throw new PseudoSyntaxException('OUTPUT_LIMIT', stmt.line, stmt.column);
+            }
+            outputs.push(text);
+            outputBytes += lineBytes;
+          } else if (stmt.kind === 'if') {
+            const condVal = evalExpr(stmt.cond);
+            if (condVal.kind !== 'bool') {
+              throw new PseudoSyntaxException('NON_BOOLEAN_COND', stmt.line, stmt.column);
+            }
+            if (condVal.value) {
+              stack.push({ stmts: stmt.thenBody, index: 0 });
+            } else if (stmt.elseBody) {
+              stack.push({ stmts: stmt.elseBody, index: 0 });
+            }
+          } else if (stmt.kind === 'while') {
+            stack.push({
+              stmts: stmt.body,
+              index: 0,
+              whileStmt: stmt,
+              checkingCond: true,
+            });
+          }
+        }
+      } catch (err) {
+        const ex = err instanceof PseudoSyntaxException
+          ? err
+          : new PseudoSyntaxException('SYNTAX_ERROR', null, null);
+        return {
+          done: true,
+          result: abortWith('error', ex.code, ex.line, ex.column, ex.detail),
+        };
+      }
+
+      if (stack.length === 0) {
+        finishedResult = {
+          status: 'success',
+          outputs: [...outputs],
+          diagnostic: null,
+          steps,
+        };
+        return { done: true, result: finishedResult };
+      }
+
+      return { done: false };
+    },
+  };
+}
+
+export function runPseudocode(
+  source: string,
+  locale: PseudoLocale,
+  options?: PseudoRunOptions
+): PseudoRunResult {
+  const runner = createPseudocodeRunner(source, locale, options);
+  while (true) {
+    const step = runner.stepChunk(500);
+    if (step.done && step.result) {
+      return step.result;
+    }
+  }
+}
+
+export interface PseudoVirtualFile {
+  id: string;
+  name: string;
+  content: string;
+  dirty: boolean;
+}
+
+export interface PseudoWorkspaceState {
+  files: ReadonlyArray<PseudoVirtualFile>;
+  activeFileId: string;
+  locale: PseudoLocale;
+  consoleLines: ReadonlyArray<string>;
+  lastResult: PseudoRunResult | null;
+  mastered: boolean;
+  feedback: string;
+}
+
+export type PseudoWorkspaceAction =
+  | { type: 'select-file'; fileId: string }
+  | { type: 'create-file'; name?: string }
+  | { type: 'edit-source'; content: string }
+  | { type: 'insert-symbol'; token: string; cursorPos?: number }
+  | { type: 'set-locale'; locale: PseudoLocale }
+  | { type: 'set-run-result'; result: PseudoRunResult }
+  | { type: 'clear-console' }
+  | { type: 'reset-workspace' };
+
+export function createInitialPseudoWorkspace(): PseudoWorkspaceState {
+  return {
+    files: [
+      {
+        id: 'file-1',
+        name: 'demo.pseudo',
+        content: DEFAULT_PILOT_EXAMPLE,
+        dirty: false,
+      },
+    ],
+    activeFileId: 'file-1',
+    locale: 'zh',
+    consoleLines: [],
+    lastResult: null,
+    mastered: false,
+    feedback: '已载入试点语法默认示例。修改代码或新建文件并运行成功，即可达成通关！',
+  };
+}
+
+export function getActivePseudoFile(state: PseudoWorkspaceState): PseudoVirtualFile {
+  return state.files.find((f) => f.id === state.activeFileId) ?? state.files[0];
+}
+
+export function applyPseudoWorkspaceAction(
+  state: PseudoWorkspaceState,
+  action: PseudoWorkspaceAction
+): PseudoWorkspaceState {
+  if (!action || typeof action !== 'object') {
+    return state;
+  }
+
+  switch (action.type) {
+    case 'select-file': {
+      const target = state.files.find((f) => f.id === action.fileId);
+      if (!target) {
+        return { ...state, feedback: '未找到指定虚拟文件。' };
+      }
+      return {
+        ...state,
+        activeFileId: target.id,
+        feedback: `已切换到虚拟文件「${target.name}」。`,
+      };
+    }
+
+    case 'create-file': {
+      if (state.files.length >= PSEUDO_LIMITS.maxVirtualFiles) {
+        return {
+          ...state,
+          feedback: `虚拟文件已达上限（最多 ${PSEUDO_LIMITS.maxVirtualFiles} 个），请复用或重置工作区。`,
+        };
+      }
+      const nextNum = state.files.length + 1;
+      const newName = action.name?.trim() || `practice_${nextNum}.pseudo`;
+      const newId = `file-${Date.now()}-${nextNum}`;
+      const newFile: PseudoVirtualFile = {
+        id: newId,
+        name: newName,
+        content: 'score <- 10\nOUTPUT score\n',
+        dirty: true,
+      };
+      return {
+        ...state,
+        files: [...state.files, newFile],
+        activeFileId: newId,
+        feedback: `已新建内存虚拟文件「${newName}」，编辑后点击运行即可验证。`,
+      };
+    }
+
+    case 'edit-source': {
+      if (utf8ByteLength(action.content) > PSEUDO_LIMITS.maxSourceBytes) {
+        return {
+          ...state,
+          feedback: '单文件超出 64 KiB 限制，已拒绝超出部分的保存。',
+        };
+      }
+      return {
+        ...state,
+        files: state.files.map((f) =>
+          f.id === state.activeFileId
+            ? { ...f, content: action.content, dirty: true }
+            : f
+        ),
+      };
+    }
+
+    case 'insert-symbol': {
+      if (!SYMBOL_BAR_TOKENS.includes(action.token)) {
+        return state;
+      }
+      const active = getActivePseudoFile(state);
+      const pos =
+        typeof action.cursorPos === 'number' &&
+        action.cursorPos >= 0 &&
+        action.cursorPos <= active.content.length
+          ? action.cursorPos
+          : active.content.length;
+      const nextContent =
+        active.content.slice(0, pos) + action.token + active.content.slice(pos);
+      if (utf8ByteLength(nextContent) > PSEUDO_LIMITS.maxSourceBytes) {
+        return {
+          ...state,
+          feedback: '插入符号后将超过 64 KiB 限制，已拒绝。',
+        };
+      }
+      return {
+        ...state,
+        files: state.files.map((f) =>
+          f.id === active.id ? { ...f, content: nextContent, dirty: true } : f
+        ),
+        feedback: `已插入符号 ${action.token}（仅插入符号，不生成整行代码）。`,
+      };
+    }
+
+    case 'set-locale': {
+      return {
+        ...state,
+        locale: action.locale,
+        feedback:
+          action.locale === 'zh'
+            ? '界面与错误提示已切为中文（程序自身输出保持原样）。'
+            : 'Switched UI and diagnostics to English (program output stays unchanged).',
+      };
+    }
+
+    case 'set-run-result': {
+      const active = getActivePseudoFile(state);
+      const isModifiedFromDefault =
+        active.content.trim().length > 0 &&
+        active.content.trim() !== DEFAULT_PILOT_EXAMPLE.trim();
+      const earnedMastery =
+        action.result.status === 'success' &&
+        action.result.outputs.length > 0 &&
+        isModifiedFromDefault;
+
+      let feedbackMsg = '';
+      if (action.result.status === 'success') {
+        if (earnedMastery) {
+          feedbackMsg = '太棒了！你修改并成功运行了自己的伪代码，通关徽章已点亮！';
+        } else if (!isModifiedFromDefault) {
+          feedbackMsg =
+            '默认示例运行成功（注意：仅运行默认示例不判通关，请修改或重写代码后再运行）。';
+        } else {
+          feedbackMsg = '运行成功！加一条 OUTPUT 输出结果即可点亮通关徽章。';
+        }
+      } else if (action.result.status === 'cancelled') {
+        feedbackMsg = action.result.diagnostic?.message ?? '运行已手动停止。';
+      } else {
+        feedbackMsg = action.result.diagnostic?.message ?? '运行出错，请根据行列号修正代码。';
+      }
+
+      return {
+        ...state,
+        files: state.files.map((f) =>
+          f.id === active.id && action.result.status === 'success'
+            ? { ...f, dirty: false }
+            : f
+        ),
+        consoleLines: action.result.outputs,
+        lastResult: action.result,
+        mastered: state.mastered || earnedMastery,
+        feedback: feedbackMsg,
+      };
+    }
+
+    case 'clear-console': {
+      return {
+        ...state,
+        consoleLines: [],
+        lastResult: null,
+        feedback: '已清空假控制台输出（您的虚拟文件源码完整保留）。',
+      };
+    }
+
+    case 'reset-workspace': {
+      return createInitialPseudoWorkspace();
+    }
+
+    default:
+      return state;
+  }
+}
