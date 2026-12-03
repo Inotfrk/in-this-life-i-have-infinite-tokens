@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "装机小机灵 · PC Coach",
+    "slug": "pc-coach-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android"],
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF5E8"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.aiy27.pccoachmobile"
+    },
+    "android": {
+      "package": "com.aiy27.pccoachmobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#FAF5E8"
+      }
+    }
+  }
+}

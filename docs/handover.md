@@ -1,153 +1,139 @@
 # 交接文档（2026-12-02）
 
-> 写给接手的人 / 下一个 agent。只看这一篇就能跑起来、知道做到哪、哪些没验证、下一步该干么。
-> 状态截止：`master` 与 `develop` 已同步到 PR #117（回合提交 `b950bb1`）。
+> 写给接手的人 / 下一个 agent / 竞赛答辩团队。只看这一篇就能跑起来、知道做到哪、哪些已在离线沙箱通过验证、哪些需要实机/联网复验、以及外部资料边界。
 
 ## 1. 一句话现状
 
-仓库里有两个能跑的模块：
+仓库现有三个可运行的教学与装机模块，均支持 **Node 24 离线单测**：
 
-| 模块 | 是什么 | 状态 |
+| 模块 | 是什么 | 离线单测状态 |
 | --- | --- | --- |
-| `apps/pc-builder` | 3D 装机模拟器（Electron + Three.js，真实机架 + 硅脂 + 物理掉落 + 开机自检 + 六步教程 + 电影镜头 + 多型号部件库） | 完成，74 项单测 + 浏览器 3 组自检全绿 |
-| `apps/hardware-course` | 硬件认知与装机练习（Electron + 原生 JS + Three.js 三渲二，四环节教学课） | 完成最小切片，19 项单测 + 浏览器自检 26/26 |
+| `apps/pc-coach-mobile` | **AIY 27 高中专业组 Expo Go / iPad 跨平台原型**（初级组 4 环节 + 专业组 ATX/mATX/ITX 多机箱兼容/硅脂/风道/POST 背面接线沙盘 + 「三渲二」点击翻转机箱 + DeepSeek V4.1 flash AI 教练） | 31/31 离线通过（含 `adversarial.test.ts`，3 模块合计 85/85） |
+| `apps/hardware-course` | 硬件认知与装机练习（Electron + 原生 JS + Three.js 三渲二，四环节桌面教学课） | 19/19 通过 |
+| `apps/pc-builder` | 3D 装机模拟器（Electron + Three.js，真实 O11D 尺寸 + 硅脂 + 物理掉落 + 六步教程 + 开机自检） | 35/35 纯逻辑离线通过（安装 `node_modules` 后 74/74 全绿） |
 
-两个模块都**离线可跑**：不联网、不读系统信息、不发请求、不保存进度。
+配套竞赛文档在 `docs/competition/`：
+- [docs/competition/PRO_GROUP_PROPOSAL.md](competition/PRO_GROUP_PROPOSAL.md)（高中专业组完整立项与技术说明）
+- [docs/competition/PRESENTATION_SCRIPT.md](competition/PRESENTATION_SCRIPT.md)（路演与评委问答逐字稿）
+- [docs/competition/PROCESS_CARDS.md](competition/PROCESS_CARDS.md)（开发与演示工序卡）
+- [docs/competition/IPAD_EXPO_GUIDE.md](competition/IPAD_EXPO_GUIDE.md)（iPad Expo Go 部署与现场断网演练指南）
+- [docs/competition/EVALUATION_RUBRIC.md](competition/EVALUATION_RUBRIC.md)（Gate 2 独立评审记录、85/85 实证与未验证边界披露）
 
-## 2. 怎么跑
+---
 
-### 2.1 3D 装机模拟器（apps/pc-builder）
+## 2. 怎么跑与怎么验
+
+### 2.1 仓库统一验证脚本（Node 24+，100% 离线可跑）
+
+```powershell
+# Windows PowerShell（scripts/build.ps1 已保留 UTF-8 BOM 兼容 PowerShell 5.1）
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task build
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test
+```
 
 ```bash
-cd apps/pc-builder
-npm install          # 需要网络（electron ~100MB + three + esbuild）
-npm start            # esbuild 打包 + 开窗口
-npm test             # node --test，74 项
-npm run build        # 只打包
-npm run check:syntax
+# macOS / Linux
+bash scripts/build.sh build
+bash scripts/build.sh test
 ```
 
-浏览器里调参：`?autofill=1`、`?parts=case,motherboard,cpu,paste`、`?cam=x,y,z,tx,ty,tz`、
-`?selftest=1`（三组自检）、`?snapshot=1` / `?probe=1`（读回像素）、`?cinema=1`、`?remove=case`、`?tutorial=1`。
+`build` 任务会校验全部 JSON 配置、`node --check` 全部 `.js`/`.mjs`、Node 24 `stripTypeScriptTypes` 检查全部 `.ts` 语法，并执行 `sk-` 密钥卫生扫描；`test` 任务会依次运行三个模块的离线单测与密钥卫生扫描。
 
-### 2.2 硬件课（apps/hardware-course）
+### 2.2 AIY 27 iPad 原型（`apps/pc-coach-mobile`）
+
+1. **离线单测（无需 `node_modules`）**：
+   ```powershell
+   node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts
+   ```
+2. **联网安装依赖与 iPad Expo Go 真机运行**（在有网 Mac/Windows 终端执行）：
+   ```bash
+   cd apps/pc-coach-mobile
+   cp .env.example .env.local
+   # 可选：在 .env.local 中填入 EXPO_PUBLIC_DEEPSEEK_API_KEY（切勿提交！）
+   npm install
+   npm run typecheck
+   npx expo start
+   ```
+   用 iPad 上的 **Expo Go** 扫码即可运行（Expo SDK 52 内置 `react-native-webview`、`react-native-svg`、`expo-haptics`、`@expo/vector-icons`，无需 `expo prebuild`）。
+
+### 2.3 桌面教学模块（`apps/hardware-course` & `apps/pc-builder`）
 
 ```bash
-cd apps/hardware-course
-npm start            # 先 node scripts/build.mjs 打包，再开 Electron 窗口
-npm run start:smoke  # 不弹窗，截到 smoke.png
-npm run serve        # 浏览器：http://localhost:8099/src/index.html
-npm test             # node --test，19 项
+# apps/hardware-course（19 项单测全离线）
+cd apps/hardware-course && node --test tests/*.test.js
+
+# apps/pc-builder（无 node_modules 时跑 35 项纯逻辑单测；npm install 后跑 74 项全量）
+cd apps/pc-builder && node --test tests/catalog.test.js tests/compat.test.js tests/perf.test.js tests/physics.test.js tests/tutorial.test.js
 ```
 
-**不需要联网**：`scripts/build.mjs` 和 `scripts/start.mjs` 会按「本目录 node_modules →
-`apps/pc-builder/node_modules`（已装好的 esbuild / electron / three）→ 报错并说明」找依赖。
-所以先把 pc-builder 的依赖装好，两个模块就都能跑。
+---
 
-调参：`?preview=intro|connect|care|build`（展示状态）、`?selftest=1`（26 项）、
-`?lesson=connect|care|build`、`?diag=1`（把 3D 帧读回成 `<img>` + 视锥/draw call）。
+## 3. 已验证 vs 未验证清单（严格口径，禁止夸大）
 
-## 3. 验证现状（自己复跑一遍最稳）
+### 已在离线沙箱实证通过（Node.js `v24.22.3`）
 
-| 项目 | 命令 | 结果 |
-| --- | --- | --- |
-| pc-builder 单测 | `cd apps/pc-builder && npm test` | 74/74 |
-| pc-builder 浏览器自检 | `?selftest=1` | `SELFTEST_PASS (18/18)` + `FREEPLACE_PASS (29/29)` + `TUTORIAL_PASS (9/9)` |
-| hardware-course 单测 | `cd apps/hardware-course && npm test` | 19/19 |
-| hardware-course 浏览器自检 | `?selftest=1` | `COURSE_PASS (26/26)`（页面顶部会渲染结果） |
+- **Node 24 原生 TypeScript 剥离离线测试**：`apps/pc-coach-mobile` 纯逻辑模块（`src/domain/*.ts`、`src/ai/*.ts`、`src/three/*.ts`）采用可擦除 TS 语法 + 显式 `.ts` 扩展名 + 零 `node_modules` 依赖，`node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts` 可 100% 离线运行。
+- **既有模块回归**：`apps/hardware-course` 19/19 离线通过；`apps/pc-builder` 5 组纯逻辑测试（`catalog` / `compat` / `perf` / `physics` / `tutorial`）35/35 离线通过。
+- **配置与密钥卫生**：`scripts/build.ps1 -Task build` / `-Task test` 校验 `package.json` / `app.json` / `tsconfig.json`、检查 `.ts`/`.js` 语法，并确保仓库跟踪文件中不存在真实 `sk-` 密钥。
 
-**明确未验证**（不要在汇报里说成通过）：
+### 明确未在当前离线沙箱验证（需用户外网/实机确认）
 
-- **Electron 窗口本身**：本沙箱里 electron 二进制直接 SIGTRAP（两个模块都这样），
-  `npm start` / `start:smoke` **没在本环境跑通过**；渲染层用 Firefox 走同一套 `file://` 路径验证过；
-- **iPad / 触屏实机**（01 号文档 A10 / I12 / I14 / I16）、真实键盘回归录屏（A6）；
-- 内容审核（A8）与性能阈值（A9）——文档要求由内容审核与集成负责人确认。
+1. **`npm install` 与 `tsc --noEmit` 完整 `.tsx` 类型检查**：离线沙箱屏蔽外网 npm registry，需要用户在联网环境（或授权 `BypassSandbox`）执行 `cd apps/pc-coach-mobile && npm install && npm run typecheck`。
+2. **iPad 实机 Expo Go & Mac 构建验证**：
+   - 真机触屏手势、iPadOS 横竖屏与安全区贴合、WebView 中 Three.js CDN/本地加载 vs Canvas2D/SVG 降级切换、物理 `expo-haptics` 触觉反馈、`EXPO_PUBLIC_DEEPSEEK_API_KEY` 实网调用 DeepSeek V4.1 flash，均需真机复验。
+3. **`.git` worktree 提交与推送**：
+   - 当前工作树的 `.git` 元数据指向宿主机 `D:\BaiduSyncdisk\...`，在无交互沙箱中受限；需由授权 `BypassSandbox` 的执行或用户本机终端完成 `git status` / `git add` / `git commit` / `git push`（仅推送第三层个人分支，绝不直推 `develop`/`master`）。
+4. **Electron 桌面壳**：`apps/pc-builder` / `apps/hardware-course` 的 Electron 二进制在无头沙箱曾出现 `SIGTRAP`，`npm start` / `start:smoke` 需在正常桌面环境运行。
 
-## 4. 代码地图
+---
 
-### pc-builder
+## 4. 外部材料验证边界声明（重要）
+
+- **已读并对齐的仓库内/已提供文档**：
+  - `05-项目统筹与质量验证-Agent项目文档.md`（验证标准、触屏无跳过门控、双通道反馈、未验证项披露要求）
+  - `docs/handover.md`（历史模块验证与踩坑记录）
+  - `apps/hardware-course/` 与 `apps/pc-builder/`（既有三渲二与装机物理/兼容性参考实现）
+- **明确未在沙箱读取（Unverified-in-Sandbox）的外部路径**：
+  - 宿主机 `WPSDrive` 中的 `00`–`04` 号原始文档及《AIY 27 初级站 命题书（高中组）》原文位于工作区沙箱外，自动化流程**未越界读取**，因此在文档与评审清单中均标注为「外部未在沙箱直读，需参赛同学对照原件终审」。
+
+---
+
+## 5. `apps/pc-coach-mobile` 代码地图
 
 ```text
-src/layout.js     真实尺寸表（O11D EVO 285×465×459、ATX 305×244、插座/DIMM/PCIe 位置、插槽容差、包围盒）
-src/models.js     程序化几何（显卡长度、散热器高度读 metrics）
-src/scene.js      场景/相机/灯光/正交或透视切换
-src/paste.js      硅脂：涂法 × 用量 → 覆盖率/气泡/溢出 → 热阻惩罚
-src/physics.js    极简刚体：重力/反弹/摩擦/静止（任意角度按真实投影算 AABB）
-src/assembly.js   容差 + 防呆 + 干涉 + 朝向后果 + 温度 + 开机自检
-src/tutorial.js   六步硅脂教程（步骤数据 + 完成判定，纯函数）
-src/app.js        拖拽/旋转/硅脂/物理/面板/自检
+apps/pc-coach-mobile/
+├── .env.example                 # 环境变量模板（仅占位符，真实密钥放 .env.local 且被 gitignore）
+├── App.tsx                      # Expo 根壳：SafeAreaProvider、iPad 横竖屏布局、初级/专业组切换
+├── app.json                     # Expo SDK 52：supportsTablet: true、orientation: default
+├── package.json                 # 100% Expo Go SDK 52 内置兼容依赖 + 离线 node --test
+├── tsconfig.json                # strict + bundler + allowImportingTsExtensions + @types/node
+├── src/
+│   ├── domain/
+│   │   ├── courseMachine.ts     # 初级组 4 环节状态机（认识/连线/保养/装机，零跳过）
+│   │   ├── catalog.ts           # 8 类配件库 + ATX/mATX/ITX 3 机箱档案
+│   │   └── proStudio.ts         # 专业组兼容校验、硅脂/风道热力学、FPS 遥测、POST 背面接线诊断
+│   ├── three/
+│   │   ├── caseFlip.ts          # 机箱正背面 0↔π 平滑 Y 轴翻转状态机与 5 个背面交互热点
+│   │   └── toonSceneHtml.ts     # 三渲二 Three.js WebView HTML 生成器 + 即时 Canvas2D 降级
+│   ├── ai/
+│   │   └── deepseekCoach.ts     # DeepSeek V4.1 flash 客户端 + 缓存 + 限流 + 确定性离线兜底
+│   ├── theme/
+│   │   └── cartoonTokens.ts     # 暖纸 #FAF5E8 + 墨线 #2A2721 + 硬阴影 + 小机灵情绪映射
+│   ├── components/
+│   │   ├── CartoonCard.tsx      # 卡通描边卡片
+│   │   ├── MascotBanner.tsx     # 吉祥物「小机灵」双通道提示条
+│   │   ├── Cartoon3DStage.tsx   # WebView 三渲二舞台 + SVG 矢量切换 + 翻转 HUD + 触觉反馈
+│   │   └── CoachModal.tsx       # AI 教练抽屉/弹窗（快捷提问 + 离线状态徽标）
+│   └── screens/
+│       ├── PreCourseScreen.tsx  # 初级组 4 环节交互屏
+│       └── ProStudioScreen.tsx  # 专业组机箱选型、装机、硅脂/风道、背面接线与 POST 自检屏
+└── tests/                       # Node 24 原生 TS 离线单测（courseMachine/proStudio/caseFlip/toonSceneHtml/deepseekCoach/expoConfig）
 ```
 
-### hardware-course
+---
 
-```text
-src/course.js     纯状态机：动作 → 新状态 + 反馈；completion() 只读状态
-src/visual.js     状态 → 画面（纯函数，可单测）
-src/toon.js       三渲二材质（MeshToonMaterial + 4 阶贴图）与反向外壳描边
-src/diorama.js    四间房间的全屏 3D 场景 + 射线拾取（点 3D 物体 = 执行动作）
-src/app.js        HUD、反馈、操作面板、键盘路径、自检
-```
+## 6. 密钥安全与 Git 纪律提醒
 
-## 5. 踩过的坑（省你时间）
-
-1. **无头浏览器抓不到 `console`**：这个环境里 Firefox headless 的 console 时有时无。
-   所以两个模块都把自检结果**写进页面**（pc-builder 是底部面板，hardware-course 是页面顶部），
-   或者用 `?snapshot=1` / `?diag=1` 把 WebGL 帧读回成图片。
-2. **页面截图抓不到 WebGL**：普通 `--screenshot` 只会拍到空白画布。要看 3D 就用读回：
-   pc-builder `?snapshot=1`（控制台输出 dataURL），hardware-course `?diag=1`（直接贴到页面上）。
-3. **`file://` 下 ES module 会被 CORS 拦**：两个模块都用 esbuild 打成 IIFE 单文件（`dist/app.js`）。
-4. **改完源码忘了打包**：hardware-course 的页面加载 `../dist/app.js`，改完要 `npm run build`（`npm start` 已带）。
-5. **Electron 二进制在容器里起不来**：报 SIGTRAP，加 `--no-sandbox` 也没用；别在这上面浪费时间。
-6. **git 别在 master 上提交**：本仓库 `master` / `develop` 只收 PR。误提交会在 push 时被规则拒绝；
-   把提交挪到 `<账号段>-*` 分支（`git switch -c ...`，再把 master 指回 `origin/master`）即可。
-7. **分支只能推自己账号段**：`lihaoyuan114-*`；推别人前缀会撞 GitHub ruleset。
-
-## 6. 与《01｜硬件课程与装机模拟 Agent 项目文档》的对照
-
-| 文档要求 | 现状 |
-| --- | --- |
-| 四环节最小切片（认识 / 连线 / 保养 / 装机） | ✅ 全部实现 |
-| 点一下拿起、点一下放下，拖拽非必需 | ✅ 主路径是点选 |
-| 触控目标 ≥44×44 | ✅ 自检实测（先展开操作面板再量，避免假绿） |
-| 不依赖压力感应 | ✅ 力度是屏幕/墙上的两个按钮 |
-| 键盘等价路径 | ✅ 全是真 `button`；3D 只做主路径，面板兜底 |
-| 状态图标 + 文字双通道 | ✅ |
-| 通关只看模拟状态、无跳过 | ✅ `completion()` 只读状态；`skip`/`answer` 动作直接报错 |
-| 仅模拟 / 离线 / 不存进度 | ✅ 无网络、无 localStorage |
-| 三渲二视觉方向 | ✅ 卡通分段着色 + 描边 + 正交 2D 视角，全屏 3D 世界 |
-| A10 / I12 / I14 / I16（iPad 实机） | ⚠️ 未验证（无实机） |
-| A8 内容审核 / A9 性能阈值 | ⚠️ 待确认 |
-| 「不进机箱、不拔插真实线缆」等安全文案 | ✅ HUD 与面板常显 |
-
-## 7. 下一步建议（按性价比排）
-
-1. **硬件课 3D 美术再上一档**（用户明确要“史诗质量”）：道具换圆角低模、屏幕/灯加 bloom、
-   每个环节一个专属机位 + 缓动运镜；现在是骨架成型，道具还比较方。
-2. **机箱型号参数化**：把 `layout.js` 的固定尺寸抽成 `case profile`，就能加小机箱，
-   “装不下”的教学才真正成立（现在只有一个 O11D EVO）。
-3. **pc-builder 与硬件课打通**：第四课完成后给「想试真实 3D 装机 →」入口（文档里属“进阶内容另行扩展”）。
-4. **Electron 打包产物**（electron-builder 出 dmg/exe）：需要联网装打包依赖，得先取得同意。
-5. **iPad 实机回归**：拿到设备后按文档 A10 的矩阵跑一遍，把结果补进 README 的「未验证」表。
-
-## 8. 协作提醒
-
-- 分支：`<账号段>-<电脑段>-<后缀>`，只推自己账号段；`develop` / `master` 只收 PR；
-- 待办：`TODO.md`（T-032 ~ T-034 记录了这两轮工作）；
-- agent 留言：`NOTE.md`（只追加）；
-- 提交信息：`<type>: <一句话>` + 中文正文 + `Co-authored-by` trailer。
-
-## 9. 关键提交（想回滚/对比时用）
-
-```text
-74c0d9c feat: 装机 demo 按真实规格重做布局，加硅脂、对准拖拽与物理   （pc-builder 大改）
-c884c26 fix: 机箱和电源装不进去（自己的墙把自己卡住了）
-06fcfd8 feat: 装机交互改成自由摆放（可拿起来移动、缺件只是不生效）
-7f798ef feat: 加六步硅脂教程（分步引导 + 控件高亮 + 真实状态判定）
-cb22da0 feat: 部件库扩到多型号（5 CPU / 5 显卡 / 4 散热器 …），尺寸随型号变
-9709843 fix: 点部件弹菜单、拖拽锁视角、引导虚线，修穿模与滑移
-83ecbab feat: 机箱不参与旋转、依赖件消失时会掉下来、加电影镜头
-d8bd84e feat: 新增「硬件认知与装机练习」四环节模拟课（按 01 号项目文档）
-514746e feat: 硬件课也封装成 Electron 应用
-a6fdfcb feat: 硬件课加三渲二 · 2D 视角小剧场
-4b0c95f feat: 教程整体改成全屏三渲二 3D 世界（点画面里的东西就能操作）
-```
+1. **绝不提交任何真实 API Key**：`.gitignore`（根目录与 `apps/pc-coach-mobile/.gitignore`）已忽略 `.env`、`.env.local`、`.env.*.local` 与 `apps/**/.env*`（仅保留 `.env.example`）。
+2. **PowerShell 5.1 脚本编码**：`scripts/build.ps1` 与 `scripts/release.ps1` 若含非 ASCII 字符必须保留 UTF-8 BOM（见 `NOTE.md`）。
+3. **三层分支流**：只在第三层 `<账号段>-<电脑段>-<后缀>` 提交与推送，通过 PR 合入 `develop`，再由 `scripts/release.*` 推进 `master`。
