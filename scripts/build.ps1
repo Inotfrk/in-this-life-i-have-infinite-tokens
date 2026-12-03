@@ -1,90 +1,194 @@
-﻿# 配置、构建、界面检查（Windows）。仅需 CMake + Qt 6 + MSVC。
-# 用法: powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test
+# Unified build, syntax check, offline test, and cleanup script (Windows PowerShell 5.1+ & Node 24+)
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task [build|test|clean]
 param(
-    [ValidateSet('build', 'test', 'run', 'clean')]
-    [string]$Task = 'build',
-    # Qt 6 安装目录，例如 D:\Qt\6.8.1\msvc2022_64；未指定时自动探测。
-    [string]$QtDir = $env:QT_ROOT_DIR,
-    # 无显示器环境（容器 / CI）下用 offscreen 平台跑界面检查
-    [switch]$Headless
+    [ValidateSet('build', 'test', 'clean')]
+    [string]$Task = 'build'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root 'build'
-# 单配置生成器（Ninja / Makefiles）直接放 build 根，MSVC 放在 Release 子目录。
-$exeCandidates = @(
-    (Join-Path $build 'infinite-tokens.exe'),
-    (Join-Path $build 'Release\infinite-tokens.exe')
-)
 
-function Resolve-QtDir {
-    param([string]$Hint)
-    if ($Hint -and (Test-Path (Join-Path $Hint 'lib\cmake\Qt6\Qt6Config.cmake'))) { return $Hint }
-    # 常见安装布局：<base>\<version>\<toolset>
-    foreach ($base in @('C:\Qt', 'D:\Qt')) {
-        if (-not (Test-Path $base)) { continue }
-        $hits = Get-ChildItem -Path $base -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
-            Where-Object { Test-Path (Join-Path $_.FullName 'lib\cmake\Qt6\Qt6Config.cmake') } |
-            Sort-Object FullName -Descending
-        if ($hits) { return $hits[0].FullName }
+function Assert-Command {
+    param([string]$Name)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "Required command not found: $Name"
     }
-    throw '未找到 Qt 6；用 -QtDir <Qt6 msvc kit 路径> 指定，或设置 QT_ROOT_DIR'
 }
 
-$qtDir = Resolve-QtDir -Hint $QtDir
-$qtBin = Join-Path $qtDir 'bin'
-
-function Get-Exe {
-    foreach ($path in $exeCandidates) { if (Test-Path $path) { return $path } }
-    throw "构建产物不存在，检查 build 目录：$build"
-}
-
-function Invoke-Configure {
-    $cmakeArgs = @('-S', $root, '-B', $build, '-DCMAKE_BUILD_TYPE=Release',
-                   "-DCMAKE_PREFIX_PATH=$qtDir")
-    & cmake @cmakeArgs
-    if ($LASTEXITCODE -ne 0) { throw 'cmake configure failed' }
-}
-
-function Invoke-Build {
-    Invoke-Configure
-    & cmake --build $build --config Release
-    if ($LASTEXITCODE -ne 0) { throw 'build failed' }
-    Write-Host "Built -> $(Get-Exe)"
-}
-
-# 界面检查：真的把窗口渲染出来。Qt 的 DLL 要先拷到 exe 旁边才能独立运行。
-function Invoke-UiCheck {
-    Invoke-Build
-    $exe = Get-Exe
-    & (Join-Path $qtBin 'windeployqt.exe') --release --no-translations $exe | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed' }
-    $shot = Join-Path $build 'ui-screenshot.png'
-    if ($Headless) { $env:QT_QPA_PLATFORM = 'offscreen' }
-    $env:QT_QUICK_BACKEND = 'software'
-    # GUI 应用（WIN32_EXECUTABLE）用 & 调用不会阻塞，文件可能还没写盘；
-    # 必须用 Start-Process -Wait 等它退出、写完截图，否则会误报「截图未生成」。
-    $proc = Start-Process -FilePath $exe -ArgumentList @('--screenshot', $shot) -Wait -PassThru
-    if ($proc.ExitCode -ne 0) { throw "ui check failed (exit $($proc.ExitCode))" }
-    if (-not (Test-Path $shot) -or (Get-Item $shot).Length -eq 0) {
-        throw "界面截图未生成：$shot"
+function Invoke-NodeScript {
+    param([string[]]$NodeArgs)
+    & node @NodeArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "node $($NodeArgs -join ' ') failed with exit code $LASTEXITCODE"
     }
-    Write-Host "UI check passed -> $shot"
+}
+
+function Invoke-SecretHygieneCheck {
+    Write-Host '[hygiene] Scanning workspace for exposed sk- keys and secret .env files...'
+    $nodeCheck = @'
+const fs = require('fs');
+const path = require('path');
+
+const root = process.argv[1];
+const skipDirs = new Set(['.git', 'node_modules', '.expo', '.expo-shared', 'dist', 'build', 'web-build', '.sandbox-runs']);
+const skipFiles = new Set(['.env', '.env.local']);
+const keyPattern = /\bsk-[A-Za-z0-9_-]{20,}\b/g;
+const violations = [];
+
+function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    const rel = path.relative(root, full).replace(/\\/g, '/');
+    if (entry.isDirectory()) {
+      if (!skipDirs.has(entry.name)) walk(full);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    if (skipFiles.has(entry.name) || /^\.env\..+\.local$/i.test(entry.name)) continue;
+    if (/\.(png|jpg|jpeg|gif|ico|webp|woff2?|ttf|otf|pdf|zip|exe|dll|so|dylib)$/i.test(entry.name)) continue;
+    const text = fs.readFileSync(full, 'utf8');
+    const matches = text.match(keyPattern);
+    if (matches) {
+      violations.push(`${rel}: found ${matches.length} key-like literal(s)`);
+    }
+  }
+}
+
+walk(root);
+if (violations.length > 0) {
+  console.error('Secret hygiene check FAILED:\n' + violations.join('\n'));
+  process.exit(1);
+}
+console.log('[hygiene] OK: 0 exposed sk- API key literals found.');
+'@
+    Invoke-NodeScript -NodeArgs @('-e', $nodeCheck, $root)
+}
+
+function Invoke-BuildAndSyntax {
+    Assert-Command 'node'
+    Write-Host '[build] Validating JSON configs and JS/TS syntax...'
+
+    $jsonTargets = @(
+        'apps/pc-coach-mobile/package.json',
+        'apps/pc-coach-mobile/app.json',
+        'apps/pc-coach-mobile/tsconfig.json'
+    )
+    $jsonCheck = @'
+const fs = require('fs');
+const path = require('path');
+const root = process.argv[1];
+const files = process.argv.slice(2);
+for (const rel of files) {
+  const full = path.join(root, rel);
+  if (!fs.existsSync(full)) {
+    throw new Error(`Missing required config: ${rel}`);
+  }
+  JSON.parse(fs.readFileSync(full, 'utf8'));
+  console.log(`[json] OK: ${rel}`);
+}
+'@
+    Invoke-NodeScript -NodeArgs (@('-e', $jsonCheck, $root) + $jsonTargets)
+
+    $babelConfig = Join-Path $root 'apps\pc-coach-mobile\babel.config.js'
+    if (Test-Path $babelConfig) {
+        Invoke-NodeScript -NodeArgs @('--check', $babelConfig)
+        Write-Host '[js] OK: apps/pc-coach-mobile/babel.config.js'
+    }
+
+    $tsCheck = @'
+const fs = require('fs');
+const path = require('path');
+const { stripTypeScriptTypes } = require('module');
+const root = process.argv[1];
+const appDir = path.join(root, 'apps', 'pc-coach-mobile');
+const tsFiles = [];
+const tsxFiles = [];
+
+function walk(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules' && entry.name !== '.expo' && entry.name !== 'dist') walk(full);
+    } else if (entry.name.endsWith('.ts')) {
+      tsFiles.push(full);
+    } else if (entry.name.endsWith('.tsx')) {
+      tsxFiles.push(full);
+    }
+  }
+}
+
+walk(path.join(appDir, 'src'));
+walk(path.join(appDir, 'tests'));
+const rootAppTsx = path.join(appDir, 'App.tsx');
+if (fs.existsSync(rootAppTsx)) tsxFiles.push(rootAppTsx);
+
+for (const file of tsFiles) {
+  const code = fs.readFileSync(file, 'utf8');
+  stripTypeScriptTypes(code, { mode: 'strip' });
+  console.log(`[ts-strip] OK: ${path.relative(root, file).replace(/\\/g, '/')}`);
+}
+for (const file of tsxFiles) {
+  const code = fs.readFileSync(file, 'utf8');
+  if (!code.trim()) throw new Error(`Empty TSX file: ${file}`);
+  console.log(`[tsx-utf8] OK: ${path.relative(root, file).replace(/\\/g, '/')}`);
+}
+'@
+    Invoke-NodeScript -NodeArgs @('--no-warnings', '-e', $tsCheck, $root)
+
+    $tscBin = Join-Path $root 'apps\pc-coach-mobile\node_modules\.bin\tsc.cmd'
+    if (Test-Path $tscBin) {
+        Push-Location (Join-Path $root 'apps\pc-coach-mobile')
+        try {
+            & $tscBin --noEmit
+            if ($LASTEXITCODE -ne 0) { throw 'pc-coach-mobile tsc --noEmit failed' }
+            Write-Host '[tsc] OK: apps/pc-coach-mobile typecheck passed'
+        } finally {
+            Pop-Location
+        }
+    } else {
+        Write-Host '[tsc] Skipped full .tsx typecheck (apps/pc-coach-mobile/node_modules not installed; run npm install outside offline sandbox).'
+    }
+
+    Invoke-SecretHygieneCheck
+    Write-Host '[build] All build and syntax checks passed.'
+}
+
+function Invoke-Tests {
+    Assert-Command 'node'
+    Invoke-BuildAndSyntax
+
+    $coachTestsDir = Join-Path $root 'apps\pc-coach-mobile\tests'
+    $coachTests = @(Get-ChildItem -Path $coachTestsDir -Filter '*.test.ts' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
+    if ($coachTests.Count -eq 0) {
+        throw "No test files found under $coachTestsDir"
+    }
+    Write-Host "[test] Running apps/pc-coach-mobile ($($coachTests.Count) files)..."
+    Invoke-NodeScript -NodeArgs (@('--no-warnings', '--test') + $coachTests)
+    Write-Host '[test] All test suites and secret-hygiene checks passed.'
+}
+
+function Invoke-Clean {
+    $targets = @(
+        'build',
+        'dist',
+        'apps\pc-coach-mobile\.expo',
+        'apps\pc-coach-mobile\.expo-shared',
+        'apps\pc-coach-mobile\dist',
+        'apps\pc-coach-mobile\web-build'
+    )
+    foreach ($rel in $targets) {
+        $full = Join-Path $root $rel
+        if (Test-Path $full) {
+            Remove-Item -Path $full -Recurse -Force
+            Write-Host "[clean] Removed $rel"
+        }
+    }
+    Write-Host '[clean] Done.'
 }
 
 switch ($Task) {
-    'build' { Invoke-Build }
-    'test' { Invoke-UiCheck }
-    'run' {
-        Invoke-Build
-        $exe = Get-Exe
-        & (Join-Path $qtBin 'windeployqt.exe') --release --no-translations $exe | Out-Null
-        & $exe
-    }
-    'clean' {
-        if (Test-Path $build) { Remove-Item $build -Recurse -Force }
-        Write-Host '已清理 build/'
-    }
+    'build' { Invoke-BuildAndSyntax }
+    'test'  { Invoke-Tests }
+    'clean' { Invoke-Clean }
 }

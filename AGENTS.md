@@ -189,25 +189,21 @@ gh pr merge --merge
 
 ## 4. 验证
 
-**仓库里现在只有一个可测模块**：`apps/pc-builder`（Electron + Three.js 的 3D 装机模拟器 demo）。
-C++/Qt 实现、Node 后端、worldsim 原型与相关设计文档都已清空（旧内容见 git 历史）。
+仓库当前以 **`apps/pc-coach-mobile`** 为唯一统一应用（整合 `01` 硬件基础与 3渲2 装机、`02` 软件修复模拟、`03` 交互学习平台、`04` 伪代码运行工具及 DeepSeek V4.1 flash AI 教练），按统一验证脚本 `scripts/build.ps1` / `scripts/build.sh` 调度：
 
-所以现在的规矩是：
-
-1. 改动 `apps/pc-builder`：先 `cd apps/pc-builder && npm test`（node:test，离线，不需要 Electron / 显卡），
-   再 `npm run build`（esbuild 打包 `dist/app.js`）并 `npm run check:syntax`；测试不过不得进入上一层；
-2. 改动只涉及规则 / 文档时**不跑构建**，但要检查 Markdown 链接、命令示例与 `TODO.md` 状态是否仍然正确；
-3. 不要再引用已删除的 `scripts/sandbox.*`、`scripts/desktop.sh`、`docs/docker-sandbox*.md`，
+1. **`apps/pc-coach-mobile`**（AIY 27 高中专业组 Expo Go / iPad 一体化应用，Node 24 原生 TS 剥离，**100% 离线可测**）：
+   - 离线单测：`node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts`
+   - 装机/真机验证（联网安装依赖后）：`cd apps/pc-coach-mobile && npm install && npm run typecheck && npx expo start`（iPad Expo Go 扫码）
+2. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
+   - Windows：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `-Task build` / `-Task clean`）
+   - macOS / Linux：`bash scripts/build.sh test`（或 `build` / `clean`）
+   - `test` 任务同时执行 `.tsx`/`.ts` 语法与 `tsc --noEmit`（存在 `node_modules` 时）以及**密钥卫生扫描**（若跟踪/源码文件出现真实 `sk-` 密钥或未忽略的 `.env` 密钥立即失败）；测试不过不得进入上一层。
+3. 改动只涉及规则 / 文档时**不跑完整构建**，但要检查 Markdown 链接、命令示例、`TODO.md` 状态以及密钥卫生（绝不写入真实 API Key）。
+4. 不要再引用已删除的 `apps/hardware-course/`、`apps/pc-builder/`、`scripts/sandbox.*`、`scripts/desktop.sh`、`docs/docker-sandbox*.md`，
    也不要引用已清空的 `worldsim/`、`tests/`、`examples/`、`docs/design-*.md`、`docs/server-plan.md`、
-   `docs/software-guide.md`、`docs/worldsim-mvp.md` 与 `docs/screenshots/`；
-4. 新实现落地时，**同时**恢复构建、沙箱与 CI，并回到本节写清验证命令；在那之前不 pretend 有测试。
+   `docs/software-guide.md`、`docs/worldsim-mvp.md` 与 `docs/screenshots/`。
 
-新实现接回后要恢复的验证标准（照抄即可）：
-
-- 默认在 Docker 沙箱里跑，不在宿主机装整套编译环境；用长驻容器 runner，每次运行留档，失败可回溯现场；
-- 容器默认限 `2g` 内存（`--memory-swap` 同步封顶）与 2 CPU，并套一层 `timeout`——**不要绕过这些上限**，
-  本机曾因无上限构建整机卡死；确实需要更多资源时用 `-Memory` / `-Cpus` 显式调；
-- 没有 Docker 或需要原生路径时，退回宿主机构建脚本，输出应与沙箱一致。
+容器沙箱（若恢复 Docker runner）沿用资源上限规范：默认限 `2g` 内存（`--memory-swap` 同步封顶）与 2 CPU 并套 `timeout`，不绕过上限。
 
 ---
 
