@@ -12,7 +12,30 @@ export interface DeepSeekConfig {
   now?: () => number;
 }
 
-export type CoachTaskKind = 'explain-error' | 'build-hints' | 'qa';
+export type CoachTaskKind = 'explain-error' | 'build-hints' | 'qa' | 'inventor';
+
+export type SupportedDeepSeekModel = 'deepseek-v4.1-flash' | 'deepseek-chat';
+
+export const SUPPORTED_DEEPSEEK_MODELS: ReadonlyArray<SupportedDeepSeekModel> = [
+  'deepseek-v4.1-flash',
+  'deepseek-chat',
+];
+
+export const DEEPSEEK_MODEL_LABELS: Record<SupportedDeepSeekModel, string> = {
+  'deepseek-v4.1-flash': 'DeepSeek V4.1 flash',
+  'deepseek-chat': 'DeepSeek Chat',
+};
+
+export function getDeepSeekModelLabel(model: string): string {
+  const normalized = (model ?? '').trim().toLowerCase();
+  if (normalized === 'deepseek-v4.1-flash') {
+    return DEEPSEEK_MODEL_LABELS['deepseek-v4.1-flash'];
+  }
+  if (normalized === 'deepseek-chat') {
+    return DEEPSEEK_MODEL_LABELS['deepseek-chat'];
+  }
+  return model.trim() || DEEPSEEK_MODEL_LABELS['deepseek-v4.1-flash'];
+}
 
 export interface CoachRequest {
   kind: CoachTaskKind;
@@ -149,9 +172,15 @@ function buildSystemPrompt(kind: CoachTaskKind): string {
       '你是“装机小机灵”，请根据用户当前的机箱规格、已装配件与课程阶段，给出2到3条简短清晰的装机检查清单提示（中文）。'
     );
   }
+  if (kind === 'inventor') {
+    return (
+      '你是“装机小机灵”的 2D 虚拟发明者讲师搭档，正在向初学者讲述硬件或接口“当初为什么这样设计”。' +
+      '请用生动易懂的中文分2到3句回答：说明设计初衷、为什么能稳定工作（如防呆口/协议分层），并附上一条实操安全提示。'
+    );
+  }
   return (
-    '你是“装机小机灵”，一位面向新手的电脑硬件与虚拟装机教练。' +
-    '请结合用户提供的机箱/插线/课程上下文，用友善、简明的中文回答，重点提醒安全与常见踩坑（如独立显卡与主板视频口区别、电源总开关、硅脂用量）。'
+    '你是“装机小机灵”，一位面向新手的电脑硬件、软件排障与伪代码学习教练。' +
+    '请结合用户提供的机箱/插线/课程上下文，用友善、简明的中文回答，重点提醒安全与常见踩坑（如独立显卡与主板视频口区别、电源总开关、硅脂用量、快捷方式与卸载区别）。'
   );
 }
 
@@ -216,6 +245,62 @@ export function offlineFallbackReply(req: CoachRequest): string {
       return '虚拟连线小贴士：先看清接头形状（HDMI 与 DP 防呆口不同），电脑主机和游戏机两个场景都要单独连到显示器才算完成。';
     }
     return '装机检查清单：1）核对 CPU 接口、内存代数与机箱空间限长/限高；2）涂抹约 0.1ml 硅脂并保持 0° 标准风道；3）翻转机箱到背面接好电源线、拨开总开关 I，并把视频线插到独立显卡输出口。';
+  }
+
+  if (req.kind === 'inventor') {
+    if (combined.includes('usb')) {
+      return '接口设计师小贴士：USB-A 做成扁口防呆，而 USB-C 虽正反都能盲插，但“外形一样”不等于“功能一样”——有的线只供电，带 DP 视频标记的全功能口才能传画面！';
+    }
+    if (combined.includes('hdmi') || combined.includes('dp') || combined.includes('显示')) {
+      return '信号桥梁师小贴士：HDMI 是对称斜角梯形，DP 是一边直角一边斜角；接口做不同形状就是为了物理防呆，遇到插不进千万别硬按，先看设备背面标牌。';
+    }
+    if (combined.includes('cpu') || combined.includes('处理器')) {
+      return '架构师冯小诺提示：CPU 把“算术逻辑+控制调度”浓缩在一颗芯片上，买主板前一定要核对插槽（AM5 对 AM5，LGA1700 对 LGA1700），缺口对齐再轻放。';
+    }
+    if (combined.includes('内存') || combined.includes('ram')) {
+      return '暂存博士提示：内存是 CPU 身边的“高速临时备菜台”，断电数据会清空；DDR4 和 DDR5 防呆口位置不同，不能混插同一块主板。';
+    }
+    if (combined.includes('显卡') || combined.includes('gpu')) {
+      return '像素工匠提示：显卡把上千个并行小算盘排在一起同时算画面，装了独显后记得把显示器线插在机箱下方横排独显口，插主板口会黑屏。';
+    }
+    if (combined.includes('主板') || combined.includes('motherboard')) {
+      return '总线工程师提示：主板就像硬件城市的多层铜箔高速路网，选机箱时要确认 ATX / mATX / ITX 版型能放得下。';
+    }
+    if (combined.includes('电源') || combined.includes('psu')) {
+      return '电流管家提示：电源把 220V 交流电稳压成 12V/5V/3.3V 直流电；如果开机没反应，先检查 AC 电源线、背面开关 I/O 和额定功率余量。';
+    }
+    if (combined.includes('硬盘') || combined.includes('ssd') || combined.includes('storage')) {
+      return '闪存守护者提示：SSD 靠电荷长期保存系统与文件，断电不丢失；但编辑中的文档必须点保存才能落盘。';
+    }
+    if (combined.includes('散热') || combined.includes('硅脂') || combined.includes('cooler')) {
+      return '热力学小队长提示：硅脂用来填平 CPU 与散热器之间的微米级空气缝隙，中心挤约 0.1ml 即可；拆过散热器一定要擦净重涂。';
+    }
+    if (combined.includes('机箱') || combined.includes('case')) {
+      return '结构师提示：机箱既防尘屏蔽又组织前后风道，买之前要同时核对“显卡限长”和“散热器限高”两项参数。';
+    }
+    return '虚拟发明者小贴士：每个硬件接口与防呆缺口都是为了“防插错、稳供电、高散热”而设计的，对照模型上的部件标签一步步观察就会明白！';
+  }
+
+  if (combined.includes('爆炸图') || combined.includes('3渲2') || combined.includes('标签')) {
+    return '打开「💥 爆炸图」可以把机箱里的主板、CPU、散热器、内存、显卡和电源立体拆开观察层次；再配合「🏷️ 标签」就能一眼认出每个部件名称与位置。';
+  }
+  if (combined.includes('快捷方式') || combined.includes('回收站') || combined.includes('卸载')) {
+    return '桌面图标通常只是“快捷方式”（相当于门牌号），拖进回收站并不会真正卸载软件；要彻底清理应该去系统设置或应用列表里执行正式卸载，失效快捷方式再按提示清理即可。';
+  }
+  if (combined.includes('u盘') || combined.includes('启动修复') || combined.includes('开机')) {
+    return '如果电脑开机卡在启动修复或报错循环，先检查是否忘了拔掉多余的 U 盘导致引导顺序被抢占；拔出 U 盘后再重启往往就能恢复正常引导。';
+  }
+  if (combined.includes('正版') || combined.includes('盗版') || combined.includes('下载器')) {
+    return '下载软件请认准官方网站或系统自带应用商店，警惕搜索广告里伪装的“高速下载器”和捆绑安装包，它们常夹带弹窗广告甚至恶意程序。';
+  }
+  if (combined.includes('黑白模式') || combined.includes('深色') || combined.includes('对比度')) {
+    return '黑白（深浅色）模式不只是换皮肤：在暗光环境切换深色护眼的同时，文字与背景仍需保持足够高对比度，才能保证阅读清晰。';
+  }
+  if (combined.includes('多系统') || combined.includes('android') || combined.includes('ios')) {
+    return '不同系统装卸和快捷键不同：Windows 常见是设置/控制面板卸载与 Ctrl+Z 撤销，而手机平板（Android / iOS）多用长按图标或应用商店管理。';
+  }
+  if (combined.includes('伪代码') || combined.includes('python') || combined.includes('javascript') || combined.includes('转真代码') || combined.includes('循环')) {
+    return '伪代码帮你先用清晰的中文/英文逻辑梳理分支（IF/ELSE）与循环（FOR/WHILE），再对照“转真代码”看 Python 或 JavaScript 的缩进与语法映射；注意只有修改代码后重跑才会更新计算结果。';
   }
 
   if (combined.includes('背面') || combined.includes('后面') || combined.includes('插线') || combined.includes('开关') || combined.includes('跳线')) {
@@ -431,6 +516,10 @@ export function createDeepSeekCoach(config: DeepSeekConfig = {}) {
     return ask({ ...req, kind: 'qa' });
   }
 
+  function explainInventorConcept(req: CoachRequest | Omit<CoachRequest, 'kind'>): Promise<CoachResponse> {
+    return ask({ ...req, kind: 'inventor' });
+  }
+
   function getStats(): CoachStats {
     return {
       totalCalls,
@@ -450,6 +539,7 @@ export function createDeepSeekCoach(config: DeepSeekConfig = {}) {
     explainError,
     generateBuildHints,
     askCoach,
+    explainInventorConcept,
     getStats,
     clearCache,
   };

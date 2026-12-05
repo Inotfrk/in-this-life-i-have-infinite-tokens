@@ -994,6 +994,163 @@ export function runPseudocode(
   }
 }
 
+export function transpilePseudocode(
+  source: string,
+  target: 'python' | 'javascript',
+  locale: PseudoLocale = 'zh'
+): { ok: true; code: string } | { ok: false; diagnostic: PseudoDiagnostic } {
+  if (utf8ByteLength(source) > PSEUDO_LIMITS.maxSourceBytes) {
+    return {
+      ok: false,
+      diagnostic: formatDiagnostic('SOURCE_LIMIT', locale, 1, 1),
+    };
+  }
+
+  let program: StmtNode[] = [];
+  try {
+    program = parseProgram(
+      source,
+      PSEUDO_LIMITS.maxAstNodes,
+      PSEUDO_LIMITS.maxNestingDepth
+    );
+  } catch (err) {
+    const ex =
+      err instanceof PseudoSyntaxException
+        ? err
+        : new PseudoSyntaxException('SYNTAX_ERROR', 1, 1);
+    return {
+      ok: false,
+      diagnostic: formatDiagnostic(ex.code, locale, ex.line, ex.column, ex.detail),
+    };
+  }
+
+  function exprPrecedence(expr: ExprNode): number {
+    if (expr.kind !== 'bin') return 4;
+    if (expr.op === '*') return 3;
+    if (expr.op === '+' || expr.op === '-') return 2;
+    return 1;
+  }
+
+  function mapOp(op: Extract<ExprNode, { kind: 'bin' }>['op']): string {
+    if (op === '=') return target === 'python' ? '==' : '===';
+    if (op === '<>') return target === 'python' ? '!=' : '!==';
+    return op;
+  }
+
+  function emitExpr(
+    expr: ExprNode,
+    parentPrec = 0,
+    isRightChild = false,
+    parentOp?: string
+  ): string {
+    switch (expr.kind) {
+      case 'int':
+        return String(expr.value);
+      case 'str':
+        return JSON.stringify(expr.value);
+      case 'var':
+        return expr.name;
+      case 'bin': {
+        const prec = exprPrecedence(expr);
+        const leftStr = emitExpr(expr.left, prec, false, expr.op);
+        const rightStr = emitExpr(expr.right, prec, true, expr.op);
+        const rendered = `${leftStr} ${mapOp(expr.op)} ${rightStr}`;
+        const needsParens =
+          prec < parentPrec || (isRightChild && prec === parentPrec && parentOp === '-');
+        return needsParens ? `(${rendered})` : rendered;
+      }
+    }
+  }
+
+  if (target === 'python') {
+    const out: string[] = [];
+    const emitPythonStmts = (stmts: StmtNode[], depth: number): void => {
+      const pad = '    '.repeat(depth);
+      if (stmts.length === 0 && depth > 0) {
+        out.push(`${pad}pass`);
+        return;
+      }
+      for (const stmt of stmts) {
+        if (stmt.kind === 'assign') {
+          out.push(`${pad}${stmt.name} = ${emitExpr(stmt.expr)}`);
+        } else if (stmt.kind === 'output') {
+          out.push(`${pad}print(${emitExpr(stmt.expr)})`);
+        } else if (stmt.kind === 'if') {
+          out.push(`${pad}if ${emitExpr(stmt.cond)}:`);
+          emitPythonStmts(stmt.thenBody, depth + 1);
+          if (stmt.elseBody !== null) {
+            out.push(`${pad}else:`);
+            emitPythonStmts(stmt.elseBody, depth + 1);
+          }
+        } else if (stmt.kind === 'while') {
+          out.push(`${pad}while ${emitExpr(stmt.cond)}:`);
+          emitPythonStmts(stmt.body, depth + 1);
+        }
+      }
+    };
+    emitPythonStmts(program, 0);
+    return { ok: true, code: out.join('\n') };
+  }
+
+  // JavaScript transpilation: hoist `let` only for vars first assigned inside nested blocks.
+  const topAssigned = new Set<string>();
+  const nestedFirstAssigned = new Set<string>();
+  const collectNestedVars = (stmts: StmtNode[], depth: number): void => {
+    for (const stmt of stmts) {
+      if (stmt.kind === 'assign') {
+        if (depth === 0) {
+          topAssigned.add(stmt.name);
+        } else if (!topAssigned.has(stmt.name)) {
+          nestedFirstAssigned.add(stmt.name);
+        }
+      } else if (stmt.kind === 'if') {
+        collectNestedVars(stmt.thenBody, depth + 1);
+        if (stmt.elseBody) collectNestedVars(stmt.elseBody, depth + 1);
+      } else if (stmt.kind === 'while') {
+        collectNestedVars(stmt.body, depth + 1);
+      }
+    }
+  };
+  collectNestedVars(program, 0);
+
+  const declared = new Set<string>(nestedFirstAssigned);
+  const out: string[] = [];
+  for (const name of nestedFirstAssigned) {
+    out.push(`let ${name};`);
+  }
+
+  const emitJsStmts = (stmts: StmtNode[], depth: number): void => {
+    const pad = '  '.repeat(depth);
+    for (const stmt of stmts) {
+      if (stmt.kind === 'assign') {
+        const rhs = emitExpr(stmt.expr);
+        if (depth === 0 && !declared.has(stmt.name)) {
+          declared.add(stmt.name);
+          out.push(`${pad}let ${stmt.name} = ${rhs};`);
+        } else {
+          out.push(`${pad}${stmt.name} = ${rhs};`);
+        }
+      } else if (stmt.kind === 'output') {
+        out.push(`${pad}console.log(${emitExpr(stmt.expr)});`);
+      } else if (stmt.kind === 'if') {
+        out.push(`${pad}if (${emitExpr(stmt.cond)}) {`);
+        emitJsStmts(stmt.thenBody, depth + 1);
+        if (stmt.elseBody !== null) {
+          out.push(`${pad}} else {`);
+          emitJsStmts(stmt.elseBody, depth + 1);
+        }
+        out.push(`${pad}}`);
+      } else if (stmt.kind === 'while') {
+        out.push(`${pad}while (${emitExpr(stmt.cond)}) {`);
+        emitJsStmts(stmt.body, depth + 1);
+        out.push(`${pad}}`);
+      }
+    }
+  };
+  emitJsStmts(program, 0);
+  return { ok: true, code: out.join('\n') };
+}
+
 export interface PseudoVirtualFile {
   id: string;
   name: string;
@@ -1004,6 +1161,9 @@ export interface PseudoVirtualFile {
 export interface PseudoWorkspaceState {
   files: ReadonlyArray<PseudoVirtualFile>;
   activeFileId: string;
+  nextFileSeq: number;
+  lastRunByFileId: Record<string, string>;
+  lastRunUnchanged: boolean;
   locale: PseudoLocale;
   consoleLines: ReadonlyArray<string>;
   lastResult: PseudoRunResult | null;
@@ -1014,6 +1174,8 @@ export interface PseudoWorkspaceState {
 export type PseudoWorkspaceAction =
   | { type: 'select-file'; fileId: string }
   | { type: 'create-file'; name?: string }
+  | { type: 'rename-file'; fileId: string; name: string }
+  | { type: 'delete-file'; fileId: string }
   | { type: 'edit-source'; content: string }
   | { type: 'insert-symbol'; token: string; cursorPos?: number }
   | { type: 'set-locale'; locale: PseudoLocale }
@@ -1032,6 +1194,9 @@ export function createInitialPseudoWorkspace(): PseudoWorkspaceState {
       },
     ],
     activeFileId: 'file-1',
+    nextFileSeq: 2,
+    lastRunByFileId: {},
+    lastRunUnchanged: false,
     locale: 'zh',
     consoleLines: [],
     lastResult: null,
@@ -1042,6 +1207,13 @@ export function createInitialPseudoWorkspace(): PseudoWorkspaceState {
 
 export function getActivePseudoFile(state: PseudoWorkspaceState): PseudoVirtualFile {
   return state.files.find((f) => f.id === state.activeFileId) ?? state.files[0];
+}
+
+function isSafeVirtualFileName(name: string): boolean {
+  if (!name || name.length > 64) return false;
+  if (name.includes('..') || name.includes('/') || name.includes('\\')) return false;
+  if (/[\u0000-\u001f]/.test(name)) return false;
+  return true;
 }
 
 export function applyPseudoWorkspaceAction(
@@ -1056,11 +1228,12 @@ export function applyPseudoWorkspaceAction(
     case 'select-file': {
       const target = state.files.find((f) => f.id === action.fileId);
       if (!target) {
-        return { ...state, feedback: '未找到指定虚拟文件。' };
+        return { ...state, lastRunUnchanged: false, feedback: '未找到指定虚拟文件。' };
       }
       return {
         ...state,
         activeFileId: target.id,
+        lastRunUnchanged: false,
         feedback: `已切换到虚拟文件「${target.name}」。`,
       };
     }
@@ -1069,12 +1242,20 @@ export function applyPseudoWorkspaceAction(
       if (state.files.length >= PSEUDO_LIMITS.maxVirtualFiles) {
         return {
           ...state,
+          lastRunUnchanged: false,
           feedback: `虚拟文件已达上限（最多 ${PSEUDO_LIMITS.maxVirtualFiles} 个），请复用或重置工作区。`,
         };
       }
-      const nextNum = state.files.length + 1;
-      const newName = action.name?.trim() || `practice_${nextNum}.pseudo`;
-      const newId = `file-${Date.now()}-${nextNum}`;
+      const seq = state.nextFileSeq;
+      const newName = action.name?.trim() || `practice_${seq}.pseudo`;
+      if (!isSafeVirtualFileName(newName)) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: '文件名不合法（不能为空，且不可包含路径分隔符）。',
+        };
+      }
+      const newId = `file-${seq}`;
       const newFile: PseudoVirtualFile = {
         id: newId,
         name: newName,
@@ -1085,7 +1266,80 @@ export function applyPseudoWorkspaceAction(
         ...state,
         files: [...state.files, newFile],
         activeFileId: newId,
+        nextFileSeq: seq + 1,
+        lastRunUnchanged: false,
         feedback: `已新建内存虚拟文件「${newName}」，编辑后点击运行即可验证。`,
+      };
+    }
+
+    case 'rename-file': {
+      const target = state.files.find((f) => f.id === action.fileId);
+      if (!target) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: '未找到需要重命名的虚拟文件。',
+        };
+      }
+      const trimmed = typeof action.name === 'string' ? action.name.trim() : '';
+      if (!isSafeVirtualFileName(trimmed)) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: '重命名失败：文件名不能为空，超过 64 字符或包含 / \\ .. 等非法字符。',
+        };
+      }
+      const duplicate = state.files.some(
+        (f) => f.id !== target.id && f.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (duplicate) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: `重命名失败：已存在同名虚拟文件「${trimmed}」。`,
+        };
+      }
+      return {
+        ...state,
+        files: state.files.map((f) =>
+          f.id === target.id ? { ...f, name: trimmed } : f
+        ),
+        lastRunUnchanged: false,
+        feedback: `已将虚拟文件「${target.name}」重命名为「${trimmed}」。`,
+      };
+    }
+
+    case 'delete-file': {
+      if (state.files.length <= 1) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: '至少需保留 1 个虚拟文件，无法删除最后一个文件。',
+        };
+      }
+      const idx = state.files.findIndex((f) => f.id === action.fileId);
+      if (idx < 0) {
+        return {
+          ...state,
+          lastRunUnchanged: false,
+          feedback: '未找到需要删除的虚拟文件。',
+        };
+      }
+      const removed = state.files[idx];
+      const nextFiles = state.files.filter((f) => f.id !== action.fileId);
+      const nextLastRun = { ...state.lastRunByFileId };
+      delete nextLastRun[action.fileId];
+      const nextActiveId =
+        state.activeFileId === action.fileId
+          ? nextFiles[Math.min(idx, nextFiles.length - 1)].id
+          : state.activeFileId;
+      return {
+        ...state,
+        files: nextFiles,
+        activeFileId: nextActiveId,
+        lastRunByFileId: nextLastRun,
+        lastRunUnchanged: false,
+        feedback: `已删除虚拟文件「${removed.name}」（仅内存删除，不影响真实磁盘）。`,
       };
     }
 
@@ -1093,6 +1347,7 @@ export function applyPseudoWorkspaceAction(
       if (utf8ByteLength(action.content) > PSEUDO_LIMITS.maxSourceBytes) {
         return {
           ...state,
+          lastRunUnchanged: false,
           feedback: '单文件超出 64 KiB 限制，已拒绝超出部分的保存。',
         };
       }
@@ -1103,6 +1358,7 @@ export function applyPseudoWorkspaceAction(
             ? { ...f, content: action.content, dirty: true }
             : f
         ),
+        lastRunUnchanged: false,
       };
     }
 
@@ -1122,6 +1378,7 @@ export function applyPseudoWorkspaceAction(
       if (utf8ByteLength(nextContent) > PSEUDO_LIMITS.maxSourceBytes) {
         return {
           ...state,
+          lastRunUnchanged: false,
           feedback: '插入符号后将超过 64 KiB 限制，已拒绝。',
         };
       }
@@ -1130,6 +1387,7 @@ export function applyPseudoWorkspaceAction(
         files: state.files.map((f) =>
           f.id === active.id ? { ...f, content: nextContent, dirty: true } : f
         ),
+        lastRunUnchanged: false,
         feedback: `已插入符号 ${action.token}（仅插入符号，不生成整行代码）。`,
       };
     }
@@ -1147,6 +1405,7 @@ export function applyPseudoWorkspaceAction(
 
     case 'set-run-result': {
       const active = getActivePseudoFile(state);
+      const isUnchangedRun = state.lastRunByFileId[active.id] === active.content;
       const isModifiedFromDefault =
         active.content.trim().length > 0 &&
         active.content.trim() !== DEFAULT_PILOT_EXAMPLE.trim();
@@ -1155,21 +1414,25 @@ export function applyPseudoWorkspaceAction(
         action.result.outputs.length > 0 &&
         isModifiedFromDefault;
 
-      let feedbackMsg = '';
+      let baseFeedback = '';
       if (action.result.status === 'success') {
         if (earnedMastery) {
-          feedbackMsg = '太棒了！你修改并成功运行了自己的伪代码，通关徽章已点亮！';
+          baseFeedback = '太棒了！你修改并成功运行了自己的伪代码，通关徽章已点亮！';
         } else if (!isModifiedFromDefault) {
-          feedbackMsg =
+          baseFeedback =
             '默认示例运行成功（注意：仅运行默认示例不判通关，请修改或重写代码后再运行）。';
         } else {
-          feedbackMsg = '运行成功！加一条 OUTPUT 输出结果即可点亮通关徽章。';
+          baseFeedback = '运行成功！加一条 OUTPUT 输出结果即可点亮通关徽章。';
         }
       } else if (action.result.status === 'cancelled') {
-        feedbackMsg = action.result.diagnostic?.message ?? '运行已手动停止。';
+        baseFeedback = action.result.diagnostic?.message ?? '运行已手动停止。';
       } else {
-        feedbackMsg = action.result.diagnostic?.message ?? '运行出错，请根据行列号修正代码。';
+        baseFeedback = action.result.diagnostic?.message ?? '运行出错，请根据行列号修正代码。';
       }
+
+      const feedbackMsg = isUnchangedRun
+        ? `代码未变化（与上次运行源码相同）。${baseFeedback}`
+        : baseFeedback;
 
       return {
         ...state,
@@ -1178,6 +1441,11 @@ export function applyPseudoWorkspaceAction(
             ? { ...f, dirty: false }
             : f
         ),
+        lastRunByFileId: {
+          ...state.lastRunByFileId,
+          [active.id]: active.content,
+        },
+        lastRunUnchanged: isUnchangedRun,
         consoleLines: action.result.outputs,
         lastResult: action.result,
         mastered: state.mastered || earnedMastery,
@@ -1190,6 +1458,7 @@ export function applyPseudoWorkspaceAction(
         ...state,
         consoleLines: [],
         lastResult: null,
+        lastRunUnchanged: false,
         feedback: '已清空假控制台输出（您的虚拟文件源码完整保留）。',
       };
     }

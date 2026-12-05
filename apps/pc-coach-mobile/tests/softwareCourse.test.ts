@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  OS_TRACK_DESCRIPTORS,
+  SOFTWARE_DOWNLOAD_CHANNELS,
   applySoftwareAction,
+  countCompletedOsTracks,
   createInitialSoftwareCourseState,
   getSoftwareCourseCompletion,
 } from '../src/domain/softwareCourse.ts';
@@ -139,4 +142,156 @@ test('Case C: virtual doc save validation, memory file list, and post-save edit 
     type: 'skip',
   } as unknown as Parameters<typeof applySoftwareAction>[1]);
   assert.equal(after, before);
+});
+
+test('Case D: multi-OS tracks require shortcut + uninstall across >=2 tracks', () => {
+  let s = createInitialSoftwareCourseState();
+  assert.equal(getSoftwareCourseCompletion(s).totalCases, 6);
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 0);
+  assert.ok(OS_TRACK_DESCRIPTORS.windows && OS_TRACK_DESCRIPTORS.android && OS_TRACK_DESCRIPTORS.ios);
+
+  s = applySoftwareAction(s, { type: 'select-case', caseId: 'case-d' });
+  assert.equal(s.activeCase, 'case-d');
+
+  // Completing only 1 track (shortcut + uninstall on Windows) is insufficient
+  s = applySoftwareAction(s, { type: 'select-os-track', track: 'windows' });
+  s = applySoftwareAction(s, { type: 'practice-os-shortcut' });
+  assert.equal(countCompletedOsTracks(s.caseD), 0);
+  s = applySoftwareAction(s, { type: 'practice-os-uninstall' });
+  assert.equal(countCompletedOsTracks(s.caseD), 1);
+  assert.equal(getSoftwareCourseCompletion(s).caseDComplete, false);
+
+  // Switch to Android: shortcut alone does not complete 2nd track
+  s = applySoftwareAction(s, { type: 'select-os-track', track: 'android' });
+  s = applySoftwareAction(s, { type: 'practice-os-shortcut' });
+  assert.equal(countCompletedOsTracks(s.caseD), 1);
+  assert.equal(getSoftwareCourseCompletion(s).caseDComplete, false);
+
+  // Complete Android uninstall -> 2 tracks done -> Case D complete
+  s = applySoftwareAction(s, { type: 'practice-os-uninstall' });
+  assert.equal(countCompletedOsTracks(s.caseD), 2);
+  assert.equal(getSoftwareCourseCompletion(s).caseDComplete, true);
+
+  // Optional 3rd track (iOS) still works and reset-case-d clears progress
+  s = applySoftwareAction(s, { type: 'practice-os-shortcut', track: 'ios' });
+  s = applySoftwareAction(s, { type: 'practice-os-uninstall', track: 'ios' });
+  assert.equal(countCompletedOsTracks(s.caseD), 3);
+
+  s = applySoftwareAction(s, { type: 'reset-case-d' });
+  assert.equal(countCompletedOsTracks(s.caseD), 0);
+  assert.equal(getSoftwareCourseCompletion(s).caseDComplete, false);
+});
+
+test('Case E: dark/light toggle + contrast readability verification', () => {
+  let s = createInitialSoftwareCourseState();
+  s = applySoftwareAction(s, { type: 'select-case', caseId: 'case-e' });
+  assert.equal(s.activeCase, 'case-e');
+  assert.equal(s.caseE.simTheme, 'light');
+  assert.equal(getSoftwareCourseCompletion(s).caseEComplete, false);
+
+  // Selecting low-contrast emits error and never completes
+  s = applySoftwareAction(s, { type: 'verify-contrast-readability', choice: 'low-contrast' });
+  assert.equal(s.feedback.kind, 'error');
+  assert.equal(s.caseE.contrastVerified, false);
+  assert.equal(getSoftwareCourseCompletion(s).caseEComplete, false);
+
+  // High-contrast alone without toggling theme is not yet complete
+  s = applySoftwareAction(s, { type: 'verify-contrast-readability', choice: 'high-contrast' });
+  assert.equal(s.feedback.kind, 'ok');
+  assert.equal(s.caseE.contrastVerified, true);
+  assert.equal(getSoftwareCourseCompletion(s).caseEComplete, false);
+
+  // Toggle theme completes Case E
+  s = applySoftwareAction(s, { type: 'toggle-sim-theme' });
+  assert.equal(s.caseE.simTheme, 'dark');
+  assert.equal(s.caseE.hasToggledTheme, true);
+  assert.equal(getSoftwareCourseCompletion(s).caseEComplete, true);
+
+  // Reset Case E
+  s = applySoftwareAction(s, { type: 'reset-case-e' });
+  assert.equal(s.caseE.simTheme, 'light');
+  assert.equal(s.caseE.hasToggledTheme, false);
+  assert.equal(s.caseE.contrastVerified, false);
+  assert.equal(getSoftwareCourseCompletion(s).caseEComplete, false);
+});
+
+test('Case F & full 6-case progression: inspect channels, reject traps, verify official channel, and reach 6/6', () => {
+  let s = createInitialSoftwareCourseState();
+  assert.equal(SOFTWARE_DOWNLOAD_CHANNELS.length, 4);
+
+  // Case F traps rejected
+  s = applySoftwareAction(s, { type: 'select-case', caseId: 'case-f' });
+  s = applySoftwareAction(s, { type: 'inspect-download-channel', channelId: 'fake-highspeed-downloader' });
+  assert.equal(s.caseF.inspectedIds.includes('fake-highspeed-downloader'), true);
+
+  s = applySoftwareAction(s, { type: 'select-official-channel', channelId: 'fake-highspeed-downloader' });
+  assert.equal(s.feedback.kind, 'error');
+  assert.equal(s.caseF.verifiedOfficial, false);
+  assert.equal(getSoftwareCourseCompletion(s).caseFComplete, false);
+
+  s = applySoftwareAction(s, { type: 'select-official-channel', channelId: 'crack-bundle' });
+  assert.equal(s.feedback.kind, 'error');
+  assert.equal(s.caseF.verifiedOfficial, false);
+
+  // Official channel completes Case F
+  s = applySoftwareAction(s, { type: 'select-official-channel', channelId: 'official-site' });
+  assert.equal(s.feedback.kind, 'ok');
+  assert.equal(s.caseF.verifiedOfficial, true);
+  assert.equal(getSoftwareCourseCompletion(s).caseFComplete, true);
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 1);
+
+  // Now complete Cases A..E sequentially and verify completedCount progresses 1 -> 6
+  s = applySoftwareAction(s, { type: 'pick-shortcut' });
+  s = applySoftwareAction(s, { type: 'move-shortcut-to-bin' });
+  s = applySoftwareAction(s, { type: 'request-uninstall' });
+  s = applySoftwareAction(s, { type: 'confirm-uninstall' });
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 2);
+
+  s = applySoftwareAction(s, { type: 'press-power' });
+  s = applySoftwareAction(s, { type: 'open-advanced-options' });
+  s = applySoftwareAction(s, { type: 'run-startup-repair' });
+  s = applySoftwareAction(s, { type: 'unplug-usb' });
+  s = applySoftwareAction(s, { type: 'restart-pc' });
+  s = applySoftwareAction(s, { type: 'select-normal-boot' });
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 3);
+
+  s = applySoftwareAction(s, { type: 'open-save-dialog' });
+  s = applySoftwareAction(s, { type: 'confirm-save' });
+  s = applySoftwareAction(s, { type: 'edit-doc', content: '再次修改' });
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 4);
+
+  s = applySoftwareAction(s, { type: 'practice-os-shortcut', track: 'windows' });
+  s = applySoftwareAction(s, { type: 'practice-os-uninstall', track: 'windows' });
+  s = applySoftwareAction(s, { type: 'practice-os-shortcut', track: 'ios' });
+  s = applySoftwareAction(s, { type: 'practice-os-uninstall', track: 'ios' });
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 5);
+
+  s = applySoftwareAction(s, { type: 'toggle-sim-theme' });
+  s = applySoftwareAction(s, { type: 'verify-contrast-readability', choice: 'high-contrast' });
+
+  const done = getSoftwareCourseCompletion(s);
+  assert.equal(done.totalCases, 6);
+  assert.equal(done.completedCount, 6);
+  assert.equal(done.allComplete, true);
+
+  s = applySoftwareAction(s, { type: 'reset-all' });
+  assert.equal(getSoftwareCourseCompletion(s).completedCount, 0);
+  assert.equal(getSoftwareCourseCompletion(s).allComplete, false);
+});
+
+test('Case B history caps at <= 20 entries under repeated open-advanced-options / run-startup-repair cycles', () => {
+  let s = createInitialSoftwareCourseState();
+  s = applySoftwareAction(s, { type: 'select-case', caseId: 'case-b' });
+  s = applySoftwareAction(s, { type: 'press-power' });
+  assert.equal(s.caseB.history.length, 1);
+
+  for (let i = 0; i < 25; i += 1) {
+    s = applySoftwareAction(s, { type: 'open-advanced-options' });
+    s = applySoftwareAction(s, { type: 'run-startup-repair' });
+  }
+  assert.ok(
+    s.caseB.history.length <= 20,
+    `Expected caseB.history.length <= 20, got ${s.caseB.history.length}`
+  );
+  assert.equal(s.caseB.history.length, 20);
 });

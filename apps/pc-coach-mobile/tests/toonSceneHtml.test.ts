@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 
 import { buildToonSceneHtml, type ToonSceneSnapshot } from '../src/three/toonSceneHtml.ts';
 
@@ -101,4 +102,191 @@ test('buildToonSceneHtml escapes </script> and special characters against XSS in
   const closeCount = (html.match(/<\/script>/gi) ?? []).length;
   assert.ok(openCount >= 1);
   assert.equal(openCount, closeCount);
+});
+
+test('buildToonSceneHtml supports dark themeMode, showLabels, explodedStep, highlightedErrors, beepEvent, course hotspots, and single valid inline script', () => {
+  const proEnhancedSnap: ToonSceneSnapshot = {
+    ...sampleProSnapshot('Pro <Toon> & "Dark"'),
+    themeMode: 'dark',
+    showLabels: true,
+    exploded: true,
+    explodedStep: 2,
+    highlightedErrors: ['cpu', 'gpu'],
+    soundEnabled: true,
+    beepEvent: { seq: 3, kind: 'alarm' },
+  };
+  const html = buildToonSceneHtml(proEnhancedSnap);
+
+  // Embedded snapshot preserves all new flags
+  assert.ok(html.includes('"themeMode":"dark"'));
+  assert.ok(html.includes('"showLabels":true'));
+  assert.ok(html.includes('"exploded":true'));
+  assert.ok(html.includes('"explodedStep":2'));
+  assert.ok(html.includes('"highlightedErrors":["cpu","gpu"]'));
+  assert.ok(html.includes('"soundEnabled":true'));
+  assert.ok(html.includes('"beepEvent":{"seq":3,"kind":"alarm"}'));
+
+  // Renderer contains handlers for theme, labels, exploded step, error rings, sound beep, and course rear hotspots
+  for (const marker of [
+    'isDarkMode',
+    'applyTheme',
+    'PRO_EXPLODE_OFFSETS',
+    'isActiveExplodeStep',
+    'isHighlightedError',
+    'drawFocusOrErrorRing',
+    'playToonBeep',
+    'course-pc-hdmi',
+    'course-pc-dp',
+    'course-console-hdmi',
+    'course-console-dp',
+    'course-console-power',
+  ]) {
+    assert.ok(html.includes(marker), `Expected renderer marker ${marker}`);
+  }
+
+  // Strictly 1 inline script block and valid JS syntax under vm.Script
+  const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(inlineScripts.length, 1);
+  new vm.Script(inlineScripts[0][1]);
+
+  // Course console snapshot with XSS payload in case/lesson compiles cleanly too
+  const courseConsoleHtml = buildToonSceneHtml({
+    ...sampleCourseSnapshot(),
+    themeMode: 'dark',
+    showLabels: true,
+    exploded: true,
+    soundEnabled: false,
+    course: {
+      placedDesk: ['monitor', 'host'],
+      labelledDesk: ['host'],
+      connectScene: 'console',
+      connectLinks: [{ cable: 'hdmi', from: 'console', to: 'monitor' }],
+      consolePowered: true,
+      carePowered: false,
+      carePlugged: false,
+      careZones: { top: 'clean', mid: 'clean', bottom: 'clean' },
+      buildInstalled: ['cpu', 'ram', 'gpu'],
+    },
+  });
+  const courseScripts = [...courseConsoleHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(courseScripts.length, 1);
+  new vm.Script(courseScripts[0][1]);
+});
+
+test('beepEvent received while soundEnabled is false updates lastBeepSeq and does not replay when soundEnabled turns true', () => {
+  const baseSnap: ToonSceneSnapshot = {
+    ...sampleProSnapshot(),
+    soundEnabled: false,
+  };
+  const html = buildToonSceneHtml(baseSnap);
+  const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(inlineScripts.length, 1);
+
+  let oscCount = 0;
+  const noop = () => {};
+  const fakeCtx2d = {
+    save: noop,
+    restore: noop,
+    setTransform: noop,
+    clearRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arcTo: noop,
+    arc: noop,
+    ellipse: noop,
+    quadraticCurveTo: noop,
+    fill: noop,
+    stroke: noop,
+    setLineDash: noop,
+    measureText: () => ({ width: 40 }),
+    fillText: noop,
+  };
+  const makeEl = () => ({
+    style: {} as Record<string, string>,
+    classList: { add: noop },
+    clientWidth: 640,
+    clientHeight: 420,
+    width: 640,
+    height: 420,
+    textContent: '',
+    getContext: () => fakeCtx2d,
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    addEventListener: noop,
+  });
+  const fakeWindow: Record<string, unknown> = {
+    devicePixelRatio: 1,
+    innerWidth: 640,
+    innerHeight: 420,
+    requestAnimationFrame: noop,
+    addEventListener: noop,
+    AudioContext: function FakeAudioContext() {
+      return {
+        state: 'running',
+        currentTime: 0,
+        destination: {},
+        createOscillator: () => {
+          oscCount += 1;
+          return {
+            type: 'sine',
+            frequency: { setValueAtTime: noop },
+            connect: noop,
+            start: noop,
+            stop: noop,
+          };
+        },
+        createGain: () => ({
+          gain: { setValueAtTime: noop, exponentialRampToValueAtTime: noop },
+          connect: noop,
+        }),
+      };
+    },
+  };
+  fakeWindow.window = fakeWindow;
+
+  const sandbox = {
+    window: fakeWindow,
+    document: {
+      documentElement: { style: {} as Record<string, string> },
+      body: { style: {} as Record<string, string> },
+      getElementById: () => makeEl(),
+    },
+    setTimeout: () => 1,
+    clearTimeout: noop,
+  };
+
+  vm.runInNewContext(inlineScripts[0][1], sandbox);
+  const update = fakeWindow.__PC_COACH_UPDATE__ as (payload: unknown) => void;
+  assert.equal(typeof update, 'function');
+
+  // 1. Beep event arrives while muted -> must NOT play, but MUST record seq=10
+  update({
+    snapshot: {
+      ...baseSnap,
+      soundEnabled: false,
+      beepEvent: { seq: 10, kind: 'alarm' },
+    },
+  });
+  assert.equal(oscCount, 0);
+
+  // 2. Unmute later with the SAME seq=10 -> must NOT replay stale muted beep
+  update({
+    snapshot: {
+      ...baseSnap,
+      soundEnabled: true,
+      beepEvent: { seq: 10, kind: 'alarm' },
+    },
+  });
+  assert.equal(oscCount, 0);
+
+  // 3. New beep seq=11 while unmuted -> MUST play once
+  update({
+    snapshot: {
+      ...baseSnap,
+      soundEnabled: true,
+      beepEvent: { seq: 11, kind: 'ok' },
+    },
+  });
+  assert.equal(oscCount, 1);
 });
