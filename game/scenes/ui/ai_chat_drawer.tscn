@@ -1,0 +1,97 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/safe_area_root.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/ai_chat_drawer.gd" id="2"]
+
+[node name="AiChatDrawer" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="DrawerSafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1")
+avoid_virtual_keyboard = true
+
+[node name="DrawerPanel" type="PanelContainer" parent="DrawerSafeArea"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="DrawerVBox" type="VBoxContainer" parent="DrawerSafeArea/DrawerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="DrawerSafeArea/DrawerPanel/DrawerVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+text = "AI 助教"
+
+[node name="ModeBadge" type="PanelContainer" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/Header"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="ModeText" type="Label" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/Header/ModeBadge"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "离线就绪"
+
+[node name="CloseBtn" type="Button" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/Header"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="HeaderDivider" type="ColorRect" parent="DrawerSafeArea/DrawerPanel/DrawerVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MessageLog" type="RichTextLabel" parent="DrawerSafeArea/DrawerPanel/DrawerVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = false
+scroll_following = true
+selection_enabled = true
+
+[node name="DrawerNotice" type="Label" parent="DrawerSafeArea/DrawerPanel/DrawerVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "仅提供思路引导，不代做通关；复杂设备问题请咨询老师或官方售后。"
+autowrap_mode = 3
+
+[node name="InputRow" type="HBoxContainer" parent="DrawerSafeArea/DrawerPanel/DrawerVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PromptInput" type="LineEdit" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/InputRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入你的问题..."
+
+[node name="SendBtn" type="Button" parent="DrawerSafeArea/DrawerPanel/DrawerVBox/InputRow"]
+custom_minimum_size = Vector2(72, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "发送"

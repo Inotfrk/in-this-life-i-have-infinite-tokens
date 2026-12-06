@@ -1,0 +1,238 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/settings_modal.gd" id="1"]
+
+[node name="SettingsModal" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1")
+
+[node name="Scrim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ModalCard" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(560, 480)
+layout_mode = 2
+mouse_filter = 0
+
+[node name="CardVBox" type="VBoxContainer" parent="Center/ModalCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Center/ModalCard/CardVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="Center/ModalCard/CardVBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "设置"
+
+[node name="CloseBtn" type="Button" parent="Center/ModalCard/CardVBox/Header"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="TopDivider" type="ColorRect" parent="Center/ModalCard/CardVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Center/ModalCard/CardVBox"]
+custom_minimum_size = Vector2(0, 340)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Sections" type="VBoxContainer" parent="Center/ModalCard/CardVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="OsRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OsLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/OsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "模拟系统（UI-30）"
+
+[node name="OsWinBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/OsRow"]
+custom_minimum_size = Vector2(92, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "Windows"
+
+[node name="OsIosBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/OsRow"]
+custom_minimum_size = Vector2(72, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "iOS"
+
+[node name="OsAndroidBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/OsRow"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "Android"
+
+[node name="ThemeRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ThemeLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/ThemeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "外观主题（UI-31）"
+
+[node name="DayBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/ThemeRow"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "日间暖纸"
+
+[node name="NightBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/ThemeRow"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "夜间石墨"
+
+[node name="LocaleRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LocaleLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/LocaleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "界面语言（UI-32）"
+
+[node name="ZhBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/LocaleRow"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "中文"
+
+[node name="EnBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/LocaleRow"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "English"
+
+[node name="MotionRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MotionLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/MotionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "减少动效（VS-08）"
+
+[node name="ReduceMotionBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/MotionRow"]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "已关闭"
+
+[node name="AudioRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AudioLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/AudioRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "声音控制（UI-34）"
+
+[node name="MuteBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/AudioRow"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "总声音：开"
+
+[node name="AlarmMuteBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/AudioRow"]
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "警报音：开"
+
+[node name="AiToggleRow" type="HBoxContainer" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AiLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections/AiToggleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "AI 助教（UI-33）"
+
+[node name="AiEnableBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/AiToggleRow"]
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "已开启"
+
+[node name="AiOfflineBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/AiToggleRow"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "仅离线"
+
+[node name="AiOnlineBtn" type="Button" parent="Center/ModalCard/CardVBox/Scroll/Sections/AiToggleRow"]
+custom_minimum_size = Vector2(88, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "在线"
+
+[node name="AiQuotaLabel" type="Label" parent="Center/ModalCard/CardVBox/Scroll/Sections"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "今日 AI 在线余量：40 / 40 次"
+
+[node name="BottomDivider" type="ColorRect" parent="Center/ModalCard/CardVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Footer" type="HBoxContainer" parent="Center/ModalCard/CardVBox"]
+layout_mode = 2
+alignment = 2
+
+[node name="DoneBtn" type="Button" parent="Center/ModalCard/CardVBox/Footer"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+text = "完成"
