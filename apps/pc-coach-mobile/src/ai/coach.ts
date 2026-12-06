@@ -682,6 +682,8 @@ export const COACH_PROVIDER_LABELS: Record<CoachProviderId, string> = {
 export interface CoachProviderOption {
   id: CoachProviderId;
   label: string;
+  configured: boolean;
+  model: string;
 }
 
 export interface CreateCoachOptions {
@@ -705,9 +707,12 @@ export function createCoach(options: CreateCoachOptions = {}) {
   };
 
   function listProviders(): CoachProviderOption[] {
-    const configured = providerIds.filter((id) => clients[id].isConfigured());
-    const visible = configured.length > 0 ? configured : providerIds;
-    return visible.map((id) => ({ id, label: COACH_PROVIDER_LABELS[id] }));
+    return providerIds.map((id) => ({
+      id,
+      label: COACH_PROVIDER_LABELS[id],
+      configured: clients[id].isConfigured(),
+      model: clients[id].getModel(),
+    }));
   }
 
   function pickInitialProvider(): CoachProviderId {

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
+  COACH_PROVIDER_LABELS,
   createCoach,
   type CoachProviderId,
   type CoachStats,
@@ -493,7 +494,7 @@ export default function App() {
               {...getFocusProps('shell-ai-coach')}
               onPress={() => handleOpenCoach()}
               accessibilityRole="button"
-              accessibilityLabel="打开 AI 小助教"
+              accessibilityLabel={`打开 AI 小助教（当前内核 ${COACH_PROVIDER_LABELS[coachProvider]}）`}
               style={({ pressed }) => [
                 styles.coachTrigger,
                 {
@@ -506,7 +507,7 @@ export default function App() {
               ]}
             >
               <Text style={[styles.coachTriggerText, { color: palette.white }]}>
-                🤖 AI 小助教
+                🤖 AI 小助教 · {COACH_PROVIDER_LABELS[coachProvider]}
               </Text>
             </Pressable>
           </View>

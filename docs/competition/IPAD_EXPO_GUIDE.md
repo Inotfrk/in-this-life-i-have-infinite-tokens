@@ -73,7 +73,7 @@ npx expo start
    - `Cartoon3DStage` 内的 HTML 首帧 **<50ms** 直接以本地嵌入式 **3D 投影 Canvas2D 卡通引擎**渲染并支持点击翻转，同时可一键切至 **`react-native-svg`** 矢量视图，完全不依赖外网 CDN。
 3. **修改 `.env.local` 后 AI 教练没生效**：
    - Expo Metro 会缓存环境变量内联结果，修改 `.env.local` 后请执行 `npx expo start -c` 清缓存重启。
-   - 两个内核都配了 Key 时，弹窗顶部会同时出现两颗芯片；只配一个时只显示已配置的那颗。
+   - 两颗内核**始终**显示在弹窗顶部：已配 Key 的为实线芯片，未配 Key 的为虚线并标 `未配 Key`，点选后会提示该填哪个环境变量；此时提问走离线兜底。
 4. **只跑离线自动化测试（无需 `node_modules` 与真机）**：
    - 在仓库根目录执行：
      ```powershell
