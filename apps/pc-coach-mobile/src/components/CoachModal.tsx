@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {
+  getDeepSeekModelLabel,
   offlineFallbackReply,
   type CoachRequest,
   type CoachResponse,
@@ -24,6 +25,8 @@ import {
   CARTOON_SPACING,
   CARTOON_TYPOGRAPHY,
   MIN_TAP_TARGET,
+  getCartoonPalette,
+  type ThemeMode,
 } from '../theme/cartoonTokens.ts';
 
 export interface CoachClientLike {
@@ -31,6 +34,7 @@ export interface CoachClientLike {
   askCoach?: (req: Omit<CoachRequest, 'kind'>) => Promise<CoachResponse>;
   explainError?: (req: Omit<CoachRequest, 'kind'>) => Promise<CoachResponse>;
   generateBuildHints?: (req: Omit<CoachRequest, 'kind'>) => Promise<CoachResponse>;
+  explainInventorConcept?: (req: Omit<CoachRequest, 'kind'>) => Promise<CoachResponse>;
   getStats?: () => CoachStats;
 }
 
@@ -42,6 +46,8 @@ export interface CoachModalProps {
   latestErrorCode?: string;
   latestErrorText?: string;
   initialPrompt?: string;
+  modelName?: string;
+  themeMode?: ThemeMode;
   onAsk?: (req: CoachRequest) => Promise<CoachResponse>;
   coach?: CoachClientLike;
   stats?: CoachStats;
@@ -54,7 +60,11 @@ export const COACH_QUICK_CHIPS: readonly { id: string; label: string; prompt: st
   { id: 'post', label: '💡 开机灯亮哪颗？', prompt: '开机灯亮哪颗？' },
 ];
 
-function sourceBadgeMeta(source: CoachResponse['source']): {
+function sourceBadgeMeta(
+  source: CoachResponse['source'],
+  palette: Record<keyof typeof CARTOON_PALETTE, string>,
+  model: string
+): {
   label: string;
   icon: string;
   bg: string;
@@ -62,24 +72,24 @@ function sourceBadgeMeta(source: CoachResponse['source']): {
 } {
   if (source === 'deepseek-api') {
     return {
-      label: 'DeepSeek V4.1 flash',
+      label: getDeepSeekModelLabel(model),
       icon: '✨',
-      bg: CARTOON_PALETTE.primary,
-      fg: CARTOON_PALETTE.white,
+      bg: palette.primary,
+      fg: palette.white,
     };
   }
   if (source === 'cache') {
     return {
       label: '本地缓存',
       icon: '⚡',
-      bg: CARTOON_PALETTE.sky,
-      fg: CARTOON_PALETTE.white,
+      bg: palette.sky,
+      fg: palette.white,
     };
   }
   return {
     label: '离线百科兜底',
     icon: '📘',
-    bg: CARTOON_PALETTE.sun,
+    bg: palette.sun,
     fg: CARTOON_PALETTE.ink,
   };
 }
@@ -92,14 +102,24 @@ export function CoachModal({
   latestErrorCode,
   latestErrorText,
   initialPrompt = '',
+  modelName,
+  themeMode = 'light',
   onAsk,
   coach,
   stats,
 }: CoachModalProps) {
+  const palette = getCartoonPalette(themeMode);
   const [question, setQuestion] = useState<string>(initialPrompt);
   const [loading, setLoading] = useState<boolean>(false);
   const [response, setResponse] = useState<CoachResponse | null>(null);
   const [liveStats, setLiveStats] = useState<CoachStats | undefined>(stats ?? coach?.getStats?.());
+
+  const envModel =
+    typeof process !== 'undefined' && process.env
+      ? process.env.EXPO_PUBLIC_DEEPSEEK_MODEL
+      : undefined;
+  const activeModel = response?.model ?? modelName ?? envModel ?? 'deepseek-v4.1-flash';
+  const activeModelLabel = getDeepSeekModelLabel(activeModel);
 
   useEffect(() => {
     if (visible && initialPrompt) {
@@ -123,13 +143,15 @@ export function CoachModal({
         result = await coach.explainError(req);
       } else if (req.kind === 'build-hints' && coach?.generateBuildHints) {
         result = await coach.generateBuildHints(req);
+      } else if (req.kind === 'inventor' && coach?.explainInventorConcept) {
+        result = await coach.explainInventorConcept(req);
       } else if (coach?.askCoach) {
         result = await coach.askCoach(req);
       } else {
         result = {
           text: offlineFallbackReply(req),
           source: 'offline-fallback',
-          model: 'deepseek-v4.1-flash',
+          model: activeModel,
           cached: false,
           fallbackReason: 'coach-not-bound',
         };
@@ -142,7 +164,7 @@ export function CoachModal({
       setResponse({
         text: offlineFallbackReply(req),
         source: 'offline-fallback',
-        model: 'deepseek-v4.1-flash',
+        model: activeModel,
         cached: false,
         fallbackReason: 'ui-error-fallback',
       });
@@ -186,7 +208,7 @@ export function CoachModal({
     });
   }
 
-  const badge = response ? sourceBadgeMeta(response.source) : null;
+  const badge = response ? sourceBadgeMeta(response.source, palette, response.model) : null;
 
   return (
     <Modal
@@ -195,14 +217,36 @@ export function CoachModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        <View style={styles.sheet} accessibilityViewIsModal>
+      <View
+        style={[
+          styles.backdrop,
+          { backgroundColor: themeMode === 'dark' ? 'rgba(10, 12, 18, 0.65)' : 'rgba(42, 39, 33, 0.45)' },
+        ]}
+      >
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: palette.paperBg,
+              borderColor: palette.ink,
+              shadowColor: palette.ink,
+            },
+          ]}
+          accessibilityViewIsModal
+        >
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { borderBottomColor: palette.trayBg }]}>
             <View style={styles.headerTitleGroup}>
-              <Text style={styles.headerTitle}>🤖 小机灵 AI 教练</Text>
-              <View style={styles.modelPill}>
-                <Text style={styles.modelPillText}>DeepSeek V4.1 flash</Text>
+              <Text style={[styles.headerTitle, { color: palette.ink }]}>🤖 小机灵 AI 教练</Text>
+              <View
+                style={[
+                  styles.modelPill,
+                  { backgroundColor: palette.skySoft, borderColor: palette.ink },
+                ]}
+              >
+                <Text style={[styles.modelPillText, { color: palette.ink }]}>
+                  {activeModelLabel}
+                </Text>
               </View>
             </View>
             <Pressable
@@ -211,10 +255,15 @@ export function CoachModal({
               accessibilityLabel="关闭小机灵 AI 教练"
               style={({ pressed }) => [
                 styles.closeBtn,
+                {
+                  backgroundColor: palette.cardBg,
+                  borderColor: palette.ink,
+                  shadowColor: palette.ink,
+                },
                 pressed ? styles.btnPressed : null,
               ]}
             >
-              <Text style={styles.closeBtnText}>✕ 关闭</Text>
+              <Text style={[styles.closeBtnText, { color: palette.ink }]}>✕ 关闭</Text>
             </Pressable>
           </View>
 
@@ -224,17 +273,30 @@ export function CoachModal({
             keyboardShouldPersistTaps="handled"
           >
             {/* Context strip */}
-            <View style={styles.contextBox}>
-              <Text style={styles.contextTitle}>📍 当前阶段：{stageLabel}</Text>
+            <View
+              style={[
+                styles.contextBox,
+                { backgroundColor: palette.cardBg, borderColor: palette.ink },
+              ]}
+            >
+              <Text style={[styles.contextTitle, { color: palette.ink }]}>
+                📍 当前阶段：{stageLabel}
+              </Text>
               {contextSummary ? (
-                <Text style={styles.contextText}>{contextSummary}</Text>
+                <Text style={[styles.contextText, { color: palette.mutedInk }]}>
+                  {contextSummary}
+                </Text>
               ) : (
-                <Text style={styles.contextText}>支持实时解答线材接口、机箱背面插线、硅脂涂抹与开机自检灯。</Text>
+                <Text style={[styles.contextText, { color: palette.mutedInk }]}>
+                  支持实时解答线材接口、机箱背面插线、硅脂涂抹与开机自检灯。
+                </Text>
               )}
             </View>
 
             {/* Quick-help beginner chips */}
-            <Text style={styles.sectionLabel}>💬 新手常问（点击即问）</Text>
+            <Text style={[styles.sectionLabel, { color: palette.ink }]}>
+              💬 新手常问（点击即问）
+            </Text>
             <View style={styles.chipsWrap}>
               {COACH_QUICK_CHIPS.map((chip) => (
                 <Pressable
@@ -245,10 +307,15 @@ export function CoachModal({
                   accessibilityLabel={chip.prompt}
                   style={({ pressed }) => [
                     styles.chipBtn,
+                    {
+                      backgroundColor: palette.sunSoft,
+                      borderColor: palette.ink,
+                      shadowColor: palette.ink,
+                    },
                     pressed ? styles.btnPressed : null,
                   ]}
                 >
-                  <Text style={styles.chipText}>{chip.label}</Text>
+                  <Text style={[styles.chipText, { color: palette.ink }]}>{chip.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -264,10 +331,17 @@ export function CoachModal({
                   style={({ pressed }) => [
                     styles.helperBtn,
                     styles.helperBtnWarn,
+                    {
+                      backgroundColor: palette.accentSoft,
+                      borderColor: palette.ink,
+                      shadowColor: palette.ink,
+                    },
                     pressed ? styles.btnPressed : null,
                   ]}
                 >
-                  <Text style={styles.helperBtnText}>🩺 解释当前报错</Text>
+                  <Text style={[styles.helperBtnText, { color: palette.ink }]}>
+                    🩺 解释当前报错
+                  </Text>
                 </Pressable>
               ) : null}
               <Pressable
@@ -277,22 +351,36 @@ export function CoachModal({
                 accessibilityLabel="生成下一步检查清单"
                 style={({ pressed }) => [
                   styles.helperBtn,
+                  {
+                    backgroundColor: palette.skySoft,
+                    borderColor: palette.ink,
+                    shadowColor: palette.ink,
+                  },
                   pressed ? styles.btnPressed : null,
                 ]}
               >
-                <Text style={styles.helperBtnText}>📋 下一步检查清单</Text>
+                <Text style={[styles.helperBtnText, { color: palette.ink }]}>
+                  📋 下一步检查清单
+                </Text>
               </Pressable>
             </View>
 
             {/* Input row */}
-            <Text style={styles.sectionLabel}>✍️ 自定义提问</Text>
+            <Text style={[styles.sectionLabel, { color: palette.ink }]}>✍️ 自定义提问</Text>
             <View style={styles.inputRow}>
               <TextInput
                 value={question}
                 onChangeText={setQuestion}
                 placeholder="例如：显示器线插主板还是显卡？"
-                placeholderTextColor={CARTOON_PALETTE.mutedInk}
-                style={styles.textInput}
+                placeholderTextColor={palette.mutedInk}
+                style={[
+                  styles.textInput,
+                  {
+                    backgroundColor: palette.cardBg,
+                    borderColor: palette.ink,
+                    color: palette.ink,
+                  },
+                ]}
                 multiline={false}
                 returnKeyType="send"
                 onSubmitEditing={() => handleSendQuestion()}
@@ -305,27 +393,51 @@ export function CoachModal({
                 accessibilityLabel="发送问题"
                 style={({ pressed }) => [
                   styles.sendBtn,
+                  {
+                    backgroundColor: palette.primary,
+                    borderColor: palette.ink,
+                    shadowColor: palette.ink,
+                  },
                   (!question.trim() || loading) ? styles.sendBtnDisabled : null,
                   pressed ? styles.btnPressed : null,
                 ]}
               >
-                <Text style={styles.sendBtnText}>🚀 发送</Text>
+                <Text style={[styles.sendBtnText, { color: palette.white }]}>🚀 发送</Text>
               </Pressable>
             </View>
 
             {/* Response Box */}
-            <View style={styles.responseCard}>
+            <View
+              style={[
+                styles.responseCard,
+                {
+                  backgroundColor: palette.cardBg,
+                  borderColor: palette.ink,
+                  shadowColor: palette.ink,
+                },
+              ]}
+            >
               <View style={styles.responseHeader}>
-                <Text style={styles.responseTitle}>💡 小机灵回答</Text>
+                <Text style={[styles.responseTitle, { color: palette.ink }]}>💡 小机灵回答</Text>
                 {badge ? (
-                  <View style={[styles.sourceBadge, { backgroundColor: badge.bg }]}>
+                  <View
+                    style={[
+                      styles.sourceBadge,
+                      { backgroundColor: badge.bg, borderColor: palette.ink },
+                    ]}
+                  >
                     <Text style={[styles.sourceBadgeText, { color: badge.fg }]}>
                       {badge.icon} {badge.label}
                     </Text>
                   </View>
                 ) : (
-                  <View style={[styles.sourceBadge, { backgroundColor: CARTOON_PALETTE.trayBg }]}>
-                    <Text style={[styles.sourceBadgeText, { color: CARTOON_PALETTE.ink }]}>
+                  <View
+                    style={[
+                      styles.sourceBadge,
+                      { backgroundColor: palette.trayBg, borderColor: palette.ink },
+                    ]}
+                  >
+                    <Text style={[styles.sourceBadgeText, { color: palette.ink }]}>
                       ⏳ 等待提问
                     </Text>
                   </View>
@@ -334,20 +446,22 @@ export function CoachModal({
 
               {loading ? (
                 <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color={CARTOON_PALETTE.primary} />
-                  <Text style={styles.loadingText}>小机灵正在查阅装机手册...</Text>
+                  <ActivityIndicator size="small" color={palette.primary} />
+                  <Text style={[styles.loadingText, { color: palette.mutedInk }]}>
+                    小机灵正在查阅装机手册...
+                  </Text>
                 </View>
               ) : response ? (
                 <View style={styles.responseBody}>
-                  <Text style={styles.responseText}>{response.text}</Text>
+                  <Text style={[styles.responseText, { color: palette.ink }]}>{response.text}</Text>
                   {response.fallbackReason ? (
-                    <Text style={styles.metaNote}>
+                    <Text style={[styles.metaNote, { color: palette.mutedInk }]}>
                       ℹ️ 当前使用本地离线百科兜底（无需联网也能继续学习）
                     </Text>
                   ) : null}
                 </View>
               ) : (
-                <Text style={styles.placeholderText}>
+                <Text style={[styles.placeholderText, { color: palette.mutedInk }]}>
                   点击上面的新手常问标签，或者输入你的疑问，小机灵会用通俗易懂的话告诉你怎么做！
                 </Text>
               )}
@@ -355,8 +469,13 @@ export function CoachModal({
 
             {/* Quota & cache telemetry readout */}
             {liveStats ? (
-              <View style={styles.statsBar}>
-                <Text style={styles.statsText}>
+              <View
+                style={[
+                  styles.statsBar,
+                  { backgroundColor: palette.trayBg, borderColor: palette.ink },
+                ]}
+              >
+                <Text style={[styles.statsText, { color: palette.ink }]}>
                   📊 会话配额剩余：{liveStats.sessionRemaining} 次 · 命中缓存：{liveStats.cacheHits} · 真实 API：{liveStats.apiCalls} · 离线兜底：{liveStats.fallbackCount}
                 </Text>
               </View>

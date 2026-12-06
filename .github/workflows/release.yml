@@ -31,10 +31,15 @@ jobs:
           fetch-depth: 0
           ref: develop
 
-      - name: Run tests
-        # 实现代码已于 2026-11-18 清空（见 AGENTS.md 第 4 节），暂时没有可跑的测试。
-        # 这段保留为将来新实现接回 CI 的入口：恢复时把测试命令填回 run 即可。
-        run: echo '实现已清空，暂无测试可跑'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install mobile app dependencies for full TypeScript typecheck
+        run: npm --prefix apps/pc-coach-mobile ci
+
+      - name: Run unified build, typecheck, hygiene, and offline tests
+        run: bash scripts/build.sh test
 
       - name: Open and merge release pull request
         run: |

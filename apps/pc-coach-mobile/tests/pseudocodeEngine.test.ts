@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {
   DEFAULT_PILOT_EXAMPLE,
   PSEUDO_LIMITS,
   applyPseudoWorkspaceAction,
   createInitialPseudoWorkspace,
   createPseudocodeRunner,
+  getActivePseudoFile,
   runPseudocode,
+  transpilePseudocode,
 } from '../src/domain/pseudocodeEngine.ts';
 
 test('pilot example produces identical raw outputs in zh and en locales without translating program strings', () => {
@@ -143,4 +146,166 @@ test('virtual file workspace caps at 10 files, symbol bar inserts tokens only, a
   ws = applyPseudoWorkspaceAction(ws, { type: 'reset-workspace' });
   assert.equal(ws.mastered, false);
   assert.equal(ws.files.length, 1);
+});
+
+test('workspace rename-file, delete-file, monotonic nextFileSeq, and per-file lastRunUnchanged behavior', () => {
+  let ws = createInitialPseudoWorkspace();
+  assert.equal(ws.nextFileSeq, 2);
+  assert.equal(ws.lastRunUnchanged, false);
+
+  // Refuses deleting the last remaining file
+  const refusedDelete = applyPseudoWorkspaceAction(ws, { type: 'delete-file', fileId: 'file-1' });
+  assert.equal(refusedDelete.files.length, 1);
+  assert.ok(refusedDelete.feedback.includes('至少'));
+
+  // Create file-2 and file-3
+  ws = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: 'loop.pseudo' });
+  assert.equal(ws.activeFileId, 'file-2');
+  assert.equal(ws.nextFileSeq, 3);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: 'branch.pseudo' });
+  assert.equal(ws.activeFileId, 'file-3');
+  assert.equal(ws.nextFileSeq, 4);
+
+  // Rename file-2 validly
+  ws = applyPseudoWorkspaceAction(ws, { type: 'rename-file', fileId: 'file-2', name: 'loop_v2.pseudo' });
+  assert.equal(ws.files.find((f) => f.id === 'file-2')?.name, 'loop_v2.pseudo');
+
+  // Reject duplicate name (case-insensitive)
+  const dupRename = applyPseudoWorkspaceAction(ws, {
+    type: 'rename-file',
+    fileId: 'file-3',
+    name: 'LOOP_V2.PSEUDO',
+  });
+  assert.equal(dupRename.files.find((f) => f.id === 'file-3')?.name, 'branch.pseudo');
+  assert.ok(dupRename.feedback.includes('同名'));
+
+  // Reject empty or unsafe names
+  for (const badName of ['', '   ', '../evil.pseudo', 'dir/file.pseudo', 'dir\\file.pseudo', 'a'.repeat(65)]) {
+    const badRes = applyPseudoWorkspaceAction(ws, {
+      type: 'rename-file',
+      fileId: 'file-3',
+      name: badName,
+    });
+    assert.equal(badRes.files.find((f) => f.id === 'file-3')?.name, 'branch.pseudo');
+  }
+
+  // Run file-3 once -> lastRunUnchanged false, recorded in lastRunByFileId
+  const f3Res = runPseudocode(getActivePseudoFile(ws).content, ws.locale);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'set-run-result', result: f3Res });
+  assert.equal(ws.lastRunUnchanged, false);
+  assert.equal(ws.lastRunByFileId['file-3'], getActivePseudoFile(ws).content);
+
+  // Run file-3 again without editing -> lastRunUnchanged true & feedback notices unchanged
+  ws = applyPseudoWorkspaceAction(ws, { type: 'set-run-result', result: f3Res });
+  assert.equal(ws.lastRunUnchanged, true);
+  assert.ok(ws.feedback.includes('代码未变化'));
+
+  // Switching to file-2 resets lastRunUnchanged to false (never leaks unchanged banner across files)
+  ws = applyPseudoWorkspaceAction(ws, { type: 'select-file', fileId: 'file-2' });
+  assert.equal(ws.activeFileId, 'file-2');
+  assert.equal(ws.lastRunUnchanged, false);
+
+  // Running file-2 for the first time also has lastRunUnchanged === false
+  const f2Res = runPseudocode(getActivePseudoFile(ws).content, ws.locale);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'set-run-result', result: f2Res });
+  assert.equal(ws.lastRunUnchanged, false);
+
+  // Delete file-3 -> cleans lastRunByFileId['file-3'], nextFileSeq stays monotonic so new file gets file-4
+  ws = applyPseudoWorkspaceAction(ws, { type: 'delete-file', fileId: 'file-3' });
+  assert.equal(ws.lastRunByFileId['file-3'], undefined);
+  assert.equal(ws.files.some((f) => f.id === 'file-3'), false);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: 'fresh.pseudo' });
+  assert.equal(ws.activeFileId, 'file-4');
+  assert.equal(ws.nextFileSeq, 5);
+});
+
+test('transpilePseudocode emits pure Python and JavaScript AST translations and checks source limit before parse', () => {
+  const src = [
+    'x <- 1',
+    'WHILE x <> 4 DO',
+    '  IF x = 2 THEN',
+    '    y <- x * 10',
+    '    OUTPUT y',
+    '  ELSE',
+    '    OUTPUT "step"',
+    '  ENDIF',
+    '  x <- x + 1',
+    'ENDWHILE',
+  ].join('\n');
+
+  const py = transpilePseudocode(src, 'python', 'zh');
+  assert.equal(py.ok, true);
+  if (py.ok) {
+    assert.ok(py.code.includes('while x != 4:'));
+    assert.ok(py.code.includes('if x == 2:'));
+    assert.ok(py.code.includes('print(y)'));
+    assert.ok(py.code.includes('print("step")'));
+  }
+
+  const js = transpilePseudocode(src, 'javascript', 'en');
+  assert.equal(js.ok, true);
+  if (js.ok) {
+    assert.ok(js.code.includes('let y;'), 'Nested-first variable must be hoisted in JS');
+    assert.ok(js.code.includes('let x = 1;'));
+    assert.ok(js.code.includes('while (x !== 4) {'));
+    assert.ok(js.code.includes('if (x === 2) {'));
+    assert.ok(js.code.includes('console.log(y);'));
+  }
+
+  // Enforces maxSourceBytes before parsing
+  const oversized = `# ${'x'.repeat(PSEUDO_LIMITS.maxSourceBytes + 16)}`;
+  const limitRes = transpilePseudocode(oversized, 'python', 'en');
+  assert.equal(limitRes.ok, false);
+  if (!limitRes.ok) {
+    assert.equal(limitRes.diagnostic.code, 'SOURCE_LIMIT');
+  }
+
+  // Reports syntax diagnostics cleanly
+  const badSyntax = transpilePseudocode('IF 1 = 1 THEN\nOUTPUT 1', 'javascript', 'zh');
+  assert.equal(badSyntax.ok, false);
+  if (!badSyntax.ok) {
+    assert.equal(badSyntax.diagnostic.code, 'MISSING_ENDIF');
+  }
+});
+
+test('transpilePseudocode preserves right-child subtraction parentheses for a - (b + c) and a - (b - c)', () => {
+  const src = [
+    'a <- 10',
+    'b <- 2',
+    'c <- 3',
+    'x <- a - (b + c)',
+    'y <- a - (b - c)',
+    'z <- 10 - (2 + 3)',
+    'OUTPUT x',
+    'OUTPUT y',
+    'OUTPUT z',
+  ].join('\n');
+
+  const interp = runPseudocode(src, 'zh');
+  assert.equal(interp.status, 'success');
+  assert.deepEqual(interp.outputs, ['5', '11', '5']);
+
+  const py = transpilePseudocode(src, 'python', 'zh');
+  assert.equal(py.ok, true);
+  if (py.ok) {
+    assert.ok(py.code.includes('x = a - (b + c)'), `Expected 'x = a - (b + c)' in:\n${py.code}`);
+    assert.ok(py.code.includes('y = a - (b - c)'), `Expected 'y = a - (b - c)' in:\n${py.code}`);
+    assert.ok(py.code.includes('z = 10 - (2 + 3)'), `Expected 'z = 10 - (2 + 3)' in:\n${py.code}`);
+  }
+
+  const js = transpilePseudocode(src, 'javascript', 'en');
+  assert.equal(js.ok, true);
+  if (js.ok) {
+    assert.ok(js.code.includes('let x = a - (b + c);'), `Expected 'let x = a - (b + c);' in:\n${js.code}`);
+    assert.ok(js.code.includes('let y = a - (b - c);'), `Expected 'let y = a - (b - c);' in:\n${js.code}`);
+    assert.ok(js.code.includes('let z = 10 - (2 + 3);'), `Expected 'let z = 10 - (2 + 3);' in:\n${js.code}`);
+
+    const logged: string[] = [];
+    vm.runInNewContext(js.code, {
+      console: {
+        log: (v: unknown) => logged.push(String(v)),
+      },
+    });
+    assert.deepEqual(logged, ['5', '11', '5']);
+  }
 });
