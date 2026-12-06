@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  DEEPSEEK_MODEL_LABELS,
+  SUPPORTED_DEEPSEEK_MODELS,
   createDeepSeekCoach,
+  getDeepSeekModelLabel,
   isConfiguredKey,
   offlineFallbackReply,
   type CoachRequest,
@@ -205,4 +208,70 @@ test('per-minute and session rate budgets enforce offline fallback without calli
   const e = await coach.askCoach(makeReq({ kind: 'qa', prompt: '问题5' }));
   assert.equal(e.source, 'offline-fallback');
   assert.equal(fetchCount, 3);
+});
+
+test('DeepSeek V4.1 flash labels, explainInventorConcept, and topic-aware offline fallback work with zero network calls', async () => {
+  assert.ok(SUPPORTED_DEEPSEEK_MODELS.includes('deepseek-v4.1-flash'));
+  assert.equal(DEEPSEEK_MODEL_LABELS['deepseek-v4.1-flash'], 'DeepSeek V4.1 flash');
+  assert.equal(getDeepSeekModelLabel('deepseek-v4.1-flash'), 'DeepSeek V4.1 flash');
+  assert.equal(getDeepSeekModelLabel('  DEEPSEEK-V4.1-FLASH '), 'DeepSeek V4.1 flash');
+  assert.equal(getDeepSeekModelLabel('deepseek-chat'), 'DeepSeek Chat');
+
+  let fetchCalls = 0;
+  const offlineCoach = createDeepSeekCoach({
+    apiKey: PLACEHOLDER_KEY,
+    model: 'deepseek-v4.1-flash',
+    fetchImpl: (async () => {
+      fetchCalls += 1;
+      throw new Error('Must not call network');
+    }) as typeof fetch,
+  });
+
+  const invCpu = await offlineCoach.explainInventorConcept({ prompt: '为什么需要 CPU？' });
+  assert.equal(fetchCalls, 0);
+  assert.equal(invCpu.source, 'offline-fallback');
+  assert.equal(invCpu.model, 'deepseek-v4.1-flash');
+  assert.match(invCpu.text, /AM5|LGA1700|冯小诺/);
+
+  const invUsb = await offlineCoach.explainInventorConcept({ prompt: 'USB-C 接口怎么区分视频和充电？' });
+  assert.equal(fetchCalls, 0);
+  assert.match(invUsb.text, /USB-C/);
+
+  const swTopic = await offlineCoach.askCoach({ kind: 'qa', prompt: '删掉桌面快捷方式算卸载吗？' });
+  assert.match(swTopic.text, /快捷方式|卸载/);
+
+  const pseudoTopic = await offlineCoach.askCoach({ kind: 'qa', prompt: '伪代码转真代码 Python 怎么看？' });
+  assert.match(pseudoTopic.text, /伪代码|Python/);
+
+  const toonTopic = await offlineCoach.askCoach({ kind: 'qa', prompt: '3渲2 爆炸图怎么用？' });
+  assert.match(toonTopic.text, /爆炸图/);
+
+  // API path for explainInventorConcept sends kind='inventor' prompt & caches
+  let seenSystemPrompt = '';
+  let apiCount = 0;
+  const onlineCoach = createDeepSeekCoach({
+    apiKey: DUMMY_KEY,
+    model: 'deepseek-v4.1-flash',
+    fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+      apiCount += 1;
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        model?: string;
+        messages?: Array<{ role: string; content: string }>;
+      };
+      seenSystemPrompt = body.messages?.[0]?.content ?? '';
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: '发明者视角回复' } }] }),
+      } as Response;
+    }) as typeof fetch,
+  });
+
+  const apiRes1 = await onlineCoach.explainInventorConcept({ prompt: 'HDMI 和 DP 怎么区分？' });
+  assert.equal(apiRes1.source, 'deepseek-api');
+  assert.equal(apiRes1.model, 'deepseek-v4.1-flash');
+  assert.match(seenSystemPrompt, /发明者/);
+  const apiRes2 = await onlineCoach.explainInventorConcept({ prompt: 'HDMI 和 DP 怎么区分？' });
+  assert.equal(apiRes2.source, 'cache');
+  assert.equal(apiCount, 1);
 });

@@ -215,6 +215,63 @@ test('Stage 2 connect: isolates pc and console scenes, rejects DP in HDMI, and s
   assert.equal(getPortState(resetConsole.state, 'pc', 'pc', 'hdmi'), 'hdmi');
 });
 
+test('Stage 2 connect extensions: USB inspection, scene unplug, console power, and non-gating completion', () => {
+  let state = createCourseState();
+  assert.equal(state.connect.consolePowered, false);
+  assert.deepEqual(state.connect.usbChecked, {});
+
+  // Inspecting USB items records usbChecked without gating connect completion
+  for (const item of ['usb-a', 'usb-c-video', 'usb-c-power'] as const) {
+    const res = applyCourseAction(state, { type: 'connect-inspect-usb', item });
+    assert.equal(res.feedback.kind, 'ok');
+    assert.equal(res.state.connect.usbChecked[item], true);
+    state = res.state;
+  }
+
+  // Invalid USB item rejected
+  const badUsb = applyCourseAction(state, {
+    type: 'connect-inspect-usb',
+    item: 'usb-invalid',
+  } as unknown as CourseAction);
+  assert.equal(badUsb.feedback.kind, 'error');
+
+  // Toggle console power on & off
+  const pwrOn = applyCourseAction(state, { type: 'connect-toggle-console-power' });
+  assert.equal(pwrOn.feedback.kind, 'ok');
+  assert.equal(pwrOn.state.connect.consolePowered, true);
+  const pwrOff = applyCourseAction(pwrOn.state, { type: 'connect-toggle-console-power' });
+  assert.equal(pwrOff.feedback.kind, 'info');
+  assert.equal(pwrOff.state.connect.consolePowered, false);
+
+  // Inspecting USB + toggling console power alone NEVER completes connect
+  assert.equal(getCourseCompletion(pwrOn.state).connect, false);
+  assert.deepEqual(getCourseProgress(pwrOn.state).counts.connect, [0, 2]);
+
+  // Conversely, connecting PC + console HDMI completes connect even if consolePowered=false and usbChecked={}
+  const pureConnect = runActions(createCourseState(), CONNECT_DONE_ACTIONS).state;
+  assert.equal(pureConnect.connect.consolePowered, false);
+  assert.deepEqual(pureConnect.connect.usbChecked, {});
+  assert.equal(getCourseCompletion(pureConnect).connect, true);
+  assert.deepEqual(getCourseProgress(pureConnect).counts.connect, [2, 2]);
+
+  // connect-unplug-scene clears only the specified scene, even when viewing the other scene
+  const unplugPcWhileOnConsole = applyCourseAction(pureConnect, {
+    type: 'connect-unplug-scene',
+    scene: 'pc',
+  });
+  assert.equal(unplugPcWhileOnConsole.feedback.kind, 'info');
+  assert.equal(getPortState(unplugPcWhileOnConsole.state, 'pc', 'pc', 'hdmi'), null);
+  assert.equal(getPortState(unplugPcWhileOnConsole.state, 'console', 'console', 'hdmi'), 'hdmi');
+  assert.equal(getCourseCompletion(unplugPcWhileOnConsole.state).connect, false);
+
+  // connect-reset in console scene clears consolePowered too
+  const poweredConsole = applyCourseAction(pureConnect, { type: 'connect-toggle-console-power' }).state;
+  assert.equal(poweredConsole.connect.scene, 'console');
+  assert.equal(poweredConsole.connect.consolePowered, true);
+  const resetConsole = applyCourseAction(poweredConsole, { type: 'connect-reset' }).state;
+  assert.equal(resetConsole.connect.consolePowered, false);
+});
+
 test('Stage 3 care: enforces safety order, error states, undo, and reset', () => {
   const initial = createCourseState();
 

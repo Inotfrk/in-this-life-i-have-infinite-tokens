@@ -6,7 +6,38 @@
  * - Strong-interaction enforcement (rejects display-only / single-step / bypass)
  * - Safe relative entry validation (rejects traversal & remote code URLs)
  * - Pure session lifecycle (idle -> loading -> ready -> active -> completed / error)
+ * - Unified LearningModuleAdapter wrappers & PI9 mock/negative contract probes
  */
+
+import {
+  applyCourseAction,
+  createCourseState,
+  getCourseCompletion,
+  type CourseAction,
+  type CourseState,
+} from './courseMachine.ts';
+import {
+  applyProStudioAction,
+  checkCompatibility,
+  createProStudioState,
+  evaluatePaste,
+  isBuildComplete,
+  type ProStudioAction,
+  type ProStudioState,
+} from './proStudio.ts';
+import {
+  applyPseudoWorkspaceAction,
+  createInitialPseudoWorkspace,
+  type PseudoWorkspaceAction,
+  type PseudoWorkspaceState,
+} from './pseudocodeEngine.ts';
+import {
+  applySoftwareAction,
+  createInitialSoftwareCourseState,
+  getSoftwareCourseCompletion,
+  type SoftwareAction,
+  type SoftwareCourseState,
+} from './softwareCourse.ts';
 
 export const PLATFORM_CONTRACT_VERSION = '0.2' as const;
 export const PLATFORM_SAFETY_DISCLAIMER =
@@ -86,6 +117,8 @@ export interface PlatformSessionState {
   activeModuleId: PlatformModuleId | null;
   lifecycle: PlatformLifecycleState;
   reducedMotion: boolean;
+  themeMode: 'light' | 'dark';
+  soundEnabled: boolean;
   lastError: { code: string; message: string } | null;
   progressByModule: Record<PlatformModuleId, ModuleProgressSummary>;
   eventLog: ReadonlyArray<PlatformEventItem>;
@@ -104,7 +137,18 @@ export type PlatformAction =
   | { type: 'simulate-error'; code: string; message: string }
   | { type: 'retry-module' }
   | { type: 'exit-module' }
-  | { type: 'toggle-reduced-motion' };
+  | { type: 'toggle-reduced-motion' }
+  | { type: 'toggle-theme-mode' }
+  | { type: 'toggle-sound' };
+
+export interface LearningModuleAdapter<TState = unknown, TAction = unknown> {
+  id: PlatformModuleId;
+  mount: () => TState;
+  dispatch: (state: TState, action: TAction) => TState;
+  reset: (state: TState) => TState;
+  dispose: () => void;
+  getProgress: (state: TState) => ModuleProgressSummary;
+}
 
 export const PLATFORM_MODULES: ReadonlyArray<PlatformModuleDescriptor> = [
   {
@@ -203,14 +247,14 @@ export const PLATFORM_MODULES: ReadonlyArray<PlatformModuleDescriptor> = [
     id: 'sw-repair',
     version: '1.0.0',
     title: '软件课程与系统修复模拟',
-    summary: '区分桌面快捷方式与卸载、排查启动异常与拔除干扰 U 盘、演练文档保存与未保存状态。',
+    summary: '涵盖快捷方式与卸载、启动修复、文档保存、多系统对比、黑白模式对比度及正版防盗版识别六大案例。',
     level: 'basic',
     kind: 'software-repair',
     entry: 'modules/sw-repair/index',
     icon: '💻',
     accessibility: {
-      instructions: '点选虚拟桌面图标、回收站、虚拟电源键、U 盘外设与文档保存控件完成操作，不碰真实系统。',
-      textAlternative: '所有虚拟窗口、故障屏幕、U 盘接口与文件列表均附带清晰状态图标与中文文字。',
+      instructions: '点选虚拟桌面图标、回收站、电源键、U 盘、多系统切换、主题对比与正版下载渠道完成操作，不碰真实系统。',
+      textAlternative: '所有虚拟窗口、故障屏幕、U 盘接口、系统轨道与下载渠道均附带清晰状态图标与中文文字。',
       supportedInputs: ['touch', 'keyboard'],
     },
     interaction: {
@@ -232,6 +276,12 @@ export const PLATFORM_MODULES: ReadonlyArray<PlatformModuleDescriptor> = [
           actionObject: '虚拟文档编辑器与「示例文件夹」保存弹框',
           stateChangePoint: '未保存 -> 模拟已保存（入内存列表）-> 再修改重亮未保存标记',
           feedbackSummary: '拒绝空内容或空文件名保存，绝不写盘',
+        },
+        {
+          step: 4,
+          actionObject: '多系统轨道、黑白对比度样本与下载渠道识别',
+          stateChangePoint: '多系统实操记录、主题切换与正版渠道验证状态',
+          feedbackSummary: '拒绝捆绑下载器与破解包，不读写真实系统',
         },
       ],
       resettable: true,
@@ -455,11 +505,13 @@ export function createPlatformSession(): PlatformSessionState {
     activeModuleId: null,
     lifecycle: 'idle',
     reducedMotion: false,
+    themeMode: 'light',
+    soundEnabled: true,
     lastError: null,
     progressByModule: {
       'hw-basic': { completedSteps: 0, totalSteps: 4, completed: false, label: '0/4 环节' },
       'hw-pro': { completedSteps: 0, totalSteps: 3, completed: false, label: '待装配自检' },
-      'sw-repair': { completedSteps: 0, totalSteps: 3, completed: false, label: '0/3 案例' },
+      'sw-repair': { completedSteps: 0, totalSteps: 6, completed: false, label: '0/6 案例' },
       'pseudo-lab': { completedSteps: 0, totalSteps: 1, completed: false, label: '待改写并运行' },
     },
     eventLog: [
@@ -635,7 +687,242 @@ export function applyPlatformAction(
       };
     }
 
+    case 'toggle-theme-mode': {
+      const nextTheme: 'light' | 'dark' = state.themeMode === 'light' ? 'dark' : 'light';
+      return {
+        ...state,
+        themeMode: nextTheme,
+        eventLog: appendEvent(state.eventLog, {
+          type: 'feedback',
+          message:
+            nextTheme === 'dark'
+              ? '已切换至深色黑白模式（夜间高对比护眼配色）'
+              : '已切换至浅色纸感模式（默认暖白高对比配色）',
+        }),
+      };
+    }
+
+    case 'toggle-sound': {
+      const nextSound = !state.soundEnabled;
+      return {
+        ...state,
+        soundEnabled: nextSound,
+        eventLog: appendEvent(state.eventLog, {
+          type: 'feedback',
+          message: nextSound
+            ? '已开启模拟提示音效（保留完整视觉与文字状态提示）'
+            : '已静音模拟提示音效（所有警告与错误仍保留红框及文字提示）',
+        }),
+      };
+    }
+
     default:
       return state;
   }
 }
+
+export const PLATFORM_MODULE_ADAPTERS: {
+  'hw-basic': LearningModuleAdapter<CourseState, CourseAction>;
+  'hw-pro': LearningModuleAdapter<ProStudioState, ProStudioAction>;
+  'sw-repair': LearningModuleAdapter<SoftwareCourseState, SoftwareAction>;
+  'pseudo-lab': LearningModuleAdapter<PseudoWorkspaceState, PseudoWorkspaceAction>;
+} = {
+  'hw-basic': {
+    id: 'hw-basic',
+    mount: () => createCourseState(),
+    dispatch: (state, action) => applyCourseAction(state, action).state,
+    reset: (state) => applyCourseAction(state, { type: 'reset', lesson: 'all' }).state,
+    dispose: () => undefined,
+    getProgress: (state) => {
+      const completion = getCourseCompletion(state);
+      const doneSteps =
+        (completion.intro ? 1 : 0) +
+        (completion.connect ? 1 : 0) +
+        (completion.care ? 1 : 0) +
+        (completion.build ? 1 : 0);
+      return {
+        completedSteps: doneSteps,
+        totalSteps: 4,
+        completed: completion.all,
+        label: `${doneSteps}/4 环节`,
+      };
+    },
+  },
+  'hw-pro': {
+    id: 'hw-pro',
+    mount: () => createProStudioState(),
+    dispatch: (state, action) => applyProStudioAction(state, action).state,
+    reset: (state) => applyProStudioAction(state, { type: 'reset-studio' }).state,
+    dispose: () => undefined,
+    getProgress: (state) => {
+      const buildComplete = isBuildComplete(state.parts);
+      const errorIssues = checkCompatibility(state.parts).filter((i) => i.level === 'error');
+      const compatReady = buildComplete && errorIssues.length === 0;
+      const pasteEval = state.paste ? evaluatePaste(state.paste) : null;
+      const pasteReady = Boolean(pasteEval && pasteEval.coverage >= 0.7 && !pasteEval.spill);
+      const postReady = Boolean(state.lastPost?.booted);
+      const doneSteps = (compatReady ? 1 : 0) + (pasteReady ? 1 : 0) + (postReady ? 1 : 0);
+      return {
+        completedSteps: doneSteps,
+        totalSteps: 3,
+        completed: compatReady && postReady,
+        label: postReady ? '装配 + POST 点亮完成' : `${doneSteps}/3 阶段`,
+      };
+    },
+  },
+  'sw-repair': {
+    id: 'sw-repair',
+    mount: () => createInitialSoftwareCourseState(),
+    dispatch: (state, action) => applySoftwareAction(state, action),
+    reset: (state) => applySoftwareAction(state, { type: 'reset-all' }),
+    dispose: () => undefined,
+    getProgress: (state) => {
+      const completion = getSoftwareCourseCompletion(state);
+      return {
+        completedSteps: completion.completedCount,
+        totalSteps: completion.totalCases,
+        completed: completion.allComplete,
+        label: `${completion.completedCount}/${completion.totalCases} 案例`,
+      };
+    },
+  },
+  'pseudo-lab': {
+    id: 'pseudo-lab',
+    mount: () => createInitialPseudoWorkspace(),
+    dispatch: (state, action) => applyPseudoWorkspaceAction(state, action),
+    reset: (state) => applyPseudoWorkspaceAction(state, { type: 'reset-workspace' }),
+    dispose: () => undefined,
+    getProgress: (state) => ({
+      completedSteps: state.mastered ? 1 : 0,
+      totalSteps: 1,
+      completed: state.mastered,
+      label: state.mastered ? '已改写并运行成功' : '待改写并运行',
+    }),
+  },
+};
+
+export const PLATFORM_MOCK_PROBES: ReadonlyArray<unknown> = [
+  {
+    id: 'mock-probe-valid',
+    version: '0.2.0',
+    title: '【测试数据】接口验证占位模块',
+    summary: '仅用于验证平台 v0.2 契约接入能力的本地测试占位模块，不计入真实课程通关进度。',
+    level: 'basic',
+    kind: 'mock-probe',
+    entry: 'modules/mock-probe/index',
+    icon: '🧪',
+    isMock: true,
+    accessibility: {
+      instructions: '用于演示合规强交互模块接入清单的检查流程。',
+      textAlternative: '提供完整中文测试标签与触控/键盘双通道说明。',
+      supportedInputs: ['touch', 'keyboard'],
+    },
+    interaction: {
+      steps: [
+        {
+          step: 1,
+          actionObject: '测试触发控件 A',
+          stateChangePoint: '本地验证状态 A -> B',
+          feedbackSummary: '用于验证多步交互状态变更声明',
+        },
+        {
+          step: 2,
+          actionObject: '测试复位控件 B',
+          stateChangePoint: '本地验证状态 B -> 初始',
+          feedbackSummary: '用于验证可重置与 44pt 触控声明',
+        },
+      ],
+      resettable: true,
+      touchPrimaryPath: true,
+      keyboardPath: true,
+      minTapTargetPx: 44,
+      orientationSafeArea: true,
+      strongInteractionCompliant: true,
+    },
+  },
+  {
+    id: 'mock-bad-display-only',
+    version: '0.2.0',
+    title: '【测试数据-负例】纯展示占位模块（应被拒绝）',
+    summary: '声明 displayOnly: true，用于验证平台拒绝纯展示/弱交互模块接入。',
+    level: 'basic',
+    kind: 'mock-negative-display-only',
+    entry: 'modules/mock-bad-display/index',
+    icon: '🚫',
+    isMock: true,
+    accessibility: {
+      instructions: '负例测试数据。',
+      textAlternative: '负例测试数据。',
+      supportedInputs: ['touch'],
+    },
+    interaction: {
+      steps: [
+        {
+          step: 1,
+          actionObject: '下一页幻灯片',
+          stateChangePoint: '翻页',
+          feedbackSummary: '仅浏览不操作',
+        },
+        {
+          step: 2,
+          actionObject: '完成阅读',
+          stateChangePoint: '标记阅读',
+          feedbackSummary: '弱交互负例',
+        },
+      ],
+      resettable: true,
+      touchPrimaryPath: true,
+      keyboardPath: true,
+      minTapTargetPx: 44,
+      orientationSafeArea: true,
+      strongInteractionCompliant: false,
+      displayOnly: true,
+    },
+  },
+  {
+    id: 'mock-bad-unsafe-entry',
+    version: '0.2.0',
+    title: '【测试数据-负例】不安全远程入口（应被拒绝）',
+    summary: '使用远程 https:// 脚本入口，用于验证平台拦截 UNSAFE_ENTRY。',
+    level: 'advanced',
+    kind: 'mock-negative-unsafe-entry',
+    entry: 'https://untrusted.example/remote-module.js',
+    icon: '⚠️',
+    isMock: true,
+    accessibility: {
+      instructions: '负例测试数据。',
+      textAlternative: '负例测试数据。',
+      supportedInputs: ['touch', 'keyboard'],
+    },
+    interaction: {
+      steps: [
+        {
+          step: 1,
+          actionObject: '动作 1',
+          stateChangePoint: '状态 1',
+          feedbackSummary: '说明 1',
+        },
+        {
+          step: 2,
+          actionObject: '动作 2',
+          stateChangePoint: '状态 2',
+          feedbackSummary: '说明 2',
+        },
+      ],
+      resettable: true,
+      touchPrimaryPath: true,
+      keyboardPath: true,
+      minTapTargetPx: 44,
+      orientationSafeArea: true,
+      strongInteractionCompliant: true,
+    },
+  },
+  {
+    id: 'mock-bad-missing-field',
+    version: '0.2.0',
+    title: '【测试数据-负例】缺少必填字段（应被拒绝）',
+    summary: '缺少 entry 与 kind 字段，用于验证平台拦截 MISSING_FIELD。',
+    level: 'basic',
+    isMock: true,
+  },
+];

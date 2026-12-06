@@ -7,6 +7,8 @@
 
 export const MIN_TAP_TARGET = 44 as const;
 
+export type ThemeMode = 'light' | 'dark';
+
 export const CARTOON_PALETTE = {
   paperBg: '#FAF5E8',
   cardBg: '#FFFDF7',
@@ -24,6 +26,37 @@ export const CARTOON_PALETTE = {
   danger: '#D9534F',
   dangerSoft: '#FCEBE9',
   white: '#FFFFFF',
+} as const;
+
+export const CARTOON_DARK_PALETTE: Record<keyof typeof CARTOON_PALETTE, string> = {
+  paperBg: '#1B1D24',
+  cardBg: '#252833',
+  trayBg: '#2F3341',
+  ink: '#F2EAD7',
+  mutedInk: '#B8B09E',
+  primary: '#4BB37D',
+  primarySoft: '#1E3A2D',
+  accent: '#F09859',
+  accentSoft: '#3D281A',
+  sun: '#F6C851',
+  sunSoft: '#3B3218',
+  sky: '#63A1E0',
+  skySoft: '#1D2F45',
+  danger: '#E36B67',
+  dangerSoft: '#3E1F20',
+  white: '#FFFFFF',
+};
+
+export function getCartoonPalette(mode: ThemeMode): Record<keyof typeof CARTOON_PALETTE, string> {
+  return mode === 'dark' ? CARTOON_DARK_PALETTE : CARTOON_PALETTE;
+}
+
+export const FOCUS_RING_STYLE = {
+  borderColor: '#4C89C8',
+  shadowColor: '#4C89C8',
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 1,
+  shadowRadius: 3,
 } as const;
 
 export const CARTOON_BORDER_WIDTH = 2.5 as const;

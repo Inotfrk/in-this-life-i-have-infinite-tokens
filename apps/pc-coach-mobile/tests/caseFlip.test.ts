@@ -120,3 +120,31 @@ test('visibleCaseHotspots exposes front body and all 5 rear wiring hotspots', ()
     assert.ok(found.actionType.length > 0);
   }
 });
+
+test('visibleCaseHotspots supports course mode rear hotspots for pc and console while keeping 1-arg compatibility', () => {
+  // 1-arg call remains pro mode
+  const defaultRear = visibleCaseHotspots('rear');
+  assert.ok(defaultRear.some((h) => h.id === 'rear-psu-inlet'));
+  assert.equal(defaultRear.some((h) => h.id.startsWith('course-')), false);
+
+  // Front face in course mode still exposes case-body flip hotspot
+  const courseFront = visibleCaseHotspots('front', 'course', 'pc');
+  assert.equal(courseFront.length, 1);
+  assert.equal(courseFront[0].id, 'case-body');
+
+  // Course PC rear hotspots
+  const coursePcRear = visibleCaseHotspots('rear', 'course', 'pc');
+  assert.deepEqual(
+    coursePcRear.map((h) => h.id),
+    ['case-body', 'course-pc-hdmi', 'course-pc-dp']
+  );
+  assert.ok(coursePcRear.every((h) => h.face === 'rear' && h.label.length > 0 && h.actionType.length > 0));
+
+  // Course Console rear hotspots
+  const courseConsoleRear = visibleCaseHotspots('rear', 'course', 'console');
+  assert.deepEqual(
+    courseConsoleRear.map((h) => h.id),
+    ['case-body', 'course-console-hdmi', 'course-console-dp', 'course-console-power']
+  );
+  assert.ok(courseConsoleRear.every((h) => h.face === 'rear' && h.label.length > 0 && h.actionType.length > 0));
+});

@@ -22,11 +22,14 @@ import {
   checkCompatibility,
   createProStudioState,
   evaluatePaste,
+  getHighlightedErrorCategories,
   isBuildComplete,
   runPostDiagnostics,
   scoreBuild,
   thermalReport,
+  type CoolerOrientationDeg,
   type PasteState,
+  type PsuOrientationDeg,
   type RearWiringState,
 } from '../src/domain/proStudio.ts';
 
@@ -412,4 +415,160 @@ test('runPostDiagnostics covers NO_POWER, POST_ERROR, NO_DISPLAY, THERMAL_THROTT
   assert.equal(bootRes.feedback.kind, 'ok');
   assert.equal(bootRes.state.lastPost?.booted, true);
   assert.equal(bootRes.state.lastPost?.stage, 'BOOT_OK');
+});
+
+test('getHighlightedErrorCategories maps compatibility and POST errors and returns [] on clean build', () => {
+  const base = demoBuildParts();
+  const paste = goodPaste(true, false);
+
+  // Clean booted build -> []
+  const cleanPost = runPostDiagnostics({ parts: base, paste, wiring: validWiring() });
+  assert.equal(cleanPost.booted, true);
+  assert.deepEqual(getHighlightedErrorCategories(base, cleanPost), []);
+
+  // Compatibility errors
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      { ...base, cpu: requirePart('cpu-amd-7800x3d'), motherboard: requirePart('mb-msi-b760-tomahawk') },
+      null
+    ).sort(),
+    ['cpu', 'motherboard']
+  );
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      { ...base, ram: requirePart('ram-kingston-ddr4-3200'), motherboard: requirePart('mb-asus-b650e-f') },
+      null
+    ).sort(),
+    ['motherboard', 'ram']
+  );
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      {
+        ...base,
+        case: requirePart('case-itx-cube'),
+        motherboard: requirePart('mb-asus-b650e-f'),
+        gpu: requirePart('gpu-nvidia-4060ti'),
+        cooler: requirePart(COMPACT_ITX_BUILD_IDS.cooler),
+      },
+      null
+    ).sort(),
+    ['case', 'motherboard']
+  );
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      {
+        ...base,
+        case: requirePart('case-itx-cube'),
+        motherboard: requirePart('mb-asus-b760i-itx'),
+        cpu: requirePart('cpu-intel-14600k'),
+        gpu: requirePart('gpu-nvidia-4070tis'),
+        cooler: requirePart(COMPACT_ITX_BUILD_IDS.cooler),
+      },
+      null
+    ).sort(),
+    ['case', 'gpu']
+  );
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      {
+        ...base,
+        case: requirePart('case-itx-cube'),
+        motherboard: requirePart('mb-asus-b760i-itx'),
+        cpu: requirePart('cpu-intel-14600k'),
+        gpu: requirePart('gpu-nvidia-4060ti'),
+        cooler: requirePart('cooler-noctua-nhd15'),
+      },
+      null
+    ).sort(),
+    ['case', 'cooler']
+  );
+  assert.deepEqual(
+    getHighlightedErrorCategories(
+      {
+        ...base,
+        motherboard: requirePart('mb-msi-b760-tomahawk'),
+        cpu: requirePart('cpu-intel-14900k'),
+        gpu: requirePart('gpu-nvidia-4090'),
+        psu: requirePart('psu-seasonic-gx650'),
+      },
+      null
+    ),
+    ['psu']
+  );
+
+  // Thermal POST errors (no-paste, stale-paste, thermal-throttle)
+  for (const badPaste of [null, goodPaste(true, true)]) {
+    const post = runPostDiagnostics({ parts: base, paste: badPaste, wiring: validWiring() });
+    assert.equal(post.stage, 'THERMAL_THROTTLE');
+    assert.deepEqual(getHighlightedErrorCategories(base, post).sort(), ['cooler', 'cpu']);
+  }
+
+  // Overheat without stale paste (cooler removed -> cpuTemp 97 >= 95 triggers thermal-throttle if missing-cooler not hit,
+  // or coolerDeg=180 + weak paste triggers thermal-throttle)
+  const weakPaste = { patternId: 'dot' as const, amountMl: 0, offsetCm: 3, pressed: true, stale: false };
+  const hotParts = {
+    ...base,
+    motherboard: requirePart('mb-msi-b760-tomahawk'),
+    cpu: requirePart('cpu-intel-14900k'),
+    cooler: requirePart(COMPACT_ITX_BUILD_IDS.cooler),
+  };
+  const hotPost = runPostDiagnostics({
+    parts: hotParts,
+    paste: weakPaste,
+    coolerDeg: 180,
+    wiring: validWiring(),
+  });
+  assert.equal(hotPost.stage, 'THERMAL_THROTTLE');
+  assert.ok(hotPost.errors.some((e) => e.code === 'thermal-throttle'));
+  assert.deepEqual(getHighlightedErrorCategories(hotParts, hotPost).sort(), ['cooler', 'cpu']);
+
+  // Display cable POST errors (none, motherboard with gpu, gpu without gpu)
+  const noCablePost = runPostDiagnostics({
+    parts: base,
+    paste,
+    wiring: { ...validWiring(), displayCableTarget: 'none' },
+  });
+  assert.deepEqual(getHighlightedErrorCategories(base, noCablePost).sort(), ['gpu', 'motherboard']);
+
+  const mbCablePost = runPostDiagnostics({
+    parts: base,
+    paste,
+    wiring: { ...validWiring(), displayCableTarget: 'motherboard' },
+  });
+  assert.deepEqual(getHighlightedErrorCategories(base, mbCablePost).sort(), ['gpu', 'motherboard']);
+
+  const partsNoGpu = { ...base };
+  delete partsNoGpu.gpu;
+  const noGpuCablePost = runPostDiagnostics({
+    parts: partsNoGpu,
+    paste,
+    wiring: { ...validWiring(), displayCableTarget: 'gpu' },
+  });
+  assert.ok(getHighlightedErrorCategories(partsNoGpu, noGpuCablePost).includes('gpu'));
+});
+
+test('set-cooler-orientation and set-psu-orientation reject invalid runtime degrees without throwing or mutating state', () => {
+  let state = createProStudioState(DEMO_BUILD_IDS);
+  state = applyProStudioAction(state, { type: 'set-cooler-orientation', degrees: 90 }).state;
+  state = applyProStudioAction(state, { type: 'set-psu-orientation', degrees: 180 }).state;
+  assert.equal(state.coolerDeg, 90);
+  assert.equal(state.psuDeg, 180);
+
+  for (const badCooler of [45, -90, Number.NaN, 'toString'] as unknown as CoolerOrientationDeg[]) {
+    const res = applyProStudioAction(state, {
+      type: 'set-cooler-orientation',
+      degrees: badCooler,
+    });
+    assert.equal(res.feedback.kind, 'error');
+    assert.equal(res.state.coolerDeg, 90);
+  }
+
+  for (const badPsu of [90, 270, Number.NaN, 'constructor'] as unknown as PsuOrientationDeg[]) {
+    const res = applyProStudioAction(state, {
+      type: 'set-psu-orientation',
+      degrees: badPsu,
+    });
+    assert.equal(res.feedback.kind, 'error');
+    assert.equal(res.state.psuDeg, 180);
+  }
 });
