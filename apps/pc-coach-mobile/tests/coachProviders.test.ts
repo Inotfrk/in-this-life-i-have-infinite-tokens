@@ -139,7 +139,7 @@ test('createCoach router switches kernels and shares one stats ledger', async ()
   assert.equal(coach.getStats().apiCalls, 2);
 });
 
-test('router only lists configured kernels and falls back for the unconfigured one', async () => {
+test('router always lists both kernels, flags unconfigured ones, and defaults to a configured kernel', async () => {
   const coach = createCoach({
     deepseek: { apiKey: '' },
     openai: {
@@ -154,8 +154,11 @@ test('router only lists configured kernels and falls back for the unconfigured o
   });
 
   assert.deepEqual(
-    coach.listProviders().map((option) => option.id),
-    ['openai']
+    coach.listProviders().map((option) => ({ id: option.id, configured: option.configured })),
+    [
+      { id: 'deepseek', configured: false },
+      { id: 'openai', configured: true },
+    ]
   );
   assert.equal(coach.getProvider(), 'openai');
   const online = await coach.ask(makeReq());
@@ -166,6 +169,7 @@ test('router only lists configured kernels and falls back for the unconfigured o
   const fallback = await coach.ask(makeReq({ prompt: '另一个问题' }));
   assert.equal(fallback.source, 'offline-fallback');
   assert.equal(fallback.provider, 'deepseek');
+  assert.equal(fallback.fallbackReason, 'missing-api-key');
 });
 
 test('model labels cover DeepSeek and Codex while keeping the legacy helper', () => {

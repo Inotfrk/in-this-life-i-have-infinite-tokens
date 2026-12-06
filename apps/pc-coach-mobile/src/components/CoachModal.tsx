@@ -130,6 +130,9 @@ export function CoachModal({
   const activeModel =
     response?.model ?? modelName ?? envModel ?? (isOpenAI ? 'gpt-5-codex' : 'deepseek-v4.1-flash');
   const activeModelLabel = getModelLabel(activeModel);
+  const activeProviderOption = providers?.find(
+    (option) => option.id === (providerId ?? providers[0]?.id)
+  );
 
   useEffect(() => {
     setResponse(null);
@@ -281,25 +284,31 @@ export function CoachModal({
             </Pressable>
           </View>
 
-          {/* Model kernel switch (DeepSeek / Codex) */}
-          {providers && providers.length > 1 ? (
+          {/* Model kernel switch (DeepSeek / Codex) — always visible so both kernels can be discovered */}
+          {providers && providers.length > 0 ? (
             <View style={[styles.providerRow, { borderBottomColor: palette.trayBg }]}>
               <Text style={[styles.providerLabel, { color: palette.mutedInk }]}>🧠 模型内核</Text>
               <View style={styles.providerChips}>
                 {providers.map((option) => {
                   const selected = (providerId ?? providers[0]?.id) === option.id;
+                  const ready = option.configured;
                   return (
                     <Pressable
                       key={option.id}
                       onPress={() => onSelectProvider?.(option.id)}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
-                      accessibilityLabel={`切换模型内核为 ${option.label}`}
+                      accessibilityLabel={
+                        ready
+                          ? `切换模型内核为 ${option.label}`
+                          : `切换模型内核为 ${option.label}（未配置 Key，将使用离线兜底）`
+                      }
                       style={({ pressed }) => [
                         styles.providerChip,
                         {
                           backgroundColor: selected ? palette.primary : palette.cardBg,
-                          borderColor: palette.ink,
+                          borderColor: ready ? palette.ink : palette.mutedInk,
+                          borderStyle: ready ? 'solid' : 'dashed',
                         },
                         pressed ? styles.btnPressed : null,
                       ]}
@@ -307,16 +316,25 @@ export function CoachModal({
                       <Text
                         style={[
                           styles.providerChipText,
-                          { color: selected ? palette.white : palette.ink },
+                          { color: selected ? palette.white : ready ? palette.ink : palette.mutedInk },
                         ]}
                       >
                         {option.label}
+                        {ready ? '' : ' · 未配 Key'}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
             </View>
+          ) : null}
+
+          {activeProviderOption && !activeProviderOption.configured ? (
+            <Text style={[styles.providerHint, { color: palette.mutedInk }]}>
+              {activeProviderOption.label} 还没配置 Key：在 apps/pc-coach-mobile/.env.local 里填对应
+              {activeProviderOption.id === 'openai' ? ' EXPO_PUBLIC_OPENAI_API_KEY' : ' EXPO_PUBLIC_DEEPSEEK_API_KEY'}
+              ，再执行 npx expo start -c 重启即可生效；现在提问会走离线百科兜底。
+            </Text>
           ) : null}
 
           <ScrollView
@@ -829,6 +847,12 @@ const styles = StyleSheet.create({
   providerChipText: {
     fontSize: CARTOON_TYPOGRAPHY.caption,
     fontWeight: '800',
+  },
+  providerHint: {
+    fontSize: CARTOON_TYPOGRAPHY.caption,
+    fontWeight: '600',
+    lineHeight: 19,
+    paddingTop: 8,
   },
   btnPressed: {
     transform: [{ translateY: 2 }],
