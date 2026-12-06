@@ -20,9 +20,12 @@
 ```bash
 cd apps/pc-coach-mobile
 
-# 1. 可选：配置 DeepSeek V4.1 flash（不配置也可完整使用离线 AI 教练兜底）
+# 1. 可选：配置 AI 内核（不配置也可完整使用离线 AI 教练兜底）
 cp .env.example .env.local
-# 用编辑器打开 .env.local，填入你的真实 EXPO_PUBLIC_DEEPSEEK_API_KEY
+# 用编辑器打开 .env.local：
+#   - DeepSeek：填 EXPO_PUBLIC_DEEPSEEK_API_KEY
+#   - Codex（OpenAI Responses API）：填 EXPO_PUBLIC_OPENAI_API_KEY
+#   - 用 EXPO_PUBLIC_AI_PROVIDER=deepseek|openai 指定默认内核
 # 注意：.env.local 已被 .gitignore 忽略，绝不要提交到 git！
 
 # 2. 安装 Expo SDK 52 内置兼容依赖
@@ -58,7 +61,7 @@ npx expo start
 | **三渲二 3D 交互增强** | 在 `硬 · 硬件` → `3渲2 装机工坊` 轻点机箱翻转，测试 `🏷️ 标签`、`💥 爆炸图`、`💡 提示`、`学习/练习模式` 与 `🚨 实时报错` | 机箱顺滑翻转 `0 ↔ π`；爆炸图展开并更新底部进度条；实时报错触发红色报警环与提示音 |
 | **SVG 矢量模式切换** | 点击舞台右上角模式切换至「卡通矢量模式（SVG）」 | 立即切为纯原生 `react-native-svg` 卡通视图，支持同样流畅的正面/背面点击 |
 | **POST 背面接线排障** | 故意把显示器线插到「主板 I/O」或关闭电源开关，点运行 POST | 准确报 `NO_DISPLAY` / `NO_POWER`；切回「独显口」+ 开电源开关后报 `BOOT_OK` |
-| **AI 教练与断网兜底** | 有网提问一次 → 拔掉 Key 或断网再提问 | 有网走 DeepSeek API 并缓存；无网/限流时无缝返回确定性中文教学回复，不崩溃 |
+| **AI 教练与断网兜底** | 有网提问一次 → 拔掉 Key 或断网再提问；弹窗顶部「🧠 模型内核」可在 `DeepSeek` / `Codex` 之间切换 | 有网走对应 API 并缓存；无网/限流时无缝返回确定性中文教学回复，不崩溃 |
 
 ---
 
@@ -70,6 +73,7 @@ npx expo start
    - `Cartoon3DStage` 内的 HTML 首帧 **<50ms** 直接以本地嵌入式 **3D 投影 Canvas2D 卡通引擎**渲染并支持点击翻转，同时可一键切至 **`react-native-svg`** 矢量视图，完全不依赖外网 CDN。
 3. **修改 `.env.local` 后 AI 教练没生效**：
    - Expo Metro 会缓存环境变量内联结果，修改 `.env.local` 后请执行 `npx expo start -c` 清缓存重启。
+   - 两个内核都配了 Key 时，弹窗顶部会同时出现两颗芯片；只配一个时只显示已配置的那颗。
 4. **只跑离线自动化测试（无需 `node_modules` 与真机）**：
    - 在仓库根目录执行：
      ```powershell

@@ -11,7 +11,7 @@
 | **统一 4 标签外壳与全局控制** | 全应用外壳 | `App.tsx`、`src/theme/cartoonTokens.ts`、`src/hooks/useKeyboardNav.ts`、`src/components/InventorDrawer.tsx` |
 | **学习中心（统一平台）** | `03-交互学习平台与运行框架` | `src/domain/platformRegistry.ts`、`src/screens/PlatformHubScreen.tsx` |
 | **硬件基础四课** | `01-硬件课程与装机模拟`（初级） | `src/domain/courseMachine.ts`、`src/domain/inventors.ts`、`src/screens/PreCourseScreen.tsx` |
-| **3渲2 装机工坊 + AI 教练** | `01`（专业进阶）+ DeepSeek | `src/domain/{catalog,proStudio,inventors}.ts`、`src/three/{caseFlip,toonSceneHtml}.ts`、`src/ai/deepseekCoach.ts`、`src/screens/ProStudioScreen.tsx` |
+| **3渲2 装机工坊 + AI 教练** | `01`（专业进阶）+ DeepSeek / Codex | `src/domain/{catalog,proStudio,inventors}.ts`、`src/three/{caseFlip,toonSceneHtml}.ts`、`src/ai/coach.ts`（`deepseekCoach.ts` 兼容转出）、`src/screens/ProStudioScreen.tsx` |
 | **软件课程与系统修复模拟** | `02-软件课程与系统修复模拟` | `src/domain/softwareCourse.ts`、`src/screens/SoftwareCourseScreen.tsx` |
 | **伪代码运行工具（试点语法）** | `04-伪代码运行工具` | `src/domain/pseudocodeEngine.ts`、`src/screens/PseudocodeLabScreen.tsx` |
 
@@ -64,7 +64,7 @@ npx.cmd expo start
 ### 已实测通过（Node.js `v24.22.3` + TypeScript `tsc --noEmit`）
 
 - **依赖与全量 TypeScript 编译**：`npm.cmd --prefix apps/pc-coach-mobile install`、`npm.cmd --prefix apps/pc-coach-mobile run typecheck`（覆盖 `App.tsx` 与全部 `.tsx`/`.ts`）及 `expo config --type public` 全部通过。
-- **一体化核心单测**：`apps/pc-coach-mobile/tests/*.test.ts` 共 **11 个离线测试套件**（覆盖 `platformRegistry`、`courseMachine`、`proStudio`、`inventors`、`softwareCourse`、`pseudocodeEngine`、`caseFlip`、`toonSceneHtml`、`deepseekCoach`、`expoConfig`、`adversarial`），具体通过用例计数以 `scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 与 `GATE_RESULT.md` 实测输出为准。
+- **一体化核心单测**：`apps/pc-coach-mobile/tests/*.test.ts` 共 **12 个离线测试套件**（覆盖 `platformRegistry`、`courseMachine`、`proStudio`、`inventors`、`softwareCourse`、`pseudocodeEngine`、`caseFlip`、`toonSceneHtml`、`coachProviders`、`deepseekCoach`、`expoConfig`、`adversarial`），具体通过用例计数以 `scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 与 `GATE_RESULT.md` 实测输出为准。
 - **密钥卫生与 Git**：仓库跟踪文件 `0` 处 `sk-` 密钥泄露；第三层合规分支 `inotfrk-Fairy-pc-coach-mobile` 已提交推送。
 
 ### 待真机实测项（未用桌面环境替代）
@@ -104,13 +104,13 @@ apps/pc-coach-mobile/
 │   │   ├── CartoonCard.tsx            # 卡通描边卡片（支持 Dark/Light）
 │   │   ├── MascotBanner.tsx           # 吉祥物「小机灵」双通道提示条（支持 Dark/Light）
 │   │   ├── Cartoon3DStage.tsx         # WebView 三渲二舞台 + SVG 矢量切换 + 底部进度条 + 💡提示 + 翻转 HUD + 触觉反馈
-│   │   ├── CoachModal.tsx             # AI 教练抽屉/弹窗（支持 Dark/Light）
-│   │   └── InventorDrawer.tsx         # 2D 虚拟发明家讲解抽屉 + DeepSeek 延伸提问
+│   │   ├── CoachModal.tsx             # AI 教练抽屉/弹窗（支持 Dark/Light + DeepSeek/Codex 内核切换）
+│   │   └── InventorDrawer.tsx         # 2D 虚拟发明家讲解抽屉 + AI 延伸提问（跟随当前内核）
 │   └── screens/
 │       ├── PlatformHubScreen.tsx      # 03 统一学习中心屏（硬/软/编快捷卡 + PI7 异常重试演示 + PI9 正反探针校验器）
 │       ├── PreCourseScreen.tsx        # 01 硬件基础 4 环节交互屏（含 PS5 翻转、USB-A/C、滑动+点击保养、发明家入口）
 │       ├── ProStudioScreen.tsx        # 01 3渲2 专业装机屏（学习/练习模式、标签、爆炸图、实时报错、右侧折叠步骤抽屉）
 │       ├── SoftwareCourseScreen.tsx   # 02 软件修复模拟屏（案例 A–F 可视化桌面/主机/WPS工具栏/多系统/黑白对比/正版甄别）
 │       └── PseudocodeLabScreen.tsx    # 04 伪代码运行工具屏（单文件代码未变化、脏重置确认、重命名/删除、AST 转译预览、快捷键）
-└── tests/                             # 11 个 Node 24 原生 TS 离线自动化测试套件
+└── tests/                             # 12 个 Node 24 原生 TS 离线自动化测试套件
 ```

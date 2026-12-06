@@ -10,11 +10,11 @@ import {
   View,
 } from 'react-native';
 import {
-  getDeepSeekModelLabel,
+  getModelLabel,
   offlineFallbackReply,
   type CoachRequest,
   type CoachResponse,
-} from '../ai/deepseekCoach.ts';
+} from '../ai/coach.ts';
 import {
   INVENTOR_PERSONAS,
   getInventorByTopic,
@@ -44,6 +44,7 @@ export interface InventorDrawerProps {
   visible: boolean;
   topic?: string;
   themeMode?: ThemeMode;
+  modelName?: string;
   coach: InventorCoachLike;
   onSelectTopic?: (topic: InventorTopicId) => void;
   onClose: () => void;
@@ -84,9 +85,9 @@ function getAnswerBadgeMeta(
   palette: Record<keyof typeof CARTOON_PALETTE, string>,
   model: string
 ): { label: string; icon: string; bg: string; fg: string } {
-  if (source === 'deepseek-api') {
+  if (source === 'deepseek-api' || source === 'openai-api') {
     return {
-      label: getDeepSeekModelLabel(model),
+      label: getModelLabel(model),
       icon: '✨',
       bg: palette.primary,
       fg: palette.white,
@@ -112,6 +113,7 @@ export function InventorDrawer({
   visible,
   topic = 'cpu',
   themeMode = 'light',
+  modelName,
   coach,
   onSelectTopic,
   onClose,
@@ -138,7 +140,7 @@ export function InventorDrawer({
     typeof process !== 'undefined' && process.env
       ? process.env.EXPO_PUBLIC_DEEPSEEK_MODEL
       : undefined;
-  const activeModel = activeResponse?.model ?? envModel ?? 'deepseek-v4.1-flash';
+  const activeModel = activeResponse?.model ?? modelName ?? envModel ?? 'deepseek-v4.1-flash';
   const answerBadge = activeResponse
     ? getAnswerBadgeMeta(activeResponse.source, palette, activeResponse.model)
     : null;
@@ -418,7 +420,7 @@ export function InventorDrawer({
                   ]}
                 >
                   <Text style={[styles.modelPillText, { color: palette.ink }]}>
-                    {getDeepSeekModelLabel(activeModel)}
+                    {getModelLabel(activeModel)}
                   </Text>
                 </View>
               </View>

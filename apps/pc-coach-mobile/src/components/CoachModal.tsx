@@ -10,12 +10,14 @@ import {
   View,
 } from 'react-native';
 import {
-  getDeepSeekModelLabel,
+  getModelLabel,
   offlineFallbackReply,
+  type CoachProviderId,
+  type CoachProviderOption,
   type CoachRequest,
   type CoachResponse,
   type CoachStats,
-} from '../ai/deepseekCoach.ts';
+} from '../ai/coach.ts';
 import {
   CARTOON_BORDER_WIDTH,
   CARTOON_HARD_SHADOW,
@@ -51,6 +53,9 @@ export interface CoachModalProps {
   onAsk?: (req: CoachRequest) => Promise<CoachResponse>;
   coach?: CoachClientLike;
   stats?: CoachStats;
+  providerId?: CoachProviderId;
+  providers?: readonly CoachProviderOption[];
+  onSelectProvider?: (providerId: CoachProviderId) => void;
 }
 
 export const COACH_QUICK_CHIPS: readonly { id: string; label: string; prompt: string }[] = [
@@ -70,9 +75,9 @@ function sourceBadgeMeta(
   bg: string;
   fg: string;
 } {
-  if (source === 'deepseek-api') {
+  if (source === 'deepseek-api' || source === 'openai-api') {
     return {
-      label: getDeepSeekModelLabel(model),
+      label: getModelLabel(model),
       icon: '✨',
       bg: palette.primary,
       fg: palette.white,
@@ -107,6 +112,9 @@ export function CoachModal({
   onAsk,
   coach,
   stats,
+  providerId,
+  providers,
+  onSelectProvider,
 }: CoachModalProps) {
   const palette = getCartoonPalette(themeMode);
   const [question, setQuestion] = useState<string>(initialPrompt);
@@ -114,12 +122,18 @@ export function CoachModal({
   const [response, setResponse] = useState<CoachResponse | null>(null);
   const [liveStats, setLiveStats] = useState<CoachStats | undefined>(stats ?? coach?.getStats?.());
 
+  const isOpenAI = providerId === 'openai';
   const envModel =
     typeof process !== 'undefined' && process.env
-      ? process.env.EXPO_PUBLIC_DEEPSEEK_MODEL
+      ? process.env[isOpenAI ? 'EXPO_PUBLIC_OPENAI_MODEL' : 'EXPO_PUBLIC_DEEPSEEK_MODEL']
       : undefined;
-  const activeModel = response?.model ?? modelName ?? envModel ?? 'deepseek-v4.1-flash';
-  const activeModelLabel = getDeepSeekModelLabel(activeModel);
+  const activeModel =
+    response?.model ?? modelName ?? envModel ?? (isOpenAI ? 'gpt-5-codex' : 'deepseek-v4.1-flash');
+  const activeModelLabel = getModelLabel(activeModel);
+
+  useEffect(() => {
+    setResponse(null);
+  }, [providerId]);
 
   useEffect(() => {
     if (visible && initialPrompt) {
@@ -266,6 +280,44 @@ export function CoachModal({
               <Text style={[styles.closeBtnText, { color: palette.ink }]}>✕ 关闭</Text>
             </Pressable>
           </View>
+
+          {/* Model kernel switch (DeepSeek / Codex) */}
+          {providers && providers.length > 1 ? (
+            <View style={[styles.providerRow, { borderBottomColor: palette.trayBg }]}>
+              <Text style={[styles.providerLabel, { color: palette.mutedInk }]}>🧠 模型内核</Text>
+              <View style={styles.providerChips}>
+                {providers.map((option) => {
+                  const selected = (providerId ?? providers[0]?.id) === option.id;
+                  return (
+                    <Pressable
+                      key={option.id}
+                      onPress={() => onSelectProvider?.(option.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`切换模型内核为 ${option.label}`}
+                      style={({ pressed }) => [
+                        styles.providerChip,
+                        {
+                          backgroundColor: selected ? palette.primary : palette.cardBg,
+                          borderColor: palette.ink,
+                        },
+                        pressed ? styles.btnPressed : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.providerChipText,
+                          { color: selected ? palette.white : palette.ink },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <ScrollView
             style={styles.bodyScroll}
@@ -749,6 +801,34 @@ const styles = StyleSheet.create({
     fontSize: CARTOON_TYPOGRAPHY.caption,
     fontWeight: '700',
     color: CARTOON_PALETTE.ink,
+  },
+  providerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 2,
+  },
+  providerLabel: {
+    fontSize: CARTOON_TYPOGRAPHY.caption,
+    fontWeight: '800',
+  },
+  providerChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  providerChip: {
+    minHeight: MIN_TAP_TARGET,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: CARTOON_RADIUS.pill,
+    borderWidth: 2,
+  },
+  providerChipText: {
+    fontSize: CARTOON_TYPOGRAPHY.caption,
+    fontWeight: '800',
   },
   btnPressed: {
     transform: [{ translateY: 2 }],

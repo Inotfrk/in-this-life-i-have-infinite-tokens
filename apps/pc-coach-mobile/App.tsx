@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  createDeepSeekCoach,
+  createCoach,
+  type CoachProviderId,
   type CoachStats,
-} from './src/ai/deepseekCoach.ts';
+} from './src/ai/coach.ts';
 import { CoachModal } from './src/components/CoachModal.tsx';
 import { InventorDrawer } from './src/components/InventorDrawer.tsx';
 import { type InventorTopicId } from './src/domain/inventors.ts';
@@ -89,7 +90,7 @@ export default function App() {
   const { width } = useWindowDimensions();
   const isCompact = width < 768;
 
-  const coach = useMemo(() => createDeepSeekCoach(), []);
+  const coach = useMemo(() => createCoach(), []);
   const [activeTab, setActiveTab] = useState<AppTab>('hub');
   const [hardwareSubMode, setHardwareSubMode] = useState<HardwareSubMode>('basic');
   const [platformSession, setPlatformSession] = useState<PlatformSessionState>(() =>
@@ -109,6 +110,8 @@ export default function App() {
   const [coachVisible, setCoachVisible] = useState<boolean>(false);
   const [coachContext, setCoachContext] = useState<CoachOpenPayload>(HUB_COACH_CONTEXT);
   const [coachStats, setCoachStats] = useState<CoachStats>(() => coach.getStats());
+  const [coachProvider, setCoachProvider] = useState<CoachProviderId>(() => coach.getProvider());
+  const coachProviders = useMemo(() => coach.listProviders(), [coach, coachProvider]);
 
   const [inventorVisible, setInventorVisible] = useState<boolean>(false);
   const [inventorTopic, setInventorTopic] = useState<InventorTopicId>('cpu');
@@ -120,6 +123,15 @@ export default function App() {
   const handleContextChange = useCallback((ctx: CoachOpenPayload) => {
     setCoachContext(ctx);
   }, []);
+
+  const handleSelectCoachProvider = useCallback(
+    (nextProvider: CoachProviderId) => {
+      coach.setProvider(nextProvider);
+      setCoachProvider(nextProvider);
+      setCoachStats(coach.getStats());
+    },
+    [coach]
+  );
 
   const dispatchPlatform = useCallback((action: PlatformAction) => {
     setPlatformSession((prev) => applyPlatformAction(prev, action));
@@ -880,6 +892,10 @@ export default function App() {
           initialPrompt={coachContext.initialPrompt}
           themeMode={themeMode}
           coach={coach}
+          modelName={coach.getActiveModel()}
+          providerId={coachProvider}
+          providers={coachProviders}
+          onSelectProvider={handleSelectCoachProvider}
           onAsk={async (req) => {
             const res = await coach.ask(req);
             setCoachStats(coach.getStats());
@@ -893,6 +909,7 @@ export default function App() {
           visible={inventorVisible}
           topic={inventorTopic}
           themeMode={themeMode}
+          modelName={coach.getActiveModel()}
           coach={coach}
           onSelectTopic={(nextTopic) => setInventorTopic(nextTopic)}
           onClose={() => setInventorVisible(false)}
