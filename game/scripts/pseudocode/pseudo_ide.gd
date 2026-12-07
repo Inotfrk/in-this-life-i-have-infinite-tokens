@@ -202,15 +202,15 @@ func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.name = "OuterMargin"
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	add_child(margin)
 
 	_main_vbox = VBoxContainer.new()
 	_main_vbox.name = "MainVBox"
-	_main_vbox.add_theme_constant_override("separation", 8)
+	_main_vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(_main_vbox)
 
 	# --- IdeToolbar (plan §2.2.6)
@@ -257,7 +257,7 @@ func _build_ui() -> void:
 	_file_sidebar.custom_minimum_size = Vector2(196, 0)
 	_body_split.add_child(_file_sidebar)
 	var sb_v := VBoxContainer.new()
-	sb_v.add_theme_constant_override("separation", 8)
+	sb_v.add_theme_constant_override("separation", 10)
 	_file_sidebar.add_child(sb_v)
 	var sb_title := UI.make_label("工作区文件", "caption", tk)
 	sb_v.add_child(sb_title)
@@ -291,6 +291,9 @@ func _build_ui() -> void:
 	_code_editor.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_code_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_editor.indent_automatic = true
+	_code_editor.draw_tabs = false
+	_code_editor.caret_blink = true
+	_code_editor.highlight_current_line = true
 	_code_editor.auto_brace_completion_enabled = true
 	_editor_console.add_child(_code_editor)
 
@@ -396,9 +399,20 @@ func _rebuild_file_list() -> void:
 	_file_buttons.clear()
 	var tk := _tk()
 	for fname in _file_order:
-		var b := UI.make_button(String(fname), Vector2(160, 44), "primary" if fname == _active_file else "ghost", tk)
+		var b := UI.make_button(String(fname), Vector2(160, 44), "ghost", tk)
 		b.name = "File_" + String(fname).replace(".", "_")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if fname == _active_file:
+			var asb := UI.make_style("ghost_normal", tk) as StyleBoxFlat
+			asb.bg_color = tk["accent_soft"] as Color
+			asb.border_color = tk["accent"] as Color
+			asb.border_width_left = 3
+			asb.set_corner_radius_all(10)
+			b.add_theme_stylebox_override("normal", asb)
+			b.add_theme_stylebox_override("hover", asb)
+			b.add_theme_stylebox_override("pressed", asb)
+			for ck in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+				b.add_theme_color_override(ck, tk["accent"] as Color)
 		b.pressed.connect(_load_file.bind(String(fname)))
 		_file_list.add_child(b)
 		_file_buttons[fname] = b
@@ -409,20 +423,28 @@ func _apply_theme() -> void:
 	if _backdrop != null:
 		_backdrop.color = tk["bg"] as Color
 	if _file_sidebar != null:
-		_file_sidebar.add_theme_stylebox_override("panel", UI.make_style("panel", tk))
+		_file_sidebar.add_theme_stylebox_override("panel", _soft_panel(tk, tk["surface_alt"] as Color, 18, 14))
 	if _console_panel != null:
-		_console_panel.add_theme_stylebox_override("panel", UI.make_style("panel", tk))
+		_console_panel.add_theme_stylebox_override("panel", _soft_panel(tk, tk["surface_alt"] as Color, 18, 14))
 	if _principle_slot != null:
-		_principle_slot.add_theme_stylebox_override("panel", UI.make_style("card", tk))
+		_principle_slot.add_theme_stylebox_override("panel", _soft_panel(tk, tk["surface"] as Color, 24, 22, true))
+	if _symbol_bar != null and _symbol_bar.get_parent() != null:
+		(_symbol_bar.get_parent() as PanelContainer).add_theme_stylebox_override("panel", _soft_panel(tk, tk["surface_alt"] as Color, 999, 5))
 	if _code_editor != null:
-		_code_editor.add_theme_stylebox_override("normal", UI.make_style("input", tk))
-		_code_editor.add_theme_stylebox_override("focus", UI.make_style("input_focus", tk))
+		var esb := _soft_panel(tk, tk["surface"] as Color, 18, 14)
+		_code_editor.add_theme_stylebox_override("normal", esb)
+		var efb := esb.duplicate() as StyleBoxFlat
+		efb.border_color = Color(tk["accent"] as Color, 0.55)
+		_code_editor.add_theme_stylebox_override("focus", efb)
 		_code_editor.add_theme_font_override("font", _font_mono())
 		_code_editor.add_theme_font_size_override("font_size", ThemeScript.SIZE_CODE)
+		_code_editor.add_theme_constant_override("line_spacing", 6)
 		_code_editor.add_theme_color_override("font_color", tk["ink"] as Color)
 		_code_editor.add_theme_color_override("caret_color", tk["accent"] as Color)
-		_code_editor.add_theme_color_override("line_number_color", tk["ink_muted"] as Color)
-		_code_editor.add_theme_color_override("background_color", tk["surface"] as Color)
+		_code_editor.add_theme_color_override("line_number_color", Color(tk["ink_muted"] as Color, 0.55))
+		_code_editor.add_theme_color_override("current_line_color", tk["accent_soft"] as Color)
+		_code_editor.add_theme_color_override("selection_color", Color(tk["accent"] as Color, 0.25))
+		_code_editor.add_theme_color_override("background_color", Color(0, 0, 0, 0))
 		_code_editor.syntax_highlighter = _make_highlighter(tk)
 	if _output_view != null:
 		_output_view.add_theme_font_override("normal_font", _font_mono())
@@ -441,13 +463,28 @@ func _apply_theme() -> void:
 	_rebuild_file_list()
 
 
+func _soft_panel(tk: Dictionary, bg: Color, radius: int, margin: int, shadow: bool = false) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = tk["border_subtle"] as Color
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(margin)
+	sb.anti_aliasing = true
+	if shadow:
+		sb.shadow_color = tk["shadow_soft"] as Color
+		sb.shadow_size = 24
+		sb.shadow_offset = Vector2(0, 8)
+	return sb
+
+
 func _make_highlighter(tk: Dictionary) -> CodeHighlighter:
 	var hl := CodeHighlighter.new()
 	hl.number_color = tk["warning"] as Color
-	hl.symbol_color = tk["ink_muted"] as Color
-	hl.function_color = tk["accent"] as Color
+	hl.symbol_color = Color(tk["ink_muted"] as Color, 0.9)
+	hl.function_color = (tk["accent"] as Color).lerp(tk["success"] as Color, 0.35)
 	hl.member_variable_color = tk["ink"] as Color
-	var kw_col := tk["accent"] as Color
+	var kw_col := (tk["accent"] as Color).lerp(tk["danger"] as Color, 0.3)
 	for kw in ["OUTPUT", "INPUT", "IF", "THEN", "ELSE", "ENDIF", "WHILE", "DO", "ENDWHILE", "FOR", "TO", "NEXT", "AND", "OR", "NOT", "MOD"]:
 		hl.add_keyword_color(kw, kw_col)
 	hl.add_color_region("\"", "\"", tk["success"] as Color)

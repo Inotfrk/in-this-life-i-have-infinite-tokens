@@ -326,14 +326,22 @@ func rebuild() -> void:
 	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(wall)
-	var glow := ColorRect.new()
+	var glow := TextureRect.new()
 	glow.name = "WallpaperGlow"
-	glow.color = Color(pal["wall2"] as Color, 0.55)
+	var wg := Gradient.new()
+	wg.set_color(0, Color(pal["wall2"] as Color, 0.95))
+	wg.set_color(1, Color(pal["wall2"] as Color, 0.0))
+	var wt := GradientTexture2D.new()
+	wt.gradient = wg
+	wt.fill = GradientTexture2D.FILL_RADIAL
+	wt.fill_from = Vector2(0.7, 0.18)
+	wt.fill_to = Vector2(1.25, 0.18)
+	wt.width = 256
+	wt.height = 256
+	glow.texture = wt
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glow.anchor_left = 0.35
-	glow.anchor_top = 0.0
-	glow.anchor_right = 1.0
-	glow.anchor_bottom = 0.55
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(glow)
 
 	var margin := MarginContainer.new()
@@ -389,7 +397,13 @@ func _icon_button(app: Dictionary, size: float, radius: int) -> Button:
 	var b := UI.make_button(String(app["glyph"]), Vector2(size, size), "secondary", _tk())
 	b.name = "Icon_" + String(app["id"])
 	var col := _tile_color(String(app["key"]))
-	b.add_theme_stylebox_override("normal", _flat(col, radius))
+	var nsb := _flat(col, radius)
+	nsb.border_color = Color(1, 1, 1, 0.22)
+	nsb.set_border_width_all(1)
+	nsb.shadow_color = Color(col.darkened(0.5), 0.28)
+	nsb.shadow_size = 8
+	nsb.shadow_offset = Vector2(0, 3)
+	b.add_theme_stylebox_override("normal", nsb)
 	b.add_theme_stylebox_override("hover", _flat(col.lightened(0.12), radius))
 	b.add_theme_stylebox_override("pressed", _flat(col.darkened(0.12), radius))
 	b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), radius, _tk()["select_ring"] as Color, 3))
@@ -476,6 +490,11 @@ func _build_dock(pal: Dictionary, tk: Dictionary) -> Control:
 			pill.add_theme_stylebox_override("panel", home)
 			pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(pill)
+	if os_skin != "windows":
+		var dsb := panel.get_theme_stylebox("panel") as StyleBoxFlat
+		dsb.shadow_color = Color(0, 0, 0, 0.14)
+		dsb.shadow_size = 16
+		dsb.shadow_offset = Vector2(0, 5)
 	panel.add_child(row)
 	return panel
 
@@ -523,9 +542,13 @@ func _build_window(pal: Dictionary, tk: Dictionary) -> void:
 	_window_panel.name = "AppWindow"
 	var radius := 10 if os_skin == "windows" else (28 if os_skin == "ios" else 24)
 	var sb := _flat(pal["win"] as Color, radius, pal["line"] as Color, 1, 16)
-	sb.shadow_color = Color(0, 0, 0, 0.22)
-	sb.shadow_size = 24
-	sb.shadow_offset = Vector2(0, 8)
+	sb.shadow_color = Color(0, 0, 0, 0.16)
+	sb.shadow_size = 36
+	sb.shadow_offset = Vector2(0, 14)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 20
 	_window_panel.add_theme_stylebox_override("panel", sb)
 	_window_panel.anchor_left = 0.5
 	_window_panel.anchor_right = 0.5
@@ -538,7 +561,7 @@ func _build_window(pal: Dictionary, tk: Dictionary) -> void:
 	add_child(_window_panel)
 	_window_body = VBoxContainer.new()
 	_window_body.name = "WindowBody"
-	_window_body.add_theme_constant_override("separation", 10)
+	_window_body.add_theme_constant_override("separation", 12)
 	_window_panel.add_child(_window_body)
 	if _window == "":
 		return
@@ -552,6 +575,10 @@ func _build_window(pal: Dictionary, tk: Dictionary) -> void:
 	close.pressed.connect(close_window)
 	head.add_child(close)
 	_window_body.add_child(head)
+	var hr := HSeparator.new()
+	hr.add_theme_stylebox_override("separator", _flat(pal["line"] as Color, 0, Color(0, 0, 0, 0), 0, 0))
+	hr.add_theme_constant_override("separation", 1)
+	_window_body.add_child(hr)
 	match _window:
 		"settings":
 			_content_settings(pal, tk)

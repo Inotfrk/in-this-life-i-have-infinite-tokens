@@ -260,7 +260,7 @@ func _build_os_gate() -> void:
 
 	var mv := VBoxContainer.new()
 	mv.name = "GateVBox"
-	mv.add_theme_constant_override("separation", 16)
+	mv.add_theme_constant_override("separation", 20)
 	_os_gate_modal.add_child(mv)
 
 	var title := UI.make_label("选择你熟悉的设备系统", "title", tk)
@@ -279,7 +279,13 @@ func _build_os_gate() -> void:
 	for ch in OS_CHOICES:
 		var card := PanelContainer.new()
 		card.name = "OsCard_" + String(ch["id"])
-		card.add_theme_stylebox_override("panel", UI.make_style("panel", tk))
+		var csb := UI.make_style("panel", tk) as StyleBoxFlat
+		csb.set_corner_radius_all(22)
+		csb.set_content_margin_all(18)
+		csb.bg_color = tk["surface_alt"] as Color
+		csb.border_color = Color(ch["color"] as Color, 0.35)
+		csb.set_border_width_all(1)
+		card.add_theme_stylebox_override("panel", csb)
 		card.custom_minimum_size = Vector2(204, 210)
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 10)
@@ -310,13 +316,13 @@ func _rebuild_chrome_styles() -> void:
 	if _bezel != null:
 		var bezel_sb := StyleBoxFlat.new()
 		bezel_sb.bg_color = tk["surface"] as Color
-		bezel_sb.border_color = tk["border_strong"] as Color
-		bezel_sb.set_border_width_all(2)
-		bezel_sb.set_corner_radius_all(22)
+		bezel_sb.border_color = tk["border_subtle"] as Color
+		bezel_sb.set_border_width_all(1)
+		bezel_sb.set_corner_radius_all(30)
 		bezel_sb.set_content_margin_all(10)
 		bezel_sb.shadow_color = tk.get("shadow_soft", Color(0, 0, 0, 0.12)) as Color
-		bezel_sb.shadow_size = 16
-		bezel_sb.shadow_offset = Vector2(0, 6)
+		bezel_sb.shadow_size = 32
+		bezel_sb.shadow_offset = Vector2(0, 12)
 		_bezel.add_theme_stylebox_override("panel", bezel_sb)
 	if _os_gate_scrim != null:
 		_os_gate_scrim.color = tk.get("overlay_scrim", Color(0, 0, 0, 0.45)) as Color
