@@ -459,7 +459,9 @@ SoftwareWorkspace : Control  [scripts/software/software_workspace.gd]  {anchors_
 
 `virtual_desktop.tscn` 内部包含：`Wallpaper : ColorRect`、`DesktopGrid : GridContainer`（图标 ≥ `64×64`）、`TaskbarOrDock : HBoxContainer`（按 OS 皮肤置底或置顶状态栏）、`AppWindow : PanelContainer`（复用为模拟设置/商店/浏览器搜索/文档编辑器/回收站/只读终端/蓝屏开机修复向导）、`TouchShortcutBar : HBoxContainer`（触屏快捷键面板，如 `Ctrl+Z`、`Ctrl+S`，`SW-04`）。
 
-#### 2.2.6 `scenes/pseudocode/pseudo_ide.tscn`（`CD-01..08`）
+#### 2.2.6 `scenes/pseudocode/pseudo_ide.tscn`（`CD-01..08`，初版原型；重构扩充至 `CD-01..12`）
+
+> **重构升级说明**：本小节下方节点树（扁平 `FileList`、`IdeToolbar` 与占位 `PrincipleSlot`）**仅为初版原型设计**。后续重构已升级并统一以 [PSEUDOCODE_IDE_REDESIGN_SPEC.md](PSEUDOCODE_IDE_REDESIGN_SPEC.md) 中的 **VS Code 风格双根/分屏工作区（Activity Bar + `我的工作区`/`伪代码学习` 双根 `Tree` + `HSplitContainer` 左学右写分屏 + 课旁自建 `.psc` + 多分页底部面板 + `WorkspaceShell` 右缘 rail 去重 + 软键盘避让）+ 官方剑桥 0478/9618 伪代码规范** 为准。
 
 ```text
 PseudoIde : Control  [scripts/pseudocode/pseudo_ide.gd]  {anchors_preset=15}
@@ -1025,7 +1027,9 @@ func get_os_state() -> Dictionary
 
 ---
 
-### 4.5 伪代码板块契约（`CD-01..08`，对齐 WPS 04 试点语法）
+### 4.5 伪代码板块契约（`CD-01..08`，初版原型；重构扩充至 `CD-01..12`）
+
+> **重构升级说明**：本小节（原 WPS 04 `#` 注释与极简子集契约）**仅为初版原型设计**，经实测审计已确认存在多项语法与防旁路缺陷。后续重构已升级并统一以 [PSEUDOCODE_IDE_REDESIGN_SPEC.md](PSEUDOCODE_IDE_REDESIGN_SPEC.md) 中的 **VS Code 风格双根/分屏工作区 + 官方剑桥 0478（2026–2028 默认）/ 9618（2027–2029 可选）伪代码规范**（`//` 注释、`←`/`<-` 兼容、完整声明/数组/分支/循环/子程序/文件操作与内置函数、交互式 `INPUT`、Trace Table、Array Grid 及防旁路门控）为准；本节原有的安全白名单（禁止 `Expression` / `OS.execute`）、分帧步进（`start_stepped` / `tick_budget` / `cancel`）与资源上限原则继续保留并升级执行。
 
 **严格白名单 AST 解释器，禁止 `Expression` / `eval` / `OS.execute` / 真实文件读写**。
 
