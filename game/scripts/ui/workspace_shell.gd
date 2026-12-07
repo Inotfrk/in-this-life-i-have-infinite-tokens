@@ -125,6 +125,8 @@ func mount_content(scene_path: String) -> Node:
 	if _content_host == null:
 		return null
 	if _mounted_node != null and is_instance_valid(_mounted_node):
+		if _mounted_node.has_method("unbind_shell"):
+			_mounted_node.call("unbind_shell")
 		_content_host.remove_child(_mounted_node)
 		_mounted_node.queue_free()
 		_mounted_node = null
@@ -227,6 +229,11 @@ func _mount_current_module() -> void:
 	var mid: String = AppRouter.current_module()
 	if mid == "":
 		return
+	var safe_area := get_node_or_null("SafeAreaRoot")
+	if safe_area != null:
+		safe_area.set("avoid_virtual_keyboard", mid == "pseudocode")
+		if safe_area.has_method("refresh"):
+			safe_area.call("refresh")
 	var scene_path: String = String(MODULE_SCENES.get(mid, ""))
 	if scene_path != "" and ResourceLoader.exists(scene_path):
 		var child: Node = mount_content(scene_path)

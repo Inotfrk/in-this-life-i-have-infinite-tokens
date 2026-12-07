@@ -163,58 +163,94 @@ func _run_tests() -> void:
 	var pi := PseudoScene.instantiate() as Control
 	root.add_child(pi)
 	_check(pi != null, "pseudo_ide instantiated")
+	if pi != null and pi.has_method("use_vfs_memory_only"):
+		pi.call("use_vfs_memory_only", true)
 	_check_touch_targets(pi, "PseudoIde")
 
 	var out_view := pi.find_child("OutputView", true, false) as RichTextLabel
 	_check(out_view != null and not out_view.bbcode_enabled, "PseudoIde OutputView.bbcode_enabled == false")
 
 	var sym_bar := pi.find_child("SymbolBar", true, false)
-	_check(sym_bar != null and sym_bar.get_child_count() == 8, "PseudoIde SymbolBar has 8 keys")
-	for sk in sym_bar.get_children():
-		var sb := sk as Button
-		_check(sb.custom_minimum_size.x >= 48.0 and sb.custom_minimum_size.y >= 44.0,
-			"Symbol key %s >= 48x44" % sb.name)
+	_check(sym_bar == null, "PseudoIde has no permanent SymbolBar (keyboard-first)")
 
-	var file_loop := pi.find_child("File_02_loop_psc", true, false) as Button
-	_check(file_loop != null, "PseudoIde has 02_loop.psc")
-	if file_loop != null:
-		file_loop.pressed.emit()
+	var ed := pi.find_child("CodeEditor", true, false) as CodeEdit
+	_check(ed != null and ed.text.strip_edges().length() > 0 and ed.text.contains("DECLARE"),
+		"PseudoIde starts with non-empty playground.psc")
+
 	var run_btn := pi.find_child("RunBtn", true, false) as Button
 	if run_btn != null:
 		run_btn.pressed.emit()
-	_check(out_view != null and out_view.text.contains("15"), "PseudoIde runs 02_loop.psc safely -> 15")
+		for _f in range(20):
+			if not bool(pi.get("_running")):
+				break
+			await process_frame
+	_check(out_view != null and out_view.text.contains("15"), "PseudoIde runs default playground.psc -> 15")
 
-	# Test SymbolBar insertion + syntax error jump button
-	var ed := pi.find_child("CodeEditor", true, false) as CodeEdit
+	_check(bool(pi.call("open_file", "workspace", "examples/hello.psc")), "PseudoIde opens workspace examples/hello.psc")
+	if run_btn != null:
+		run_btn.pressed.emit()
+		for _f in range(20):
+			if not bool(pi.get("_running")):
+				break
+			await process_frame
+	_check(out_view != null and out_view.text.contains("15"), "PseudoIde runs examples/hello.psc -> 15")
+
+	# Split Learn/Code & PrincipleLab
+	var left_aux := pi.find_child("LeftAuxPane", true, false) as Control
+	var lesson_pane := pi.find_child("LessonPane", true, false) as Control
+	var ed_console := pi.find_child("EditorAndConsole", true, false) as Control
+	var split_btn := pi.find_child("SplitToggleBtn", true, false) as Button
+	_check(left_aux != null and not left_aux.visible, "LeftAuxPane starts hidden in workspace mode")
+	if split_btn != null:
+		split_btn.pressed.emit()
+	_check(left_aux != null and left_aux.visible, "SplitToggleBtn opens LeftAuxPane")
+	_check(lesson_pane != null and lesson_pane.visible, "LessonPane visible in split learn mode")
+	_check(ed_console != null and ed_console.visible, "EditorAndConsole remains visible in split mode")
+
+	var pslot := pi.find_child("PrincipleSlot", true, false) as Control
+	var act_principle := pi.find_child("ActPrinciplesBtn", true, false) as Button
+	_check(pslot != null and not pslot.visible, "PrincipleSlot starts hidden")
+	if act_principle != null and pslot != null:
+		act_principle.pressed.emit()
+		_check(pslot.visible, "PrincipleSlot toggles visible via ActPrinciplesBtn")
+		act_principle.pressed.emit()
+		_check(not pslot.visible, "PrincipleSlot toggles hidden via ActPrinciplesBtn")
+
+	# Syntax error jump button + ProblemsPane item
 	var jump_btn := pi.find_child("ErrorJumpBtn", true, false) as Button
 	if ed != null and run_btn != null and jump_btn != null:
-		var sym_arrow := pi.find_child("Sym_<-", true, false) as Button
-		if sym_arrow != null:
-			var before_len := ed.text.length()
-			sym_arrow.pressed.emit()
-			_check(ed.text.length() > before_len, "SymbolBar inserts <- into CodeEditor")
 		ed.text = "x <- 1\nBADLINE ???\n"
 		run_btn.pressed.emit()
+		for _f in range(10):
+			if not bool(pi.get("_running")):
+				break
+			await process_frame
 		_check(not jump_btn.disabled, "ErrorJumpBtn enabled on syntax error")
 		jump_btn.pressed.emit()
 		_check(ed.get_caret_line() == 1, "ErrorJumpBtn jumps caret to error line 1")
+		var prob_btn := pi.find_child("ProblemItem_0", true, false) as Button
+		_check(prob_btn != null, "ProblemsPane lists ProblemItem_0")
+		if prob_btn != null:
+			ed.set_caret_line(0)
+			prob_btn.pressed.emit()
+			_check(ed.get_caret_line() == 1, "ProblemItem_0 jumps caret to error line 1")
 		var reset_btn := pi.find_child("ResetBtn", true, false) as Button
 		if reset_btn != null:
 			reset_btn.pressed.emit()
-
-	var mode_btn := pi.find_child("ModeTabBtn", true, false) as Button
-	var pslot := pi.find_child("PrincipleSlot", true, false) as Control
-	_check(pslot != null and not pslot.visible, "PrincipleSlot starts hidden")
-	if mode_btn != null and pslot != null:
-		mode_btn.pressed.emit()
-		_check(pslot.visible, "PrincipleSlot toggles visible")
-		mode_btn.pressed.emit()
 
 	var mock_pi := MockShell.new()
 	root.add_child(mock_pi)
 	pi.call("bind_shell", mock_pi)
 	_check(mock_pi.rail_items.size() == 4, "PseudoIde bind_shell populates 4 rail items")
-	_check(absf(mock_pi.progress_val - 1.0) < 0.001, "PseudoIde reports progress 1.0 after valid run")
+	pi.call("open_lesson", "01-基础与变量/01_variables.lesson")
+	if ed != null and run_btn != null:
+		ed.text = "// lesson 1 solved\nCONSTANT PASS_MARK <- 60\nDECLARE baseScore : INTEGER\nDECLARE bonus : INTEGER\nDECLARE totalScore : INTEGER\nbaseScore <- 75\nbonus <- 20\ntotalScore <- baseScore + bonus\nOUTPUT \"Pass Mark: \", PASS_MARK\nOUTPUT \"Total: \", totalScore\n"
+		run_btn.pressed.emit()
+		for _f in range(20):
+			if not bool(pi.get("_running")):
+				break
+			await process_frame
+	_check(absf(mock_pi.progress_val - 1.0) < 0.001, "PseudoIde reports progress 1.0 after valid lesson completion")
 	pi.call("bind_shell", null)
 
 	# 5. Theme switching resilience across all 4 scenes

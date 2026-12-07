@@ -113,7 +113,7 @@
 
 ### 2.3 VS Code 风格 UI 组件映射与去重约束
 
-全部控件严格遵循 [PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md) 第 6 节的 **Warm Paper（暖纸日间 `#FAF5E8`） / Soft Graphite（柔和石墨夜间 `#1C1F26`）** 双主题 Token，以及 **iPad 触控热区 ≥44×44 pt/px**（符号键 ≥48×44）和 `SafeAreaRoot` 安全区/软键盘避让规则：
+全部控件严格遵循 [PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md) 第 6 节的 **Warm Paper（暖纸日间 `#FAF5E8`） / Soft Graphite（柔和石墨夜间 `#1C1F26`）** 双主题 Token，以及 **iPad 触控热区 ≥44×44 pt/px** 和 `SafeAreaRoot` 安全区/软键盘避让规则：
 
 | VS Code 概念组件 | Godot 4.6 节点与脚本映射 | 职责与触屏/无障碍规范 |
 |---|---|---|
@@ -122,7 +122,7 @@
 | **Editor Header & Tab Bar** | `VBoxContainer`（`TabBarRow` + `BreadcrumbRow` + `ToolbarRow`） | 展示打开的标签页、未保存圆点、面包屑路径；右侧放置**唯一一组**编译控制按钮：`运行`、`停止`、`清空`、`重置`、`课纲切换（0478 / 9618）`、`分屏开关`、`中/EN`。 |
 | **Code Editor** | `CodeEdit`（`gutters_draw_line_numbers = true`） | 绑定课纲驱动的 `CodeHighlighter`（动态区分 `0478`/`9618` 关键字）；支持出错行与列高亮/书签标记；点击/长按光标所在关键字可唤起悬浮语法提示卡片并联动 `NarratorLayer.set_target("cd.syntax.<kw>")`。 |
 | **Bottom Panel** | `TabContainer`（或分段按钮 + 内容区，置于 `VSplitContainer` 下部） | 5 个分页标签（Tab 按钮高度 ≥44px）：① **`输出 Output`**（`bbcode_enabled=false` 纯文本流 + **内联交互式 `INPUT` 输入条**，遇到 `INPUT` 语句时高亮提示并等待用户输入后继续执行）；② **`问题 Problems`**（错误列表含 `line:col` 与错误码，点击直接跳转并聚焦 `CodeEdit` 对应行列）；③ **`追踪表 Trace Table`**（记录每步/关键变量取值变化序列，支持横向滚动与清空）；④ **`虚拟文件 Virtual Files`**（直观查看与编辑 `user://` 沙盒内 `.txt` 文件内容与 `OPENFILE` 读写结果）；⑤ **`数组视图 Array Grid`**（1D/2D `ARRAY[l1:u1, l2:u2]` 下标表头与单元格值矩阵，高亮最近修改单元）。 |
-| **iPad Touch Symbol Bar** | 底部 `ScrollContainer` + `HBoxContainer`（按钮 ≥ `48×44`） | 收录高频伪代码符号：`←`、`<-`、`<>`、`<=`、`>=`、`:`、`[`、`]`、`"`、`'`、`(`、`)`、`&`、`缩进（4/3空格）`；点击仅在光标处插入对应字符，**绝不自动补全整行答案**（`CD-05`）。 |
+| **键盘主路径与软键盘避让（Requirement #3 / `CD-05`）** | `CodeEdit` 直接键盘输入 + `SafeAreaRoot.avoid_virtual_keyboard = true` | **移除常驻底部 `SymbolBar`**，避免挤压编辑区与控制台空间；以**直接键盘输入**作为唯一主路径输入 `<-`、`<>`、`<=`、`>=`、`:`、`[`、`]`、`"`、`'`、`(`、`)`、`&` 与缩进（词法器同时兼容粘贴的 Unicode `←`），**绝不自动补全整行答案**。 |
 | **Status Bar** | 底部细条 `HBoxContainer`（高 `32–36px`） | 显示当前课纲模式 pill（`IGCSE 0478` / `A-Level 9618`，可点击切换，在 `CD-07` 指定挑战关卡可锁定）、当前光标 `Ln X, Col Y`、界面/报错语言 `中文 / EN`、运行状态（`就绪 / 运行中 / 已停止 / 出错`）。 |
 
 #### 与 `WorkspaceShell` 的去重与共存约束（解决实测 #13 缺陷）
@@ -130,7 +130,7 @@
 1. **禁止两组重复的运行/清空/重置按钮**：IDE 内核操作（`运行 / 停止 / 清空 / 重置 / 课纲 / 中英`）**统一收口于 IDE 顶部控制条**。当 `WorkspaceShell` 挂载 `pseudo_ide.tscn` 时：
    - `WorkspaceShell` 的右缘 `RailPanel` 仅保留**模块级全局导航/快捷入口**（例如：`切换模块教程章节 / 打开语法速查 / 切换原理动画 / 触发当前课提示灯泡`），**不再出现第二组「1 运行代码 / 3 清空输出 / 4 重置示例」按钮**；
    - 或者在 `编 Code` 视图下由 `WorkspaceShell` 自动将 `RailPanel` 设为默认折叠且精简其条目，避免与 IDE 左侧 Activity Bar / Primary Side Bar 造成视觉拥挤与操作冗余。
-2. **软键盘避让**：`WorkspaceShell`（或独立入口）上的 `SafeAreaRoot.avoid_virtual_keyboard` 在进入 `pseudo_ide` 时必须置为 `true`；同时 `pseudo_ide.gd` 监听 `DisplayServer.virtual_keyboard_get_height()` 变化，确保软键盘弹出时 `SymbolBar` 与 `CodeEdit` 光标所在行自动上抬至可视区域且不遮挡 `运行 / 停止` 按钮。
+2. **软键盘避让**：`WorkspaceShell`（或独立入口）上的 `SafeAreaRoot.avoid_virtual_keyboard` 在进入 `pseudo_ide` 时必须置为 `true`；同时 `pseudo_ide.gd` 监听 `DisplayServer.virtual_keyboard_get_height()` 变化，确保软键盘弹出时 `CodeEdit` 光标所在行自动上抬至可视区域且不遮挡 `运行 / 停止` 按钮。
 3. **非阻断式原理动画（`CD-08`）**：`PrincipleSlot`（CPU `FDE` 与 `TLS` 握手交互演示）集成到**右侧/左侧分屏视图或 Activity Bar 的独立视图**中，不再粗暴把 `EditorAndConsole.visible` 设为 `false` 导致无法对照代码学习。
 
 ---
@@ -167,7 +167,7 @@
 2. **大小写规范**：
    - 关键字与内置函数名**全大写**（`IF`, `THEN`, `ELSE`, `ENDIF`, `OUTPUT`, `INTEGER`, `LENGTH` 等）；小写关键字在严格模式下报错并给出明确的大写纠正建议（如“关键字请使用大写 `IF`”）。
    - 标识符遵循 `[A-Za-z][A-Za-z0-9_]*`（推荐 PascalCase / camelCase，如 `StudentScore`、`totalSum`）。
-3. **赋值符号**：**标准符号为 Unicode `←`**，同时**原生兼容 ASCII `<-` 输入**（词法器等价识别为 `TOKEN_ASSIGN`，触屏符号栏同时提供 `←` 与 `<-` 快捷按钮，并支持可选格式化规范化显示）。
+3. **赋值符号与运算符输入（Requirement #3）**：**键盘直接输入 ASCII `<-`、`<>`、`<=`、`>=`、`:`、`[`、`]`、`"`、`'`、`(`、`)`、`&` 为官方主输入方式**（已在编辑器内去掉冗余的常驻底部 `SymbolBar`），同时**词法器原生兼容粘贴的 Unicode `←`**（两者等价识别为 `TOKEN_ASSIGN`）。
 4. **字面量**：
    - `STRING`：双引号包围 `"..."`（支持 Unicode/中文/空格/`//`，支持基础转义或明确报错）。
    - `CHAR`：单引号包围单字符 `'A'`（空字符或超过 1 字符在词法/类型检查阶段报错）。
@@ -258,7 +258,7 @@
 
 | `abloom25/PseudocodeEditor` 启发能力 | 本项目 Godot 4.6 洁净室设计映射 |
 |---|---|
-| **单课纲切换（`0478` / `9618`）驱动全局** | 状态栏/顶栏切换 `IGCSE 0478` / `A-Level 9618`，联动同步驱动 `CodeHighlighter`、`SymbolBar`、语法校验规则、`.lesson` 参考语法卡，并在 `CD-07` 指定关卡锁定目标课纲。 |
+| **单课纲切换（`0478` / `9618`）驱动全局** | 状态栏/顶栏切换 `IGCSE 0478` / `A-Level 9618`，联动同步驱动 `CodeHighlighter`、语法校验规则、`.lesson` 参考语法卡，并在 `CD-07` 指定关卡锁定目标课纲。 |
 | **内联交互式 `INPUT` 控制台** | 解释器状态机新增 `waiting_input` 状态；运行遇到 `INPUT` 时暂停步进并在底部 `Output` 面板激活内联输入条，输入回车后写回目标变量并恢复步进。 |
 | **变量追踪表（Trace Table）** | 解释器在执行每条语句时记录精简步进快照（行号 + 变化变量 + 输出），在底部 `Trace` 分页渲染可横向滚动的表格（受步数与行数上限保护）。 |
 | **1D / 2D 数组网格视图（Array Grid）** | 在 `Trace` 或独立 `Array Grid` 分页中将 `ARRAY[l:u]` / `ARRAY[l1:u1, l2:u2]` 渲染为带真实上下界表头的二维网格，并高亮最近一次写入的单元格。 |
@@ -306,6 +306,6 @@
 | 阶段 | 目标与主要交付物 | 核心验收口径（未执行前均标「待实现 / 未验证」） |
 |---|---|---|
 | **M3-A：剑桥词法/语法/步进解释器重构** | 原创洁净室实现 `PseudoLexer`、`PseudoParser`、`PseudoInterpreter`（含 `waiting_input` 与 `TraceCollector`）、`PseudoBuiltins`、`PseudoErrors`（中英+列号）、`PseudoVfs`（含 `user://` 持久化与防穿越）。 | 新增全面无头单元测试覆盖：第 1 节 13 项缺陷全部转为 **PASS**；`0478` 与 `9618` 差异对照用例全绿；死循环、除零、数组越界、`//` 引号、字符串比较、`INPUT` 挂起恢复、`OUTPUT_LIMIT` 截断、`Expression`/`OS.execute` 零调用静态扫描全绿。 |
-| **M3-B：VS Code 双根外壳与分屏布局重构** | 重构 `pseudo_ide.tscn` 与 `pseudo_ide.gd`：Activity Bar、双根 `Tree`（`我的工作区` + `伪代码学习` 课旁建文件）、多标签 Editor Tab Bar、`HSplitContainer` 左学右写分屏、Bottom Panel 5 分页（Output/Problems/Trace/Virtual Files/Array Grid）、iPad 符号栏、Status Bar；精简 `WorkspaceShell` 右缘 rail 去重；开启 `SafeAreaRoot.avoid_virtual_keyboard = true`。 | 无头场景实例化与交互单测：启动不清空 `01_hello.psc`；`我的工作区` 建文件夹/改名/删文件后重载仍在；`伪代码学习` 章节旁可建/改/删 `.psc` 而 `.lesson` 只读受保护；点击 `.lesson` 自动分屏；`StopBtn` 在运行中可立即中止；按钮尺寸均 `>= 44×44`；软键盘模拟高度下符号栏与编辑行不被遮挡。 |
-| **M3-C：剑桥课程包、`CD-07` 关卡断言与 `cd.*` 讲解接入** | 制作 `res://data/pseudocode_lessons/` 7 大章节 `.lesson` 与官方示例库；完善每课确定性通关断言（`CD-07`）；补齐 `cd.*` 全部关键字/报错/原理节点离线讲解词条并双向绑定 `NarratorLayer`；把 `PrincipleSlot`（FDE/TLS）接入分屏/Activity Bar 交互化。 | 无头防旁路测试：未改源码/空代码/报错/仅翻看课程或动画时 `is_completed() == false`；按任务修改并运行正确输出后 `is_completed() == true`；断网下全部 `cd.*` 词条返回非空离线文本；EN 模式下输出区/问题面板/符号栏/状态栏无残留硬编码中文。 |
+| **M3-B：VS Code 双根外壳与分屏布局重构** | 重构 `pseudo_ide.tscn` 与 `pseudo_ide.gd`：Activity Bar、双根 `Tree`（`我的工作区` + `伪代码学习` 课旁建文件）、多标签 Editor Tab Bar、`HSplitContainer` 左学右写分屏、Bottom Panel 5 分页（Output/Problems/Trace/Virtual Files/Array Grid）、Status Bar；移除常驻底部 `SymbolBar`（Requirement #3：直接键盘输入 `<-`/`<>`/`<=`/`>=` 等符号）；精简 `WorkspaceShell` 右缘 rail 去重；开启 `SafeAreaRoot.avoid_virtual_keyboard = true`。 | 无头场景实例化与交互单测：启动不清空 `01_hello.psc`；`我的工作区` 建文件夹/改名/删文件后重载仍在；`伪代码学习` 章节旁可建/改/删 `.psc` 而 `.lesson` 只读受保护；点击 `.lesson` 自动分屏；`StopBtn` 在运行中可立即中止；按钮尺寸均 `>= 44×44`；无常驻底部 `SymbolBar`，软键盘模拟高度下编辑行与运行/停止按钮不被遮挡。 |
+| **M3-C：剑桥课程包、`CD-07` 关卡断言与 `cd.*` 讲解接入** | 制作 `res://data/pseudocode_lessons.json` 7 大章节 `.lesson` 与官方示例库；完善每课确定性通关断言（`CD-07`）；补齐 `cd.*` 全部关键字/报错/原理节点离线讲解词条并双向绑定 `NarratorLayer`；把 `PrincipleSlot`（FDE/TLS）接入分屏/Activity Bar 交互化。 | 无头防旁路测试：未改源码/空代码/报错/仅翻看课程或动画时 `is_completed() == false`；按任务修改并运行正确输出后 `is_completed() == true`；断网下全部 `cd.*` 词条返回非空离线文本；EN 模式下输出区/问题面板/状态栏无残留硬编码中文。 |
 | **M3-D：全量无头回归、GPU 视觉验图与真机声明** | 更新并跑通 `game/tests/run_all.gd`、`no_bypass.gd`、`smoke_scenes.gd`；Windows `forward_plus` 与 `mobile` 渲染器在 1024×768、768×1024、1280×720 下截屏查验暖纸/石墨双主题无遮挡。 | **诚实声明**：Windows 无头单测与 GPU 截屏完成后，实体 iPad（Metal + 真实系统软键盘弹起 + 触屏拖拽）表现**在真机实测留证前仍严格标为「未验证」**。 |

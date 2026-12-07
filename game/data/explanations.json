@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "entries": {
+    "hw.overview": {
+      "title": "整机与硬件总览",
+      "persona_id": "von_neumann",
+      "offline_text": "一台电脑就像协同工作的团队：CPU 负责取指与运算，主板把所有部件与供电连成一体，内存暂存运行中的数据，硬盘负责长期保存资料，电源与散热保证稳定运行。点按任意配件即可实时切换讲解。",
+      "safety_note": "本应用为教学模拟，不代表真实硬件兼容性；真实装机前请务必断电并核对官方说明书。"
+    },
+    "hw.part.cpu": {
+      "title": "处理器（CPU）",
+      "persona_id": "von_neumann",
+      "offline_text": "CPU 是电脑的算术与控制中心，通过取指-译码-执行（FDE）循环运行程序。安装前需核对主板插槽型号与防呆三角标记，装好后再涂硅脂并压紧散热器。",
+      "safety_note": "真实安装切勿强行按压针脚，注意防静电与断电操作。"
+    },
+    "hw.part.mobo": {
+      "title": "主板（Motherboard）",
+      "persona_id": "von_neumann",
+      "offline_text": "主板是整机的高速公路与供电枢纽，上面分布着 CPU 插槽、内存插槽、PCIe 显卡插槽、M.2 接口以及背面 I/O 端口。",
+      "safety_note": "安装前须确认机箱支持板型（ATX/mATX/ITX）与铜柱位置。"
+    },
+    "hw.part.ram": {
+      "title": "内存（RAM）",
+      "persona_id": "von_neumann",
+      "offline_text": "内存用于临时存放正在运行的程序与数据，断电后内容会清空。注意核对 DDR 代数与防呆缺口，听到卡扣清脆咔哒声才算插牢。",
+      "safety_note": "插拔内存条前请先断开电源，避免带电损坏金手指。"
+    },
+    "hw.part.gpu": {
+      "title": "独立显卡（GPU）",
+      "persona_id": "von_neumann",
+      "offline_text": "显卡擅长大规模并行图形与矩阵计算，安装在主板 PCIe x16 插槽中。装好独显后，显示器视频线应插在显卡背面输出口，而非主板核显口。",
+      "safety_note": "检查机箱显卡限长与电源功率余量，拔卡前先拨开插槽卡扣。"
+    },
+    "hw.part.cooler": {
+      "title": "CPU 散热器（Cooler）",
+      "persona_id": "von_neumann",
+      "offline_text": "CPU 工作时会快速发热，散热器通过底座贴合与风道把热量排出机箱。安装前需涂抹适量硅脂，并核对风冷散热器高度是否超过机箱限高。",
+      "safety_note": "遇到真实设备异常高温或异味，请立即关机并联系专业人员检查。"
+    },
+    "hw.part.psu": {
+      "title": "电源（PSU）",
+      "persona_id": "von_neumann",
+      "offline_text": "电源将交流市电转换为电脑部件所需的直流电。装机后别忘了连接背面 AC 电源线并把总开关拨到 I 挡，否则开机键不会通电。",
+      "safety_note": "切勿拆解电源内部高压电容；模组线不可混用不同品牌型号。"
+    },
+    "hw.part.ssd": {
+      "title": "固态硬盘（SSD）",
+      "persona_id": "von_neumann",
+      "offline_text": "固态硬盘用于长期保存操作系统、软件与个人文件，断电后数据依然保留。M.2 SSD 需斜插入槽位并拧紧固定螺丝。",
+      "safety_note": "重要数据请定期多处备份，硬件维修前先做好数据保护。"
+    },
+    "hw.part.case": {
+      "title": "机箱（Chassis）",
+      "persona_id": "von_neumann",
+      "offline_text": "机箱保护内部脆弱部件并形成前吸后排的散热风道。机箱背面提供主板 I/O、独立显卡输出口以及电源 AC 插口。",
+      "safety_note": "模拟机箱尺寸限制仅供参考，实际购买请查阅官方规格表。"
+    },
+    "hw.cable.hdmi": {
+      "title": "HDMI 视频线",
+      "persona_id": "von_neumann",
+      "offline_text": "HDMI 线可同时传输高清视频与音频，常见于显示器、电视与主机/游戏机连接。插线时要对准梯形防呆接口方向，不可硬塞入 DP 口。",
+      "safety_note": ""
+    },
+    "hw.cable.dp": {
+      "title": "DisplayPort（DP）视频线",
+      "persona_id": "von_neumann",
+      "offline_text": "DP 接口常见于独立显卡与高刷显示器，一侧带直角防呆边。接独显时应将线材插入显卡背面接口，而不是主板接口。",
+      "safety_note": ""
+    },
+    "sw.overview": {
+      "title": "软件与系统操作总览",
+      "persona_id": "os_guide",
+      "offline_text": "Windows、iOS/iPadOS 与 Android 外观各异，但应用安装卸载、快捷键撤销、正版识别与系统排障的底层逻辑是相通的。点击模拟屏幕上的任意控件即可实时查看讲解。",
+      "safety_note": "若真实电脑存有重要资料却无法开机或疑似中毒，请停止自行排障，及时请老师、家长或官方售后协助。"
+    },
+    "sw.dark_mode": {
+      "title": "深浅色显示模式",
+      "persona_id": "os_guide",
+      "offline_text": "深色模式（柔和石墨）能降低夜间屏幕刺眼感，浅色模式（暖纸）适合白天阅读。在系统设置中切换后，所有遵循主题规范的界面都会同步响应。",
+      "safety_note": ""
+    },
+    "sw.uninstall_trap": {
+      "title": "真正卸载与快捷方式陷阱",
+      "persona_id": "os_guide",
+      "offline_text": "把桌面上的应用图标删进回收站，通常只删掉了快捷方式（入口），程序本体和占用空间仍留在系统里！Windows 应前往「设置 -> 应用」执行卸载。",
+      "safety_note": ""
+    },
+    "sw.genuine_search": {
+      "title": "辨别官网与山寨下载站",
+      "persona_id": "os_guide",
+      "offline_text": "搜索软件时要注意核对浏览器地址栏的官方域名与 HTTPS 锁标，警惕带「高速下载器」「推广」或捆绑软件的山寨站与破解版。",
+      "safety_note": "切勿从陌生弹窗或非官方网站下载不明安装包。"
+    },
+    "sw.shortcuts": {
+      "title": "常用快捷键与等效手势",
+      "persona_id": "os_guide",
+      "offline_text": "在桌面系统中 Ctrl+Z 可撤销误操作、Ctrl+S 可保存当前文档；在平板触屏中则可通过快捷按钮或双指轻点实现同等效率。",
+      "safety_note": ""
+    },
+    "sw.boot_repair": {
+      "title": "开机异常安全排障",
+      "persona_id": "os_guide",
+      "offline_text": "电脑突然提示找不到系统或卡在启动界面时，先排查外接 U 盘/移动硬盘是否误占用了启动顺序，再按向导检查启动项。",
+      "safety_note": "本模拟仅演示排障思路；真实电脑若存有重要文件且无法启动，请停止尝试并交由专业维修人员或老师处理。"
+    },
+    "sw.file_save": {
+      "title": "文件保存与未保存标记",
+      "persona_id": "os_guide",
+      "offline_text": "编辑文档时标题旁的圆点表示内容尚未写入存储；记得使用保存按钮或 Ctrl+S 存入「文档」目录，避免意外关闭丢失内容。",
+      "safety_note": ""
+    },
+    "cd.overview": {
+      "title": "剑桥伪代码与计算机原理总览",
+      "persona_id": "ada_guide",
+      "offline_text": "伪代码用接近自然英语的统一关键字描述算法，不绑定某一种真实编程语言。本 IDE 默认遵循 Cambridge IGCSE 0478（2026–2028，2029 起转向 Python 3），并支持切换 A-Level 9618（2027–2029，继续保留伪代码）。",
+      "safety_note": "所有伪代码均在纯手写沙盒解释器中运行，不执行真实系统命令，也不自动替你完成作业。"
+    },
+    "cd.syntax.assign": {
+      "title": "赋值运算符 <-（兼容 ←）",
+      "persona_id": "ada_guide",
+      "offline_text": "赋值把右侧表达式算出的结果存入左侧变量。请直接用键盘输入两个字符 <-（如 score <- 90），词法器同时兼容粘贴进来的 Unicode 符号 ←；注意 = 只用于比较，不用于赋值。",
+      "safety_note": ""
+    },
+    "cd.syntax.declare": {
+      "title": "DECLARE 变量声明",
+      "persona_id": "ada_guide",
+      "offline_text": "DECLARE 变量名 : 类型 用于向程序申请命名存储单元，基础类型包括 INTEGER（整数）、REAL（实数）、CHAR（单字符）、STRING（字符串）与 BOOLEAN（布尔值）。A-Level 9618 强制先声明再使用。",
+      "safety_note": ""
+    },
+    "cd.syntax.constant": {
+      "title": "CONSTANT 常量声明",
+      "persona_id": "ada_guide",
+      "offline_text": "CONSTANT 定义运行期间不允许被改写的固定值。请注意考纲差异：IGCSE 0478 使用 CONSTANT PI <- 3.14，而 A-Level 9618 严格使用等号 CONSTANT PI = 3.14。",
+      "safety_note": ""
+    },
+    "cd.syntax.array": {
+      "title": "ARRAY 一维与二维数组",
+      "persona_id": "ada_guide",
+      "offline_text": "DECLARE a : ARRAY[1:5] OF INTEGER 声明包含 5 个元素的一维数组；二维数组写作 ARRAY[1:3, 1:4] OF STRING。访问时用方括号下标 a[i] 或 grid[r, c]，可在底部 Array Grid 实时观察网格变化。",
+      "safety_note": ""
+    },
+    "cd.syntax.input": {
+      "title": "INPUT 交互输入",
+      "persona_id": "ada_guide",
+      "offline_text": "INPUT 变量名 会暂停程序并在底部输出控制台激活输入框，等待你输入数据并按回车后写回变量继续执行；支持输入变量或数组元素。",
+      "safety_note": ""
+    },
+    "cd.syntax.output": {
+      "title": "OUTPUT 输出语句",
+      "persona_id": "ada_guide",
+      "offline_text": "OUTPUT 将一个或多个用逗号分隔的表达式打印到控制台一行，例如 OUTPUT \"得分：\", score。所有输出在面板中以纯文本显示，防止富文本注入。",
+      "safety_note": ""
+    },
+    "cd.syntax.if": {
+      "title": "IF...THEN...ELSE...ENDIF",
+      "persona_id": "ada_guide",
+      "offline_text": "IF 根据布尔条件决定执行哪个分支。条件为 TRUE 时执行 THEN 下方语句，否则执行可选的 ELSE 分支，最后必须以 ENDIF 严格收尾。",
+      "safety_note": ""
+    },
+    "cd.syntax.case": {
+      "title": "CASE OF...OTHERWISE...ENDCASE",
+      "persona_id": "ada_guide",
+      "offline_text": "当需要把同一个表达式与多个离散值逐一匹配时，CASE OF 比多层嵌套 IF 更清晰；9618 模式还支持 80 TO 100 这样的区间分支，未命中时走 OTHERWISE，并以 ENDCASE 结束。",
+      "safety_note": ""
+    },
+    "cd.syntax.for": {
+      "title": "FOR...TO...STEP...NEXT 计数循环",
+      "persona_id": "ada_guide",
+      "offline_text": "当你明确知道循环次数时使用 FOR i <- 起点 TO 终点 [STEP 步长]，末尾用 NEXT i 推进循环变量。支持正步长递增与负步长递减，STEP 不能为 0。",
+      "safety_note": ""
+    },
+    "cd.syntax.while": {
+      "title": "WHILE...ENDWHILE 前测试循环",
+      "persona_id": "ada_guide",
+      "offline_text": "WHILE 在每次进入循环体前先判断条件，条件为 TRUE 才继续；0478 习惯写作 WHILE 条件 DO ... ENDWHILE，9618 通常省略 DO。记得在循环体内更新条件变量以免死循环。",
+      "safety_note": ""
+    },
+    "cd.syntax.repeat": {
+      "title": "REPEAT...UNTIL 后测试循环",
+      "persona_id": "ada_guide",
+      "offline_text": "REPEAT...UNTIL 会先执行一次循环体，再检查 UNTIL 后的退出条件：当条件变为 TRUE 时停止循环（与 WHILE 的继续条件刚好相反）。",
+      "safety_note": ""
+    },
+    "cd.syntax.procedure": {
+      "title": "PROCEDURE 过程与 CALL",
+      "persona_id": "ada_guide",
+      "offline_text": "PROCEDURE 封装一组可复用的操作而不返回结果，定义以 ENDPROCEDURE 结束，调用时使用 CALL 过程名(实参)。9618 支持 BYVAL（传值）与 BYREF（传引用）参数修饰。",
+      "safety_note": ""
+    },
+    "cd.syntax.function": {
+      "title": "FUNCTION 函数与 RETURNS",
+      "persona_id": "ada_guide",
+      "offline_text": "FUNCTION 在头部用 RETURNS <类型> 声明返回值类型，在函数体内部通过 RETURN 表达式把结果送回调用处，以 ENDFUNCTION 结束。",
+      "safety_note": ""
+    },
+    "cd.syntax.file_io": {
+      "title": "顺序文件读写（OPENFILE / READFILE / WRITEFILE）",
+      "persona_id": "ada_guide",
+      "offline_text": "顺序文件操作分三步：1) OPENFILE \"a.txt\" FOR READ|WRITE|APPEND 打开；2) 用 READFILE 读取或 WRITEFILE 写入（配合 EOF 判断结尾）；3) 用 CLOSEFILE 关闭释放句柄。",
+      "safety_note": "所有文件均隔离在工作区虚拟沙盒中，绝不会读写真实设备磁盘。"
+    },
+    "cd.syntax.operators": {
+      "title": "运算符优先级与字符串/整除运算",
+      "persona_id": "ada_guide",
+      "offline_text": "优先级从高到低：括号 ()/下标 [] > 一元负号 -/NOT > * / DIV MOD > + - 与字符串拼接 & > 比较 = <> < <= > >= > AND > OR。其中 / 产生 REAL，DIV 和 MOD 用于整数。",
+      "safety_note": ""
+    },
+    "cd.error.UNEXPECTED_TOKEN": {
+      "title": "语法错误：意外的符号或关键字（UNEXPECTED_TOKEN）",
+      "persona_id": "ada_guide",
+      "offline_text": "解析器在当前行和列遇到了不符合语法期望的符号。常见原因包括：遗漏 THEN / DO / ENDIF / NEXT、把赋值写成了 = 而非 <-、把不等于写成 != 而非 <>、或使用了小写关键字。",
+      "safety_note": ""
+    },
+    "cd.error.UNDEFINED_VAR": {
+      "title": "运行时错误：未定义的变量（UNDEFINED_VAR）",
+      "persona_id": "ada_guide",
+      "offline_text": "程序试图读取一个尚未被 DECLARE 或赋值过的标识符。请检查变量名拼写（如大小写是否一致），或确认已在代码顶部用 DECLARE 声明并赋初值。",
+      "safety_note": ""
+    },
+    "cd.error.STEP_LIMIT": {
+      "title": "安全保护：超出最大执行步数（STEP_LIMIT）",
+      "persona_id": "ada_guide",
+      "offline_text": "为防止 WHILE 或 REPEAT 死循环卡死设备，沙盒解释器设置了 10000 步安全上限。请检查循环条件变量是否在每次迭代中朝着退出方向正确更新。",
+      "safety_note": ""
+    },
+    "cd.error.TYPE_MISMATCH": {
+      "title": "类型不匹配（TYPE_MISMATCH）",
+      "persona_id": "ada_guide",
+      "offline_text": "操作符或变量收到了不兼容的数据类型，例如用 + 拼接字符串（应改用 & 或先用 NUM_TO_STRING 转字符串），或把文本赋值给 INTEGER 变量。注意字符串与单字符 'A' 也有区分。",
+      "safety_note": ""
+    },
+    "cd.error.ARRAY_BOUNDS": {
+      "title": "数组下标越界（ARRAY_BOUNDS）",
+      "persona_id": "ada_guide",
+      "offline_text": "访问数组元素时给出的下标落在了声明的 [下界:上界] 之外。请核对 FOR 循环起点/终点或字符串函数 SUBSTRING/MID 的 1-based 起始位置。",
+      "safety_note": ""
+    },
+    "cd.error.DIV_ZERO": {
+      "title": "除零错误（DIV_ZERO）",
+      "persona_id": "ada_guide",
+      "offline_text": "算术表达式执行 /、DIV 或 MOD 时除数为 0。请在除法前加 IF divisor <> 0 THEN 保护判断。",
+      "safety_note": ""
+    },
+    "cd.error.OUTPUT_LIMIT": {
+      "title": "输出超限截断（OUTPUT_LIMIT）",
+      "persona_id": "ada_guide",
+      "offline_text": "单次运行的输出超过了 1000 行或 64 KiB 安全阈值，控制台已自动截断后续内容以保持界面流畅。",
+      "safety_note": ""
+    },
+    "cd.principle.fde": {
+      "title": "CPU 取指-译码-执行（FDE）循环",
+      "persona_id": "von_neumann",
+      "offline_text": "每一行伪代码在硬件底层都要经过三个节拍：1) Fetch（取指）：程序计数器 PC 把下一条指令地址送到内存，取回指令放进指令寄存器 IR；2) Decode（译码）：控制单元 CU 拆解操作码与寄存器操作数；3) Execute（执行）：算术逻辑单元 ALU 完成运算并写回结果，PC 自动步进。",
+      "safety_note": ""
+    },
+    "cd.principle.tls": {
+      "title": "HTTPS / TLS 安全握手原理",
+      "persona_id": "os_guide",
+      "offline_text": "当你访问官方下载站时，HTTPS 通过 TLS 握手保护通信：1) ClientHello：客户端发送随机数与支持的密码套件；2) ServerHello 与证书校验：服务器返回数字证书，浏览器验证域名与签发链，识别钓鱼假站；3) 密钥协商与加密传输：双方生成对称会话密钥，后续数据全部密文防篡改。",
+      "safety_note": "若浏览器提示证书无效或地址并非官网域名，请立即停止下载并关闭页面。"
+    }
+  }
+}
