@@ -278,15 +278,22 @@ func apply_theme() -> void:
 		_bg.color = tk["bg"] as Color
 	if _window_card != null:
 		var wc := UIKit.make_style("card", tk) as StyleBoxFlat
-		wc.content_margin_left = 24
-		wc.content_margin_right = 24
-		wc.content_margin_top = 20
-		wc.content_margin_bottom = 18
+		wc.set_corner_radius_all(28)
+		wc.bg_color = Color(tk["surface"] as Color, 0.72)
+		wc.shadow_size = 28
+		wc.shadow_offset = Vector2(0, 10)
+		wc.content_margin_left = 32
+		wc.content_margin_right = 32
+		wc.content_margin_top = 24
+		wc.content_margin_bottom = 20
 		_window_card.add_theme_stylebox_override("panel", wc)
 	if _brand_badge != null:
 		var bs := StyleBoxFlat.new()
 		bs.bg_color = tk["accent"] as Color
-		bs.set_corner_radius_all(12)
+		bs.set_corner_radius_all(14)
+		bs.shadow_color = Color(tk["accent"] as Color, 0.28)
+		bs.shadow_size = 8
+		bs.shadow_offset = Vector2(0, 3)
 		bs.anti_aliasing = true
 		_brand_badge.add_theme_stylebox_override("panel", bs)
 		var mk := _brand_badge.get_node_or_null("Mark") as BrandMark
@@ -304,9 +311,9 @@ func apply_theme() -> void:
 		_bottom_div.color = tk["border_subtle"] as Color
 	if _theme_btn != null:
 		_theme_btn.text = "夜间" if ThemeManager.get_theme_id() == ThemeManager.THEME_DAY else "日间"
-		UIKit.style_button(_theme_btn, "secondary", tk)
+		UIKit.style_button(_theme_btn, "ghost", tk)
 	if _settings_btn != null:
-		UIKit.style_button(_settings_btn, "secondary", tk)
+		UIKit.style_button(_settings_btn, "ghost", tk)
 	if _disclaimer_lbl != null:
 		_disclaimer_lbl.add_theme_color_override("font_color", tk["ink_muted"] as Color)
 	if _about_btn != null:
@@ -324,7 +331,7 @@ func _refresh_ai_chip() -> void:
 	var ai_mode: String = String(AppStore.get_setting("ai_mode", "offline_only"))
 	if not ai_on:
 		_ai_chip.text = "AI：已关闭"
-		UIKit.style_button(_ai_chip, "secondary", tk)
+		UIKit.style_button(_ai_chip, "ghost", tk)
 	elif ai_mode == "online":
 		_ai_chip.text = "AI：在线可用"
 		UIKit.style_button(_ai_chip, "ghost", tk)

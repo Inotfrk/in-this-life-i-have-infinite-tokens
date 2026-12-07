@@ -61,6 +61,11 @@ func _on_theme_changed(_id: String) -> void:
 func apply_theme() -> void:
 	var tk: Dictionary = ThemeManager.tokens()
 	var sb: StyleBoxFlat = UIKit.make_style("panel", tk) as StyleBoxFlat
+	sb.bg_color = tk["glass_surface"] as Color
+	sb.set_corner_radius_all(22)
+	sb.shadow_color = tk["shadow_soft"] as Color
+	sb.shadow_size = 14
+	sb.shadow_offset = Vector2(0, 4)
 	sb.content_margin_left = 2
 	sb.content_margin_right = 2
 	sb.content_margin_top = 8
@@ -138,7 +143,7 @@ func _rebuild_items() -> void:
 			btn.text = ("%s\n%s" % [num, label.left(4)]) if (num != "" and label != "") else (num if num != "" else label)
 		btn.add_theme_font_size_override("font_size", 13 if not _collapsed else 15)
 		var is_selected: bool = (id == _active_id) or (is_toggle and is_on)
-		UIKit.style_button(btn, "primary" if is_selected else "secondary", tk)
+		UIKit.style_button(btn, "primary" if is_selected else "ghost", tk)
 		var sb_n: StyleBoxFlat = btn.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
 		sb_n.content_margin_left = 4
 		sb_n.content_margin_right = 4
