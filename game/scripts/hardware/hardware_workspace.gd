@@ -66,6 +66,7 @@ var _contract: RefCounted = null
 var _slot_nodes: Dictionary = {}
 var _rear_nodes: Dictionary = {}
 var _frame_mat: StandardMaterial3D
+var _floor_mat: StandardMaterial3D
 var _back_mat: StandardMaterial3D
 var _frame_nodes: Array = []
 
@@ -277,20 +278,32 @@ func _build_scene3d() -> void:
 	var key := DirectionalLight3D.new()
 	key.name = "KeyLight"
 	key.rotation_degrees = Vector3(-42, -32, 0)
-	key.light_energy = 1.05
+	key.light_energy = 1.25
+	key.light_color = Color(1.0, 0.97, 0.92)
+	key.shadow_enabled = true
+	key.shadow_blur = 2.5
+	key.shadow_opacity = 0.55
 	_stage.add_child(key)
 	var fill := DirectionalLight3D.new()
 	fill.name = "FillLight"
 	fill.rotation_degrees = Vector3(-18, 135, 0)
-	fill.light_energy = 0.55
+	fill.light_energy = 0.42
+	fill.light_color = Color(0.86, 0.92, 1.0)
 	_stage.add_child(fill)
+	var rim := DirectionalLight3D.new()
+	rim.name = "RimLight"
+	rim.rotation_degrees = Vector3(-8, 200, 0)
+	rim.light_energy = 0.5
+	rim.shadow_enabled = false
+	_stage.add_child(rim)
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnv"
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_CLEAR_COLOR
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.85, 0.85, 0.9)
-	_env.ambient_light_energy = 0.45
+	_env.ambient_light_energy = 0.55
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	we.environment = _env
 	_stage.add_child(we)
 
@@ -307,6 +320,20 @@ func _build_scene3d() -> void:
 	var rear_root := Node3D.new()
 	rear_root.name = "RearHotspotsRoot"
 	_pivot.add_child(rear_root)
+
+	var floor_mi := MeshInstance3D.new()
+	floor_mi.name = "StudioFloor"
+	var floor_mesh := CylinderMesh.new()
+	floor_mesh.top_radius = 3.4
+	floor_mesh.bottom_radius = 3.4
+	floor_mesh.height = 0.04
+	floor_mi.mesh = floor_mesh
+	_floor_mat = StandardMaterial3D.new()
+	_floor_mat.roughness = 0.9
+	_floor_mat.metallic_specular = 0.1
+	floor_mi.material_override = _floor_mat
+	floor_mi.position = Vector3(0, -1.62, 0)
+	_stage.add_child(floor_mi)
 
 	_frame_mat = _make_mat(Color.WHITE, 1.0, 0.0)
 	_back_mat = _make_mat(Color.WHITE, 1.0, 0.0)
@@ -328,9 +355,11 @@ func _build_scene3d() -> void:
 
 func _make_mat(color: Color, alpha: float, glow: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	m.roughness = 0.55
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	m.roughness = 0.34
+	m.metallic = 0.12
+	m.metallic_specular = 0.6
 	m.albedo_color = Color(color, alpha)
 	if alpha < 0.999:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -421,6 +450,7 @@ func _apply_stage_theme() -> void:
 	var tk := _tk()
 	_frame_mat.albedo_color = (tk["ink_muted"] as Color).lerp(tk["surface"] as Color, 0.2)
 	_back_mat.albedo_color = (tk["surface_alt"] as Color).lerp(tk["ink"] as Color, 0.12)
+	_floor_mat.albedo_color = (tk["surface"] as Color).lerp(tk["surface_alt"] as Color, 0.55)
 	_env.ambient_light_color = (tk["surface"] as Color).lerp(Color(0.7, 0.75, 0.85), 0.4)
 	for s in _slots:
 		var n: Dictionary = _slot_nodes[s["id"]]
@@ -788,6 +818,9 @@ func _pill_style(kind: String = "glass") -> StyleBoxFlat:
 	var sb := UI.make_style(kind, _tk()) as StyleBoxFlat
 	sb.set_corner_radius_all(999)
 	sb.set_content_margin_all(6)
+	sb.shadow_size = 14
+	sb.shadow_color = _tk()["shadow_soft"] as Color
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
@@ -800,6 +833,23 @@ func _rebuild_ui() -> void:
 	bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_back_layer.add_child(bd)
+	var glow := TextureRect.new()
+	glow.name = "BackdropGlow"
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	var gr := Gradient.new()
+	gr.set_color(0, Color(tk["surface"] as Color, 0.85))
+	gr.set_color(1, Color(tk["bg"] as Color, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.52)
+	gt.fill_to = Vector2(1.0, 0.52)
+	gt.width = 256
+	gt.height = 256
+	glow.texture = gt
+	_back_layer.add_child(glow)
 	_clear(_ui_layer)
 	_mode_buttons.clear()
 	_tray_buttons.clear()
@@ -877,6 +927,11 @@ func _rebuild_ui() -> void:
 	var esb := UI.make_style("card", tk) as StyleBoxFlat
 	esb.border_color = tk["danger"] as Color
 	esb.set_border_width_all(1)
+	esb.border_color = Color(tk["danger"] as Color, 0.55)
+	esb.set_corner_radius_all(18)
+	esb.shadow_size = 18
+	esb.shadow_color = tk["shadow_soft"] as Color
+	esb.shadow_offset = Vector2(0, 6)
 	_error_panel.add_theme_stylebox_override("panel", esb)
 	_error_panel.anchor_left = 0.0
 	_error_panel.anchor_right = 0.0
