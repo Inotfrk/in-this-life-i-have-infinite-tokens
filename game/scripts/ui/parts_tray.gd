@@ -180,7 +180,7 @@ func _style_slot(slot: Button, selected: bool, empty_slot: bool, tk: Dictionary)
 		var sel := StyleBoxFlat.new()
 		sel.bg_color = tk["accent_soft"] as Color
 		sel.set_corner_radius_all(UIKit.RADIUS_BUTTON)
-		sel.set_border_width_all(3)
+		sel.set_border_width_all(2)
 		sel.border_color = tk["accent"] as Color
 		sel.anti_aliasing = true
 		slot.add_theme_stylebox_override("normal", sel)

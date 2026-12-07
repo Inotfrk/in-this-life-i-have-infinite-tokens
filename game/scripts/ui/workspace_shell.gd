@@ -92,14 +92,19 @@ func apply_theme() -> void:
 	if _bg != null:
 		_bg.color = tk["bg"] as Color
 	if _ai_btn != null:
-		UIKit.style_button(_ai_btn, "secondary", tk)
+		UIKit.style_button(_ai_btn, "ghost", tk)
 	if _settings_btn != null:
-		UIKit.style_button(_settings_btn, "secondary", tk)
+		UIKit.style_button(_settings_btn, "ghost", tk)
 	if _rail_toggle_btn != null:
-		UIKit.style_button(_rail_toggle_btn, "secondary", tk)
+		UIKit.style_button(_rail_toggle_btn, "ghost", tk)
 	if _tray_bar != null:
 		var tb := UIKit.make_style("panel", tk) as StyleBoxFlat
-		tb.content_margin_left = 12
+		tb.bg_color = tk["glass_surface"] as Color
+		tb.set_corner_radius_all(20)
+		tb.shadow_color = tk["shadow_soft"] as Color
+		tb.shadow_size = 16
+		tb.shadow_offset = Vector2(0, 4)
+		tb.content_margin_left = 14
 		tb.content_margin_right = 12
 		tb.content_margin_top = 8
 		tb.content_margin_bottom = 8
