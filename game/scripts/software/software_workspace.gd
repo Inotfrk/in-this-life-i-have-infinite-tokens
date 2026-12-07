@@ -454,11 +454,14 @@ func rail_items() -> Array:
 		out.append({
 			"id": sid,
 			"key": str(idx),
+			"num": str(idx),
 			"label": String(sc["title"]),
 			"active": sid == _scenario_id,
+			"important": sid == _scenario_id or sid == "boot_repair",
 		})
 		idx += 1
-	out.append({"id": "safe_help", "key": "?", "label": "安全求助", "active": _safe_help_btn != null and _safe_help_btn.visible})
+	var help_vis := _safe_help_btn != null and _safe_help_btn.visible
+	out.append({"id": "safe_help", "key": "?", "num": "?", "label": "安全求助", "active": help_vis, "toggle": true, "on": help_vis, "important": true})
 	return out
 
 
@@ -469,28 +472,55 @@ func handle_rail(id: String) -> void:
 	select_scenario(id)
 
 
+func _on_shell_hint_requested() -> void:
+	if _shell != null and is_instance_valid(_shell) and _shell.has_method("show_hint_toast"):
+		var sc := _scenario_def(_scenario_id)
+		_shell.call("show_hint_toast", "目标提示：" + String(sc.get("goal", "")))
+
+
 func bind_shell(shell: Node) -> void:
 	if shell == null or not is_instance_valid(shell):
 		return
 	_shell = shell
+	if shell.has_signal("rail_item_selected") and not shell.is_connected("rail_item_selected", handle_rail):
+		shell.connect("rail_item_selected", handle_rail)
 	if shell.has_signal("rail_item_pressed") and not shell.is_connected("rail_item_pressed", handle_rail):
 		shell.connect("rail_item_pressed", handle_rail)
+	if shell.has_signal("hint_requested") and not shell.is_connected("hint_requested", _on_shell_hint_requested):
+		shell.connect("hint_requested", _on_shell_hint_requested)
 	_push_shell()
 
 
 func unbind_shell() -> void:
 	if _shell != null and is_instance_valid(_shell):
+		if _shell.has_signal("rail_item_selected") and _shell.is_connected("rail_item_selected", handle_rail):
+			_shell.disconnect("rail_item_selected", handle_rail)
 		if _shell.has_signal("rail_item_pressed") and _shell.is_connected("rail_item_pressed", handle_rail):
 			_shell.disconnect("rail_item_pressed", handle_rail)
+		if _shell.has_signal("hint_requested") and _shell.is_connected("hint_requested", _on_shell_hint_requested):
+			_shell.disconnect("hint_requested", _on_shell_hint_requested)
 	_shell = null
 
 
 func _push_shell() -> void:
 	if _shell == null or not is_instance_valid(_shell):
 		return
+	var typed_rail: Array[Dictionary] = []
+	for x in rail_items():
+		typed_rail.append(x as Dictionary)
+	var empty_tray: Array[Dictionary] = []
 	if _shell.has_method("set_rail_items"):
-		_shell.call("set_rail_items", rail_items())
+		if _shell.get_method_argument_count(&"set_rail_items") >= 2:
+			_shell.call("set_rail_items", typed_rail, _scenario_id)
+		else:
+			_shell.call("set_rail_items", typed_rail)
 	if _shell.has_method("set_tray_items"):
-		_shell.call("set_tray_items", [])
+		_shell.call("set_tray_items", empty_tray)
+	if _shell.has_method("set_tray_visible"):
+		_shell.call("set_tray_visible", false)
 	if _shell.has_method("set_progress"):
-		_shell.call("set_progress", progress())
+		if _shell.get_method_argument_count(&"set_progress") >= 4:
+			var sc := _scenario_def(_scenario_id)
+			_shell.call("set_progress", progress(), "目标：" + String(sc.get("goal", "")), "软件 · 系统操作", false)
+		else:
+			_shell.call("set_progress", progress())

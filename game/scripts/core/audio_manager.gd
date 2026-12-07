@@ -110,6 +110,8 @@ func _stop_all() -> void:
 
 
 func _persist(key: String, value: Variant) -> void:
+	if not is_inside_tree():
+		return
 	var store: Node = get_node_or_null("/root/AppStore")
 	if store != null:
 		store.set_setting(key, value)

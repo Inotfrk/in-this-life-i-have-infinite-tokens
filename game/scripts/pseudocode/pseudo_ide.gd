@@ -861,10 +861,10 @@ func _on_lesson_completed(lesson_id: String, evidence: Dictionary) -> void:
 # ------------------------------------------------------------------ shell binding
 func rail_items() -> Array:
 	return [
-		{"id": "run", "key": "1", "label": "运行代码", "active": false},
-		{"id": "principle", "key": "2", "label": "原理动画", "active": _principle_open},
-		{"id": "clear", "key": "3", "label": "清空输出", "active": false},
-		{"id": "reset", "key": "4", "label": "重置示例", "active": false},
+		{"id": "run", "key": "1", "num": "1", "label": "运行代码", "active": false, "important": true},
+		{"id": "principle", "key": "2", "num": "2", "label": "原理动画", "active": _principle_open, "toggle": true, "on": _principle_open, "important": true},
+		{"id": "clear", "key": "3", "num": "3", "label": "清空输出", "active": false},
+		{"id": "reset", "key": "4", "num": "4", "label": "重置示例", "active": false},
 	]
 
 
@@ -880,28 +880,54 @@ func handle_rail(id: String) -> void:
 			reset_code()
 
 
+func _on_shell_hint_requested() -> void:
+	if _shell != null and is_instance_valid(_shell) and _shell.has_method("show_hint_toast"):
+		_shell.call("show_hint_toast", "提示：点击「运行」执行伪代码，或切换「原理动画槽 (P2)」查看 FDE / TLS 步骤。")
+
+
 func bind_shell(shell: Node) -> void:
 	if shell == null or not is_instance_valid(shell):
 		return
 	_shell = shell
+	if shell.has_signal("rail_item_selected") and not shell.is_connected("rail_item_selected", handle_rail):
+		shell.connect("rail_item_selected", handle_rail)
 	if shell.has_signal("rail_item_pressed") and not shell.is_connected("rail_item_pressed", handle_rail):
 		shell.connect("rail_item_pressed", handle_rail)
+	if shell.has_signal("hint_requested") and not shell.is_connected("hint_requested", _on_shell_hint_requested):
+		shell.connect("hint_requested", _on_shell_hint_requested)
 	_push_shell()
 
 
 func unbind_shell() -> void:
 	if _shell != null and is_instance_valid(_shell):
+		if _shell.has_signal("rail_item_selected") and _shell.is_connected("rail_item_selected", handle_rail):
+			_shell.disconnect("rail_item_selected", handle_rail)
 		if _shell.has_signal("rail_item_pressed") and _shell.is_connected("rail_item_pressed", handle_rail):
 			_shell.disconnect("rail_item_pressed", handle_rail)
+		if _shell.has_signal("hint_requested") and _shell.is_connected("hint_requested", _on_shell_hint_requested):
+			_shell.disconnect("hint_requested", _on_shell_hint_requested)
 	_shell = null
 
 
 func _push_shell() -> void:
 	if _shell == null or not is_instance_valid(_shell):
 		return
+	var typed_rail: Array[Dictionary] = []
+	for x in rail_items():
+		typed_rail.append(x as Dictionary)
+	var empty_tray: Array[Dictionary] = []
 	if _shell.has_method("set_rail_items"):
-		_shell.call("set_rail_items", rail_items())
+		if _shell.get_method_argument_count(&"set_rail_items") >= 2:
+			_shell.call("set_rail_items", typed_rail, "principle" if _principle_open else "")
+		else:
+			_shell.call("set_rail_items", typed_rail)
 	if _shell.has_method("set_tray_items"):
-		_shell.call("set_tray_items", [])
+		_shell.call("set_tray_items", empty_tray)
+	if _shell.has_method("set_tray_visible"):
+		_shell.call("set_tray_visible", false)
 	if _shell.has_method("set_progress"):
-		_shell.call("set_progress", 1.0 if _has_ran_ok else 0.0)
+		var val: float = 1.0 if _has_ran_ok else 0.0
+		if _shell.get_method_argument_count(&"set_progress") >= 4:
+			_shell.call("set_progress", val, "点击「运行」测试当前伪代码文件", "编程 · 伪代码 IDE", false)
+		else:
+			_shell.call("set_progress", val)

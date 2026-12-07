@@ -858,8 +858,8 @@ func _rebuild_ui() -> void:
 	_info_card.anchor_top = 0.0
 	_info_card.anchor_bottom = 0.0
 	_info_card.offset_top = 84
-	_info_card.offset_right = -96
-	_info_card.offset_left = -96 - 280
+	_info_card.offset_right = -16
+	_info_card.offset_left = -16 - 260
 	_info_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var iv := VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 6)
@@ -1086,7 +1086,13 @@ func rail_items() -> Array:
 	var out: Array = []
 	for r in RAIL_ITEMS:
 		var d: Dictionary = (r as Dictionary).duplicate()
-		d["active"] = _rail_active(String(r["id"]))
+		var rid := String(r["id"])
+		var act := _rail_active(rid)
+		d["num"] = String(r["key"])
+		d["active"] = act
+		d["toggle"] = rid in ["explain", "labels", "errors", "explode"]
+		d["on"] = act
+		d["important"] = rid in ["explain", "labels", "explode"]
 		out.append(d)
 	return out
 
@@ -1094,7 +1100,14 @@ func rail_items() -> Array:
 func tray_items() -> Array:
 	var out: Array = []
 	for id in TRAY_ORDER:
-		out.append({"id": id, "label": _display_name(id), "installed": _installed.has(id), "armed": id == _armed})
+		var inst := _installed.has(id)
+		out.append({
+			"id": id,
+			"label": _display_name(id),
+			"name": ("✓ " if inst else "") + _display_name(id),
+			"installed": inst,
+			"armed": id == _armed,
+		})
 	return out
 
 
@@ -1135,8 +1148,38 @@ func handle_rail(id: String) -> void:
 	_refresh_all()
 
 
-func handle_tray(id: String) -> void:
+func handle_tray(_slot_index: int, item_data: Dictionary) -> void:
+	var id: String = String(item_data.get("id", ""))
+	if id != "":
+		arm_part(id)
+
+
+func _on_tray_item_pressed(id: String) -> void:
 	arm_part(id)
+
+
+func _on_shell_hint_requested() -> void:
+	if not _explain_on:
+		_explain_on = true
+		_update_info()
+	if _shell != null and is_instance_valid(_shell) and _shell.has_method("show_hint_toast"):
+		var next_id := ""
+		for id in TRAY_ORDER:
+			if not _installed.has(id):
+				next_id = id
+				break
+		var msg := "全部 8 类配件已安装完成，可尝试爆炸图或翻转背面！" if next_id == "" else "提示：建议按顺序安装「%s」（底部选配件后点击高亮槽位）。" % _display_name(next_id)
+		_shell.call("show_hint_toast", msg)
+
+
+func _on_shell_progress_scrubbed(new_value: float) -> void:
+	var v := clampf(new_value, 0.0, 1.0)
+	if _explode_tween != null and _explode_tween.is_valid():
+		_explode_tween.kill()
+	_explode = v
+	_explode_on = v > 0.05
+	_apply_explode()
+	_refresh_ghosts()
 
 
 func _overview() -> void:
@@ -1158,10 +1201,18 @@ func bind_shell(shell: Node) -> void:
 	if shell == null or not is_instance_valid(shell):
 		return
 	_shell = shell
+	if shell.has_signal("rail_item_selected") and not shell.is_connected("rail_item_selected", handle_rail):
+		shell.connect("rail_item_selected", handle_rail)
 	if shell.has_signal("rail_item_pressed") and not shell.is_connected("rail_item_pressed", handle_rail):
 		shell.connect("rail_item_pressed", handle_rail)
-	if shell.has_signal("tray_item_pressed") and not shell.is_connected("tray_item_pressed", handle_tray):
-		shell.connect("tray_item_pressed", handle_tray)
+	if shell.has_signal("tray_slot_selected") and not shell.is_connected("tray_slot_selected", handle_tray):
+		shell.connect("tray_slot_selected", handle_tray)
+	if shell.has_signal("tray_item_pressed") and not shell.is_connected("tray_item_pressed", _on_tray_item_pressed):
+		shell.connect("tray_item_pressed", _on_tray_item_pressed)
+	if shell.has_signal("hint_requested") and not shell.is_connected("hint_requested", _on_shell_hint_requested):
+		shell.connect("hint_requested", _on_shell_hint_requested)
+	if shell.has_signal("progress_scrubbed") and not shell.is_connected("progress_scrubbed", _on_shell_progress_scrubbed):
+		shell.connect("progress_scrubbed", _on_shell_progress_scrubbed)
 	if _tray != null:
 		_tray.visible = not _shell_provides_tray()
 	_push_shell()
@@ -1169,10 +1220,18 @@ func bind_shell(shell: Node) -> void:
 
 func unbind_shell() -> void:
 	if _shell != null and is_instance_valid(_shell):
+		if _shell.has_signal("rail_item_selected") and _shell.is_connected("rail_item_selected", handle_rail):
+			_shell.disconnect("rail_item_selected", handle_rail)
 		if _shell.has_signal("rail_item_pressed") and _shell.is_connected("rail_item_pressed", handle_rail):
 			_shell.disconnect("rail_item_pressed", handle_rail)
-		if _shell.has_signal("tray_item_pressed") and _shell.is_connected("tray_item_pressed", handle_tray):
-			_shell.disconnect("tray_item_pressed", handle_tray)
+		if _shell.has_signal("tray_slot_selected") and _shell.is_connected("tray_slot_selected", handle_tray):
+			_shell.disconnect("tray_slot_selected", handle_tray)
+		if _shell.has_signal("tray_item_pressed") and _shell.is_connected("tray_item_pressed", _on_tray_item_pressed):
+			_shell.disconnect("tray_item_pressed", _on_tray_item_pressed)
+		if _shell.has_signal("hint_requested") and _shell.is_connected("hint_requested", _on_shell_hint_requested):
+			_shell.disconnect("hint_requested", _on_shell_hint_requested)
+		if _shell.has_signal("progress_scrubbed") and _shell.is_connected("progress_scrubbed", _on_shell_progress_scrubbed):
+			_shell.disconnect("progress_scrubbed", _on_shell_progress_scrubbed)
 	_shell = null
 	if _tray != null:
 		_tray.visible = true
@@ -1181,9 +1240,30 @@ func unbind_shell() -> void:
 func _push_shell() -> void:
 	if _shell == null or not is_instance_valid(_shell):
 		return
+	var typed_rail: Array[Dictionary] = []
+	for x in rail_items():
+		typed_rail.append(x as Dictionary)
+	var typed_tray: Array[Dictionary] = []
+	for y in tray_items():
+		typed_tray.append(y as Dictionary)
 	if _shell.has_method("set_rail_items"):
-		_shell.call("set_rail_items", rail_items())
+		var active_id := "free" if _mode == "free" else ("learn" if _mode == "basic" else "")
+		if _shell.get_method_argument_count(&"set_rail_items") >= 2:
+			_shell.call("set_rail_items", typed_rail, active_id)
+		else:
+			_shell.call("set_rail_items", typed_rail)
 	if _shell.has_method("set_tray_items"):
-		_shell.call("set_tray_items", tray_items())
+		if _shell.get_method_argument_count(&"set_tray_items") >= 2:
+			_shell.call("set_tray_items", typed_tray, _armed)
+		else:
+			_shell.call("set_tray_items", typed_tray)
+	if _shell.has_method("set_tray_visible"):
+		_shell.call("set_tray_visible", true)
 	if _shell.has_method("set_progress"):
-		_shell.call("set_progress", progress())
+		if _shell.get_method_argument_count(&"set_progress") >= 4:
+			var scrubbable := _explode_on or _mode == "advanced"
+			var hint_txt := "拖动进度条预览爆炸图" if scrubbable else "提示：选择底部配件并点击发光槽位"
+			var ch_txt := "硬件 · " + ("进阶工坊" if _mode == "advanced" else ("自由练习" if _mode == "free" else "基础 4 课"))
+			_shell.call("set_progress", progress(), hint_txt, ch_txt, scrubbable)
+		else:
+			_shell.call("set_progress", progress())

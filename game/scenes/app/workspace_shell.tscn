@@ -29,15 +29,6 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.980392, 0.960784, 0.909804, 1)
 
-[node name="ContentHost" type="Control" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 1
-
 [node name="SafeAreaRoot" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -101,6 +92,17 @@ theme_override_constants/separation = 10
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+
+[node name="ContentHost" type="Control" parent="SafeAreaRoot/RootColumn/MiddleRow/StageOverlay"]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_bottom = -76.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
 
 [node name="NarratorLayer" type="Control" parent="SafeAreaRoot/RootColumn/MiddleRow/StageOverlay"]
 layout_mode = 1

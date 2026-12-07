@@ -15,7 +15,7 @@ const MODULE_SCENES := {
 }
 
 @onready var _bg: ColorRect = $Background
-@onready var _content_host: Control = $ContentHost
+@onready var _content_host: Control = $SafeAreaRoot/RootColumn/MiddleRow/StageOverlay/ContentHost
 @onready var _breadcrumb_bar: HBoxContainer = $SafeAreaRoot/RootColumn/TopBar/BreadcrumbBar
 @onready var _ai_btn: Button = $SafeAreaRoot/RootColumn/TopBar/AiDrawerBtn
 @onready var _settings_btn: Button = $SafeAreaRoot/RootColumn/TopBar/SettingsBtn
@@ -156,6 +156,7 @@ func set_rail_collapsed(collapsed: bool, animate: bool = true) -> void:
 func set_tray_items(items: Array[Dictionary], selected_id: String = "") -> void:
 	if _parts_tray != null and _parts_tray.has_method("set_items"):
 		_parts_tray.call("set_items", items, selected_id)
+	set_tray_visible(not items.is_empty())
 
 
 func set_tray_visible(visible_flag: bool) -> void:
