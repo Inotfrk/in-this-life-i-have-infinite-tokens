@@ -37,43 +37,57 @@ class CardArtwork extends Control:
 		var h: float = size.y
 		if w <= 0.0 or h <= 0.0:
 			return
-		# 顶部轻 tinted 画布圆角背景
+		# soft tinted canvas with hairline edge
 		var bg := StyleBoxFlat.new()
-		bg.bg_color = soft_color
-		bg.set_corner_radius_all(12)
+		bg.bg_color = Color(soft_color, soft_color.a * 0.8)
+		bg.set_corner_radius_all(18)
 		bg.anti_aliasing = true
 		draw_style_box(bg, Rect2(0, 0, w, h))
-
-		# 右侧极简几何矢量插画（不依赖外部位图或 Emoji）
-		var cx: float = w - 42.0
+		# concentric hairline rings (decor, bottom-right)
+		var rc := Vector2(w - 18.0, h + 6.0)
+		for i in range(3):
+			draw_arc(rc, 46.0 + 26.0 * i, PI, PI * 1.5, 48, Color(accent_color, 0.20 - 0.05 * i), 1.0, true)
+		# emblem: accent tile + glyph, left
+		var ts: float = minf(h - 32.0, 64.0)
+		var tr := Rect2(18, (h - ts) * 0.5, ts, ts)
+		var tile := StyleBoxFlat.new()
+		tile.bg_color = accent_color
+		tile.set_corner_radius_all(int(ts * 0.3))
+		tile.anti_aliasing = true
+		tile.shadow_color = Color(accent_color, 0.30)
+		tile.shadow_size = 10
+		tile.shadow_offset = Vector2(0, 4)
+		draw_style_box(tile, tr)
+		var f: Font = ThemeManager.font_ui()
+		var fs: int = int(ts * 0.5)
+		var sz: Vector2 = f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+		draw_string(f, Vector2(tr.position.x + (ts - sz.x) * 0.5, tr.position.y + ts * 0.5 + fs * 0.35), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeManager.color("accent_ink"))
+		# line-art motif, right
+		var cx: float = w - 54.0
 		var cy: float = h * 0.5
+		var lc := Color(accent_color, 0.85)
 		match module_id:
 			"software":
-				draw_rect(Rect2(cx - 24, cy - 18, 48, 34), Color(accent_color, 0.18), true)
-				draw_rect(Rect2(cx - 24, cy - 18, 48, 34), accent_color, false, 2.0)
-				draw_line(Vector2(cx - 24, cy - 8), Vector2(cx + 24, cy - 8), accent_color, 1.5, true)
-				draw_circle(Vector2(cx - 16, cy - 13), 2.0, accent_color)
-				draw_circle(Vector2(cx - 10, cy - 13), 2.0, accent_color)
+				draw_rect(Rect2(cx - 26, cy - 19, 52, 38), Color(accent_color, 0.10), true)
+				draw_rect(Rect2(cx - 26, cy - 19, 52, 38), lc, false, 1.5)
+				draw_line(Vector2(cx - 26, cy - 9), Vector2(cx + 26, cy - 9), lc, 1.0, true)
+				for i in range(3):
+					draw_circle(Vector2(cx - 20 + i * 6, cy - 14), 1.6, lc)
+				draw_line(Vector2(cx - 17, cy + 1), Vector2(cx + 8, cy + 1), Color(accent_color, 0.5), 1.5, true)
+				draw_line(Vector2(cx - 17, cy + 9), Vector2(cx + 16, cy + 9), Color(accent_color, 0.5), 1.5, true)
 			"hardware":
-				draw_rect(Rect2(cx - 18, cy - 22, 36, 44), Color(accent_color, 0.16), true)
-				draw_rect(Rect2(cx - 18, cy - 22, 36, 44), accent_color, false, 2.0)
-				draw_circle(Vector2(cx, cy - 3), 10.0, accent_color, false, 2.0)
-				draw_line(Vector2(cx - 10, cy + 14), Vector2(cx + 10, cy + 14), accent_color, 2.0, true)
+				draw_rect(Rect2(cx - 18, cy - 18, 36, 36), Color(accent_color, 0.10), true)
+				draw_rect(Rect2(cx - 18, cy - 18, 36, 36), lc, false, 1.5)
+				draw_rect(Rect2(cx - 8, cy - 8, 16, 16), lc, false, 1.5)
+				for i in range(3):
+					var o: float = -10.0 + i * 10.0
+					draw_line(Vector2(cx + o, cy - 18), Vector2(cx + o, cy - 25), lc, 1.5, true)
+					draw_line(Vector2(cx + o, cy + 18), Vector2(cx + o, cy + 25), lc, 1.5, true)
 			"pseudocode":
-				draw_rect(Rect2(cx - 22, cy - 18, 44, 36), Color(accent_color, 0.16), true)
-				draw_rect(Rect2(cx - 22, cy - 18, 44, 36), accent_color, false, 2.0)
-				draw_polyline(PackedVector2Array([Vector2(cx - 12, cy - 6), Vector2(cx - 4, cy), Vector2(cx - 12, cy + 6)]), accent_color, 2.0, true)
-				draw_line(Vector2(cx + 1, cy + 6), Vector2(cx + 12, cy + 6), accent_color, 2.0, true)
-
-		# 左侧徽标圆角块 + 大字「软 / 硬 / 编」
-		var badge := StyleBoxFlat.new()
-		badge.bg_color = accent_color
-		badge.set_corner_radius_all(14)
-		badge.anti_aliasing = true
-		draw_style_box(badge, Rect2(14, h * 0.5 - 28.0, 56, 56))
-		var f: Font = ThemeManager.font_ui()
-		var txt_sz: Vector2 = f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
-		draw_string(f, Vector2(14.0 + (56.0 - txt_sz.x) * 0.5, h * 0.5 + 10.0), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, ThemeManager.color("accent_ink"))
+				draw_rect(Rect2(cx - 26, cy - 19, 52, 38), Color(accent_color, 0.10), true)
+				draw_rect(Rect2(cx - 26, cy - 19, 52, 38), lc, false, 1.5)
+				draw_polyline(PackedVector2Array([Vector2(cx - 15, cy - 7), Vector2(cx - 6, cy), Vector2(cx - 15, cy + 7)]), lc, 1.8, true)
+				draw_line(Vector2(cx - 1, cy + 8), Vector2(cx + 15, cy + 8), lc, 1.8, true)
 
 
 class BrandMark extends Control:
@@ -332,13 +346,20 @@ func _style_cards(tk: Dictionary) -> void:
 		var is_primary: bool = bool(item["primary"])
 		var sb_n := UIKit.make_style("card", tk) as StyleBoxFlat
 		sb_n.set_content_margin_all(0)
+		sb_n.set_corner_radius_all(24)
+		sb_n.set_border_width_all(1)
+		sb_n.border_color = tk["border_subtle"] as Color
+		sb_n.shadow_color = tk["shadow_soft"] as Color
+		sb_n.shadow_size = 14
+		sb_n.shadow_offset = Vector2(0, 6)
 		if is_primary:
-			sb_n.border_color = Color(tk["accent"] as Color, 0.45)
-			sb_n.set_border_width_all(2)
+			sb_n.border_color = Color(tk["accent"] as Color, 0.40)
 		var sb_h := sb_n.duplicate() as StyleBoxFlat
-		sb_h.bg_color = tk["surface_alt"] as Color
-		sb_h.border_color = item["accent"] as Color
-		sb_h.set_border_width_all(2)
+		sb_h.bg_color = tk["surface"] as Color
+		sb_h.border_color = Color(item["accent"] as Color, 0.75)
+		sb_h.shadow_color = Color(item["accent"] as Color, 0.20)
+		sb_h.shadow_size = 26
+		sb_h.shadow_offset = Vector2(0, 10)
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
 		btn.add_theme_stylebox_override("pressed", sb_h)
