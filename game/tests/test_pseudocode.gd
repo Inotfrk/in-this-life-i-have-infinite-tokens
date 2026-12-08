@@ -566,6 +566,7 @@ func _test_pseudo_ide_ux() -> void:
 	if l_item != null:
 		tree.set_selected(l_item, 0)
 		tree.item_selected.emit()
+		await process_frame
 	_check(left_aux.visible and lesson_pane.visible and ed_console.visible,
 		"ui: selecting .lesson enables Split Learn/Code without hiding editor")
 	_check(String(pi.get("_active_tab_key")) == "learn:01-基础与变量/01_practice.psc",
@@ -590,6 +591,7 @@ func _test_pseudo_ide_ux() -> void:
 	if ws_item != null:
 		tree.set_selected(ws_item, 0)
 		tree.item_selected.emit()
+		await process_frame
 	_check(not left_aux.visible, "ui: selecting workspace file opens Single-Pane mode")
 
 	# Stepped execution + StopBtn cancels
