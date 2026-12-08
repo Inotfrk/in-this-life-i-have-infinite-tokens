@@ -623,10 +623,19 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	cv.add_theme_constant_override("separation", 6)
 	_console_panel.add_child(cv)
 
+	# Keep all console actions reachable without widening the editor in split mode.
+	var tab_scroll := ScrollContainer.new()
+	tab_scroll.name = "BottomTabScroll"
+	tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_scroll.follow_focus = true
+	cv.add_child(tab_scroll)
+
 	var tab_bar := HBoxContainer.new()
 	tab_bar.name = "BottomTabBar"
+	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_bar.add_theme_constant_override("separation", 4)
-	cv.add_child(tab_bar)
+	tab_scroll.add_child(tab_bar)
 
 	_tab_output_btn = UI.make_button("输出", Vector2(74, 44), "primary", tk)
 	_tab_output_btn.name = "TabOutputBtn"
@@ -1481,6 +1490,7 @@ func _set_left_aux_mode(mode: String) -> void:
 	var tk := _tk()
 	if _split_toggle_btn != null:
 		UI.style_button(_split_toggle_btn, "primary" if mode == "learn" else "secondary", tk)
+	_refresh_split_toggle_text()
 	principle_toggled.emit(mode == "principle")
 	_push_shell()
 
@@ -2073,6 +2083,11 @@ func toggle_syllabus() -> void:
 	_refresh_left_aux_views()
 
 
+func _refresh_split_toggle_text() -> void:
+	if _split_toggle_btn != null:
+		_split_toggle_btn.text = _t("仅代码", "Code Only") if _left_aux_mode == "learn" else _t("左学右写", "Split Learn")
+
+
 func _refresh_locale_texts() -> void:
 	if _act_explorer_btn != null:
 		_act_explorer_btn.text = _t("文件", "Exp")
@@ -2104,8 +2119,7 @@ func _refresh_locale_texts() -> void:
 	if _inline_cancel_btn != null:
 		_inline_cancel_btn.text = _t("取消", "Cancel")
 
-	if _split_toggle_btn != null:
-		_split_toggle_btn.text = _t("仅代码", "Code Only") if _left_aux_mode == "learn" else _t("左学右写", "Split Learn")
+	_refresh_split_toggle_text()
 	if _run_btn != null:
 		_run_btn.text = _t("▶ 运行", "▶ Run")
 	if _stop_btn != null:
