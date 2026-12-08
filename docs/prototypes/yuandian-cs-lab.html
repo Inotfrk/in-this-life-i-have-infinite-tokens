@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>原点工坊 · 计算机科学</title>
+<style>
+  :root {
+    --paper:#faf9f4; --sage:#e8eee6; --ink:#20332c; --sub:#55695e;
+    --pine:#1c5b46; --line:#ccd8cd; --panel:#fffefa; --green:#dcece1;
+    --amber:#f7edda; --red:#8d421f; --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  }
+  * {box-sizing:border-box}
+  body {margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC",sans-serif}
+  button,input {font:inherit}
+  button {cursor:pointer;color:inherit}
+  button:disabled {opacity:.46;cursor:default}
+  button:focus-visible,input:focus-visible {outline:2px solid var(--pine);outline-offset:3px}
+  h1,h2,p {margin:0}
+  .masthead {display:flex;justify-content:space-between;align-items:center;gap:18px;min-height:72px;padding:12px 30px;border-bottom:1px solid var(--line)}
+  .brand {display:flex;align-items:center;gap:14px;font-weight:700;letter-spacing:.04em}
+  .mark {display:grid;width:29px;height:29px;place-items:center;font-size:24px;line-height:1;color:var(--pine);background:linear-gradient(90deg,transparent 48%,#b2c3b6 48%,#b2c3b6 52%,transparent 52%),linear-gradient(transparent 48%,#b2c3b6 48%,#b2c3b6 52%,transparent 52%)}
+  .crumb {font-size:14px;color:var(--sub)}
+  .layout {display:grid;grid-template-columns:194px minmax(0,1fr);min-height:calc(100svh - 72px)}
+  .catalog {padding:34px 19px;background:var(--sage);border-right:1px solid var(--line)}
+  .catalog h2 {font-size:13px;color:var(--sub);margin:0 0 16px 11px;font-weight:650}
+  .catalog button {display:block;text-align:left;width:100%;border:1px solid transparent;background:transparent;padding:11px;margin-bottom:5px;border-radius:7px}
+  .catalog button[aria-current="page"] {border-color:#b8cdbf;background:#f6f9f3;box-shadow:inset 3px 0 var(--pine)}
+  .catalog strong {display:block;font-size:15px}
+  .catalog small {display:block;margin-top:2px;font-size:12px;color:var(--sub)}
+  .workspace {padding:30px clamp(16px,3vw,38px);max-width:1450px;width:100%;margin:auto}
+  .lesson-head {display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:22px}
+  h1 {font-size:clamp(24px,3.1vw,39px);font-weight:680;line-height:1.18;letter-spacing:.01em}
+  .lesson-head p {font-size:14px;color:var(--sub);margin-top:7px}
+  .mode {display:flex;border:1px solid var(--line);border-radius:8px;padding:3px;flex:none}
+  .mode button {min-height:44px;padding:0 13px;border:0;border-radius:5px;background:transparent}
+  .mode button[aria-pressed="true"] {background:var(--green);color:var(--pine);font-weight:700}
+  .workgrid {display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,29%);align-items:start;gap:16px}
+  .card {border:1px solid var(--line);border-radius:11px;background:var(--panel);min-width:0}
+  .stage {min-height:430px;display:flex;flex-direction:column;overflow:hidden}
+  .stage-head {display:flex;justify-content:space-between;align-items:center;gap:6px;padding:13px 17px;border-bottom:1px solid var(--line)}
+  .stage-head strong {font-size:14px}
+  .stage-head span {font-size:12px;font-family:var(--mono);color:var(--sub)}
+  .diagram {flex:1;min-width:0;padding:22px clamp(10px,2vw,24px);background:#f2f7f0;display:flex;justify-content:center;flex-direction:column;gap:14px}
+  .diagram p {color:var(--sub);font-size:13px}
+  .stage-foot {padding:12px 16px;min-height:69px;border-top:1px solid var(--line);display:flex;align-items:center;font-size:14px}
+  .aside {padding:17px;display:grid;gap:14px}
+  .aside h2 {font-size:16px}
+  .aside p {font-size:14px}
+  .aside .muted {color:var(--sub);font-size:13px}
+  .rail-actions {display:grid;gap:9px}
+  .btn {border:1px solid var(--line);padding:8px 12px;min-height:44px;border-radius:7px;background:var(--panel);white-space:normal}
+  .primary {background:var(--pine);color:white;border-color:var(--pine)}
+  .feedback {border-left:3px solid #ab6d3b;background:var(--amber);padding:10px 11px;color:#634523;font-size:13px}
+  .feedback.ok {border-color:var(--pine);background:var(--green);color:var(--pine)}
+  .feedback:empty {display:none}
+  .transport {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
+  .transport label {display:flex;flex:1 1 140px;align-items:center;gap:10px;min-width:0}
+  .transport input {min-width:40px;width:100%;min-height:44px;accent-color:var(--pine)}
+  .transport output {font:13px var(--mono);white-space:nowrap}
+  .bit-grid {display:grid;grid-template-columns:minmax(74px,1fr) repeat(4,minmax(32px,1fr)) 34px;gap:7px;align-items:center;text-align:center}
+  .bit-grid strong {text-align:left;font-size:14px}
+  .bit-grid .weight {color:var(--sub);font-size:12px}
+  .cell {display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font:600 20px var(--mono)}
+  .cell.sign {border-color:#9fbaac}
+  button.cell {background:#e1eee7;border-color:#8eaf9e}
+  .bits-result {border-top:1px solid var(--line);padding-top:8px}
+  .mathline {display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:13px}
+  .mathline code {font-size:15px;color:var(--pine)}
+  .badge {padding:3px 8px;border-radius:4px;background:var(--green);color:var(--pine)}
+  .badge.warn {background:var(--amber);color:var(--red)}
+  .parallel {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .lane {display:grid;gap:6px;align-content:start}
+  .lane h2 {font-size:13px;color:var(--sub)}
+  .node {min-width:0;display:flex;align-items:center;justify-content:space-between;gap:5px;border:1px solid var(--line);border-radius:6px;padding:9px;background:var(--panel);font:13px var(--mono)}
+  .node.live {border-color:var(--pine);background:var(--green)}
+  .node.live,.bit-grid .overflow {animation:reveal-state 420ms ease-out both}
+  @keyframes reveal-state {
+    from {opacity:.48;transform:translateY(3px)}
+    to {opacity:1;transform:translateY(0)}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .node.live,.bit-grid .overflow {animation:none}
+  }
+  .registers {display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:6px}
+  .registers .node {display:grid;text-align:center;min-height:55px}
+  .registers span {font-size:11px;color:var(--sub)}
+  .registers strong {font-size:13px}
+  .flow {display:flex;align-items:center;gap:7px;min-height:32px;color:var(--pine);font:12px var(--mono)}
+  .flow-line {position:relative;flex:1;min-width:16px;height:1px;background:#8eaf9e}
+  .flow-line::after {content:"";position:absolute;top:-3px;right:0;width:7px;height:7px;border-radius:50%;background:var(--pine);animation:transfer 600ms ease-out}
+  @keyframes transfer {from {right:100%}}
+  @media(prefers-reduced-motion:reduce) {.flow-line::after {animation:none}}
+  .counter {display:flex;gap:5px;align-items:center;justify-content:space-between}
+  .counter button {min-width:44px}
+  .search-row {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+  .search-row .cell {min-width:0;padding:0;font-size:clamp(11px,2vw,19px);min-height:64px}
+  .search-row .excluded {opacity:.45}
+  .search-row .chosen {outline:2px solid var(--pine);outline-offset:-2px;background:var(--green)}
+  .search-note {display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:13px;color:var(--sub)}
+  @media(max-width:1020px) {
+    .layout {grid-template-columns:159px minmax(0,1fr)}
+    .catalog {padding-inline:13px}
+    .workspace {padding-inline:16px}
+    .aside {padding:13px}
+    .workgrid {gap:11px}
+  }
+  @media(max-width:780px) {
+    .masthead {min-height:59px;padding:9px 16px}
+    .layout {display:block}
+    .catalog {display:flex;overflow:auto;gap:6px;padding:9px 12px;border:0;border-bottom:1px solid var(--line)}
+    .catalog h2 {display:none}
+    .catalog button {flex:1 0 auto;width:auto;margin:0;padding:7px 10px}
+    .catalog small {display:none}
+    .workspace {padding-block:17px}
+    .lesson-head {align-items:start}
+  }
+  @media(max-width:550px) {
+    .workgrid {display:block}
+    .aside {margin-top:12px}
+    .stage {min-height:345px}
+    .lesson-head {flex-direction:column;gap:10px;margin-bottom:14px}
+    .lesson-head p {font-size:13px}
+    .diagram {padding:14px 8px}
+  }
+  @media(max-width:460px) {
+    .search-row {grid-template-columns:repeat(5,minmax(44px,1fr))}
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <span class="brand"><span class="mark" aria-hidden="true">•</span>原点工坊</span>
+  <span class="crumb">软件 / 计算机科学</span>
+</header>
+<div class="layout">
+  <nav class="catalog" aria-label="试课目录">
+    <h2>课程</h2>
+    <button type="button" data-unit="bits"><strong>补码与溢出</strong><small>数据表示</small></button>
+    <button type="button" data-unit="cpu"><strong>CPU 指令周期</strong><small>计算机组成</small></button>
+    <button type="button" data-unit="search"><strong>二分查找</strong><small>算法与复杂度</small></button>
+  </nav>
+  <main class="workspace">
+    <div class="lesson-head">
+      <div><h1 id="lesson-title"></h1><p id="lesson-summary"></p></div>
+      <div class="mode" role="group" aria-label="学习方式">
+        <button type="button" data-mode="demo">演示</button><button type="button" data-mode="lab">实验</button>
+      </div>
+    </div>
+    <div class="workgrid">
+      <section class="card stage" aria-label="演示画面">
+        <div class="stage-head"><strong id="stage-title"></strong><span id="step-label"></span></div>
+        <div class="diagram" id="diagram"></div>
+        <p class="stage-foot" id="caption"></p>
+      </section>
+      <aside class="card aside" id="aside" aria-label="任务与实验操作"></aside>
+    </div>
+    <div class="transport" id="transport">
+      <button type="button" class="btn primary" id="play">▶ 播放</button>
+      <button type="button" class="btn" id="prev">上一步</button>
+      <label><input id="scrub" type="range" min="0" aria-label="演示进度" step="1"><output id="time"></output></label>
+      <button type="button" class="btn" id="next">下一步</button>
+    </div>
+  </main>
+</div>
+<script>
+'use strict';
+
+const lessons = {
+  bits: {
+    title: '补码与溢出',
+    summary: '四位寄存器里，为什么 5 + 3 会读成 −8？',
+    task: '翻转 B 的二进制位，让最小的正整数 B 与 5 相加时发生有符号溢出。',
+    frames: [
+      ['读位权', '四位补码的最高位权重是 −8，其余三位的权重是 4、2、1。'],
+      ['先看边界', '5 + 2 = 7，刚好达到四位有符号整数能表示的上限。'],
+      ['再加一', '5 + 3 = 8，保存在四位寄存器里成为 1000。'],
+      ['按补码解释', '1000 的位权和是 −8。两个正数相加却得出负数，说明发生了有符号溢出。']
+    ]
+  },
+  cpu: {
+    title: 'CPU 指令周期',
+    summary: '用取指、译码和执行三拍，拆开一段程序。',
+    task: '先改内存中的 B，再单步执行，直到 OUT 存入 10。',
+    frames: [
+      ['准备', 'PC 指向第一条指令。程序会读 A、加上 B，再把结果写入 OUT。'],
+      ['取指', '从 PC 指向的位置取出 LOAD A，放入 IR，然后将 PC 加 1。'],
+      ['译码', '分辨操作码 LOAD 和操作数 A，确定要从数据内存读取 A。'],
+      ['执行', '从数据内存取出 A，将其写入累加器 ACC。'],
+      ['取指', '取出 ADD B 放入 IR。PC 前进到第三条指令。'],
+      ['译码', '识别 ADD B，准备读取 B 与 ACC 相加。'],
+      ['执行', '把 ACC 与 B 相加，结果写回 ACC。数据 B 没有变化。'],
+      ['取指', '取出 STORE OUT。PC 移到示例程序结束的位置。'],
+      ['译码', '解析 STORE OUT，确定目标地址为 OUT。'],
+      ['执行', '将 ACC 的值复制到数据内存 OUT。三条指令执行完毕。']
+    ]
+  },
+  search: {
+    title: '二分查找',
+    summary: '在已排序的数据中，比较一次就排除一半候选值。',
+    task: '在排序表中找 56。每轮先选中点（偶数项时向下取整），再决定保留哪一半。',
+    frames: [
+      ['建立区间', '从整张已排序的表开始，目标值为 56。'],
+      ['第一次比较', '中点是 25。56 > 25，排除中点和左半区间。'],
+      ['第二次比较', '在剩余区间里，中点是 42。56 > 42，继续保留右半。'],
+      ['找到目标', '新中点是 56，等于目标，查找结束。']
+    ]
+  }
+};
+
+const sorted = [3, 7, 12, 18, 25, 33, 42, 56, 63];
+const instructions = ['LOAD A', 'ADD B', 'STORE OUT'];
+const cpuTransfers = [
+  null, ['指令内存', 'IR'], ['IR', '译码器'], ['数据 A', 'ACC'],
+  ['指令内存', 'IR'], ['IR', '译码器'], ['ACC + 数据 B', 'ACC'],
+  ['指令内存', 'IR'], ['IR', '译码器'], ['ACC', '数据 OUT']
+];
+const byId = id => document.getElementById(id);
+const midIndex = (left, right) => Math.floor((left + right) / 2);
+const bitString = value => (value & 15).toString(2).padStart(4, '0');
+
+function bitResult(b) {
+  const sum = 5 + b;
+  const raw = sum & 15;
+  return { sum, raw, signed: raw > 7 ? raw - 16 : raw, overflow: sum > 7 || sum < -8 };
+}
+
+function cpuState(phase, b) {
+  const step = phase ? Math.floor((phase - 1) / 3) : -1;
+  return {
+    step,
+    pc: step + 1,
+    ir: instructions[step] ?? '—',
+    acc: phase < 3 ? '—' : phase < 6 ? 5 : 5 + b,
+    out: phase < 9 ? '—' : 5 + b
+  };
+}
+
+function newExperiments() {
+  return {
+    bits: { rawB: 1, changed: false, message: '', pass: false },
+    cpu: { b: 3, phase: 0, message: '', pass: false },
+    search: { left: 0, right: sorted.length - 1, pick: null, rounds: 0, message: '', pass: false }
+  };
+}
+
+let unit = 'bits';
+let mode = 'demo';
+let frame = 0;
+let playback = null;
+const experiments = newExperiments();
+
+function symbol(value) {
+  return String(value).replace('-', '−');
+}
+
+function renderBits(state) {
+  const inLab = mode === 'lab';
+  const b = inLab ? (state.rawB > 7 ? state.rawB - 16 : state.rawB) : frame >= 2 ? 3 : 2;
+  const result = bitResult(b);
+  const columns = ['−8', '4', '2', '1'];
+  const row = (label, value, clickable = false, hide = false, overflow = false) => {
+    const digits = [...bitString(value)];
+    return '<strong>' + label + '</strong>' + digits.map((digit, i) => {
+      const classNames = i === 0 ? 'cell sign' + (overflow ? ' overflow' : '') : 'cell';
+      const display = hide ? '·' : digit;
+      return clickable
+        ? '<button type="button" class="' + classNames + '" data-action="bit" data-value="' + (3 - i) + '" aria-label="翻转 B 的 ' + columns[i] + ' 位，当前为 ' + digit + '">' + display + '</button>'
+        : '<span class="' + classNames + '">' + display + '</span>';
+    }).join('') + '<span>' + (hide ? '—' : symbol(value)) + '</span>';
+  };
+  const showResult = inLab || frame >= 1;
+  return '<div class="bit-grid"><strong class="weight">位权</strong>' +
+    columns.map(weight => '<span class="weight">' + weight + '</span>').join('') + '<span class="weight">值</span>' +
+    row('A', 5) + row('B', b, inLab) + '</div>' +
+    '<div class="bit-grid bits-result">' + row('寄存器', result.signed, false, !showResult, showResult && result.overflow) + '</div>' +
+    '<div class="mathline"><code>' + (showResult ? '5 + (' + symbol(b) + ') = ' + symbol(result.sum) : '5 + B') + '</code>' +
+    (showResult ? '<span class="badge' + (result.overflow ? ' warn' : '') + '">' +
+      (result.overflow ? '有符号溢出' : '可表示') + '</span>' : '') + '</div>';
+}
+
+function renderCpu(state) {
+  const phase = mode === 'lab' ? state.phase : frame;
+  const b = mode === 'lab' ? state.b : 3;
+  const model = cpuState(phase, b);
+  const dataRows = [['A', 5], ['B', b], ['OUT', model.out]];
+  const transfer = cpuTransfers[phase];
+  const flow = transfer
+    ? '<div class="flow"><span>' + transfer[0] + '</span><span class="flow-line" aria-hidden="true"></span><span>' + transfer[1] + '</span></div>'
+    : '<div class="flow">等待取指</div>';
+  const register = (label, value) =>
+    '<div class="node"><span>' + label + '</span><strong>' + value + '</strong></div>';
+  return '<div class="parallel"><div class="lane"><h2>指令内存</h2>' +
+    instructions.map((line, i) => '<div class="node' + (model.step === i ? ' live' : '') + '"><span>' + i + '</span><strong>' + line + '</strong></div>').join('') +
+    '</div><div class="lane"><h2>数据内存</h2>' +
+    dataRows.map(([label, value]) => '<div class="node' + (label === 'OUT' && phase === 9 ? ' live' : '') + '"><span>' + label + '</span><strong>' + value + '</strong></div>').join('') +
+    '</div></div><div class="registers">' + register('PC · 下一地址', model.pc) +
+    register('IR · 当前指令', model.ir) + register('ACC · 累加器', model.acc) + '</div>' + flow;
+}
+
+function renderSearch(state) {
+  const inLab = mode === 'lab';
+  const examples = [[0, 8, null], [0, 8, 4], [5, 8, 6], [7, 8, 7]];
+  const [left, right, pick] = inLab ? [state.left, state.right, state.pick] : examples[frame];
+  const cells = sorted.map((value, i) => {
+    const outside = i < left || i > right;
+    const picked = pick === i;
+    const attrs = ' class="cell' + (outside ? ' excluded' : '') + (picked ? ' chosen' : '') + '"';
+    return inLab ? '<button type="button"' + attrs + ' data-action="pick" data-value="' + i + '"' +
+      (outside || state.pass ? ' disabled' : '') + ' aria-pressed="' + picked + '">' + value + '</button>'
+      : '<span' + attrs + '>' + value + '</span>';
+  }).join('');
+  return '<div class="search-note"><strong>目标值：56</strong><span>候选值：' + (right - left + 1) + ' 项</span></div>' +
+    '<div class="search-row">' + cells + '</div><div class="search-note"><span>左端 ' + sorted[left] +
+    '</span><span>右端 ' + sorted[right] + '</span></div>';
+}
+
+const diagrams = { bits: renderBits, cpu: renderCpu, search: renderSearch };
+const action = (name, label, css = '', disabled = false) =>
+  '<button type="button" class="btn ' + css + '" data-action="' + name + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+
+function renderAside(state, lesson) {
+  if (mode === 'demo') {
+    return '<h2>动手任务</h2><p>' + lesson.task + '</p><p class="muted">可拖动进度条或逐步查看。进入实验后，需要自己操作完成任务。</p>' +
+      action('begin', '开始实验', 'primary');
+  }
+  let controls;
+  if (unit === 'bits') {
+    controls = '<p class="muted">点按 B 行的任意位，在 0 和 1 之间切换。</p>' + action('check-bits', '检查结果', 'primary');
+  } else if (unit === 'cpu') {
+    controls = '<div class="counter">' + action('decrement', '−', '', state.phase !== 0 || state.b <= 0) +
+      '<span>B = ' + state.b + '</span>' + action('increment', '+', '', state.phase !== 0 || state.b >= 9) +
+      '</div>' + action('tick', '执行下一拍', 'primary', state.phase === 9);
+  } else {
+    const unready = state.pick === null || state.pass;
+    controls = action('left', '保留左半', '', unready) + action('right', '保留右半', '', unready) +
+      action('found', '确认找到', 'primary', unready);
+  }
+  return '<h2>当前任务</h2><p>' + lesson.task + '</p><div class="rail-actions">' + controls +
+    '</div><p class="feedback' + (state.pass ? ' ok' : '') + '" id="feedback" role="status">' + state.message + '</p>' +
+    action('reset', '重置实验');
+}
+
+function render() {
+  const focused = document.activeElement;
+  const focusAction = focused?.dataset.action;
+  const focusValue = focused?.dataset.value;
+  const lesson = lessons[unit];
+  const state = experiments[unit];
+  const displayFrame = unit === 'cpu' && mode === 'lab' ? state.phase : frame;
+  document.querySelectorAll('[data-unit]').forEach(button => {
+    if (button.dataset.unit === unit) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === mode));
+  byId('lesson-title').textContent = lesson.title;
+  byId('lesson-summary').textContent = lesson.summary;
+  byId('stage-title').textContent = mode === 'demo' || unit === 'cpu' ? lesson.frames[displayFrame][0] : '实验状态';
+  byId('step-label').textContent = unit === 'cpu' && mode === 'lab' ? displayFrame + ' / 9 拍' :
+    mode === 'demo' ? (frame + 1) + ' / ' + lesson.frames.length : '';
+  byId('diagram').innerHTML = diagrams[unit](state);
+  byId('caption').textContent = mode === 'demo' || unit === 'cpu' ? lesson.frames[displayFrame][1] :
+    unit === 'bits' ? '把寄存器读出的值与理想整数和进行比较，注意最高位的权重。' :
+      '中点索引取 ⌊(左端索引 + 右端索引) / 2⌋。被排除的值会变淡。';
+  byId('aside').innerHTML = renderAside(state, lesson);
+  byId('transport').hidden = mode !== 'demo';
+  byId('transport').style.display = mode === 'demo' ? '' : 'none';
+  byId('play').textContent = playback ? '❚❚ 暂停' : '▶ 播放';
+  byId('scrub').max = lesson.frames.length - 1;
+  byId('scrub').value = frame;
+  byId('scrub').setAttribute('aria-valuetext', lesson.frames[frame][0]);
+  byId('time').textContent = (frame + 1) + ' / ' + lesson.frames.length;
+  byId('prev').disabled = frame === 0;
+  byId('next').disabled = frame === lesson.frames.length - 1;
+  if (focusAction) {
+    const replacement = [...document.querySelectorAll('[data-action]')].find(button =>
+      button.dataset.action === focusAction && button.dataset.value === focusValue);
+    if (replacement && !replacement.disabled) replacement.focus({ preventScroll: true });
+  }
+}
+
+function stopPlayback() {
+  if (playback) clearInterval(playback);
+  playback = null;
+}
+
+function jump(nextFrame) {
+  stopPlayback();
+  frame = Math.max(0, Math.min(nextFrame, lessons[unit].frames.length - 1));
+  render();
+}
+
+function setMode(nextMode) {
+  stopPlayback();
+  mode = nextMode;
+  render();
+}
+
+function changeBit(state, position) {
+  state.rawB ^= 1 << position;
+  state.changed = true;
+  state.pass = false;
+  state.message = '';
+}
+
+function checkBits(state) {
+  state.pass = state.changed && state.rawB === 3;
+  if (state.pass) state.message = '实验通过。5 + 3 超过上限 7，四位结果 1000 读作 −8。';
+  else if (state.rawB > 7) state.message = '当前 B 是负数。任务要求寻找正数 B。';
+  else if (state.rawB > 3) state.message = '已经溢出。还能找到更小的正数 B 吗？';
+  else state.message = '当前和仍在可表示范围内。试着增加 B。';
+}
+
+function tickCpu(state) {
+  if (state.phase === 9) return;
+  state.phase += 1;
+  if (state.phase < 9) return;
+  const model = cpuState(state.phase, state.b);
+  state.pass = model.out === 10;
+  state.message = state.pass ? '实验通过。OUT = 10，最后一拍把 ACC 写入了数据内存。' :
+    'OUT = ' + model.out + '。重置实验后，修改 B 并重新执行。';
+}
+
+function pickSearch(state, i) {
+  if (state.pass || i < state.left || i > state.right) return;
+  if (i !== midIndex(state.left, state.right)) {
+    state.pick = null;
+    state.message = '这个值不是当前区间的中点。试试按索引计算。';
+    return;
+  }
+  state.pick = i;
+  state.message = '';
+}
+
+function decideSearch(state, selection) {
+  if (state.pick === null || state.pass) return;
+  const comparison = sorted[state.pick];
+  const correct = comparison < 56 ? 'right' : comparison > 56 ? 'left' : 'found';
+  if (selection !== correct) {
+    state.message = '比较目标 56 和当前中点 ' + comparison + '，再决定。';
+    return;
+  }
+  state.rounds += 1;
+  if (selection === 'found') {
+    state.pass = true;
+    state.message = '实验通过。经过 ' + state.rounds + ' 次比较，找到了 56。';
+    return;
+  }
+  if (selection === 'right') state.left = state.pick + 1;
+  else state.right = state.pick - 1;
+  state.pick = null;
+  state.message = '';
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const { unit: chosenUnit, mode: chosenMode, action: operation, value } = button.dataset;
+  if (chosenUnit) {
+    stopPlayback();
+    unit = chosenUnit;
+    mode = 'demo';
+    frame = 0;
+    render();
+    return;
+  }
+  if (chosenMode || operation === 'begin') {
+    setMode(chosenMode ?? 'lab');
+    if (operation === 'begin') document.querySelector('[data-mode="lab"]').focus();
+    return;
+  }
+  if (!operation || mode !== 'lab') return;
+  const state = experiments[unit];
+  switch (operation) {
+    case 'bit': changeBit(state, Number(value)); break;
+    case 'check-bits': checkBits(state); break;
+    case 'decrement': state.b -= 1; break;
+    case 'increment': state.b += 1; break;
+    case 'tick': tickCpu(state); break;
+    case 'pick': pickSearch(state, Number(value)); break;
+    case 'left':
+    case 'right':
+    case 'found': decideSearch(state, operation); break;
+    case 'reset': experiments[unit] = newExperiments()[unit]; break;
+  }
+  render();
+});
+
+byId('play').addEventListener('click', () => {
+  if (playback) {
+    stopPlayback();
+    render();
+    return;
+  }
+  const end = lessons[unit].frames.length - 1;
+  if (frame === end) frame = 0;
+  playback = setInterval(() => {
+    frame += 1;
+    if (frame === end) stopPlayback();
+    render();
+  }, 2600);
+  render();
+});
+byId('prev').addEventListener('click', () => jump(frame - 1));
+byId('next').addEventListener('click', () => jump(frame + 1));
+byId('scrub').addEventListener('input', event => jump(Number(event.target.value)));
+render();
+</script>
+</body>
+</html>
