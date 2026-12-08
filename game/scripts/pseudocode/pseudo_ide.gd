@@ -1481,6 +1481,7 @@ func _set_left_aux_mode(mode: String) -> void:
 	var tk := _tk()
 	if _split_toggle_btn != null:
 		UI.style_button(_split_toggle_btn, "primary" if mode == "learn" else "secondary", tk)
+	_refresh_split_toggle_text()
 	principle_toggled.emit(mode == "principle")
 	_push_shell()
 
@@ -2073,6 +2074,11 @@ func toggle_syllabus() -> void:
 	_refresh_left_aux_views()
 
 
+func _refresh_split_toggle_text() -> void:
+	if _split_toggle_btn != null:
+		_split_toggle_btn.text = _t("仅代码", "Code Only") if _left_aux_mode == "learn" else _t("左学右写", "Split Learn")
+
+
 func _refresh_locale_texts() -> void:
 	if _act_explorer_btn != null:
 		_act_explorer_btn.text = _t("文件", "Exp")
@@ -2104,8 +2110,7 @@ func _refresh_locale_texts() -> void:
 	if _inline_cancel_btn != null:
 		_inline_cancel_btn.text = _t("取消", "Cancel")
 
-	if _split_toggle_btn != null:
-		_split_toggle_btn.text = _t("仅代码", "Code Only") if _left_aux_mode == "learn" else _t("左学右写", "Split Learn")
+	_refresh_split_toggle_text()
 	if _run_btn != null:
 		_run_btn.text = _t("▶ 运行", "▶ Run")
 	if _stop_btn != null:

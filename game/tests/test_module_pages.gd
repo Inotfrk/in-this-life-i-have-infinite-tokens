@@ -202,6 +202,16 @@ func _run_tests() -> void:
 	var split_btn := pi.find_child("SplitToggleBtn", true, false) as Button
 	_check(left_aux != null and not left_aux.visible, "LeftAuxPane starts hidden in workspace mode")
 	if split_btn != null:
+		var original_locale: String = tm.call("get_locale")
+		tm.call("set_locale", "zh")
+		_check(split_btn.text == "左学右写", "SplitToggleBtn offers splitting in Chinese")
+		split_btn.pressed.emit()
+		_check(split_btn.text == "仅代码", "SplitToggleBtn offers returning to code-only mode in Chinese")
+		tm.call("set_locale", "en")
+		_check(split_btn.text == "Code Only", "SplitToggleBtn translates the active split state")
+		split_btn.pressed.emit()
+		_check(split_btn.text == "Split Learn", "SplitToggleBtn restores the split action when closed in English")
+		tm.call("set_locale", original_locale)
 		split_btn.pressed.emit()
 	_check(left_aux != null and left_aux.visible, "SplitToggleBtn opens LeftAuxPane")
 	_check(lesson_pane != null and lesson_pane.visible, "LessonPane visible in split learn mode")
