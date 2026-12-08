@@ -213,6 +213,10 @@ func _run_tests() -> void:
 		_check(split_btn.text == "Split Learn", "SplitToggleBtn restores the split action when closed in English")
 		tm.call("set_locale", original_locale)
 		split_btn.pressed.emit()
+		await process_frame
+		await process_frame
+		_check(root.get_visible_rect().encloses(split_btn.get_global_rect()),
+			"SplitToggleBtn remains fully visible with the console tabs in split mode")
 	_check(left_aux != null and left_aux.visible, "SplitToggleBtn opens LeftAuxPane")
 	_check(lesson_pane != null and lesson_pane.visible, "LessonPane visible in split learn mode")
 	_check(ed_console != null and ed_console.visible, "EditorAndConsole remains visible in split mode")

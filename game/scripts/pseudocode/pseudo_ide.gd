@@ -623,10 +623,19 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	cv.add_theme_constant_override("separation", 6)
 	_console_panel.add_child(cv)
 
+	# Keep all console actions reachable without widening the editor in split mode.
+	var tab_scroll := ScrollContainer.new()
+	tab_scroll.name = "BottomTabScroll"
+	tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_scroll.follow_focus = true
+	cv.add_child(tab_scroll)
+
 	var tab_bar := HBoxContainer.new()
 	tab_bar.name = "BottomTabBar"
+	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_bar.add_theme_constant_override("separation", 4)
-	cv.add_child(tab_bar)
+	tab_scroll.add_child(tab_bar)
 
 	_tab_output_btn = UI.make_button("输出", Vector2(74, 44), "primary", tk)
 	_tab_output_btn.name = "TabOutputBtn"
