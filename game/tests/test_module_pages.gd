@@ -267,6 +267,29 @@ func _run_tests() -> void:
 	_check(absf(mock_pi.progress_val - 1.0) < 0.001, "PseudoIde reports progress 1.0 after valid lesson completion")
 	pi.call("bind_shell", null)
 
+	var sidebar := pi.find_child("FileSidebar", true, false) as Control
+	var explorer_button := pi.find_child("ActExplorerBtn", true, false) as Button
+	var tree := pi.find_child("ExplorerTree", true, false) as Tree
+	_check(not sidebar.visible, "opening a lesson collapses the file list")
+	var lesson_buffer := ed.text
+	explorer_button.pressed.emit()
+	_check(sidebar.visible and lesson_pane.visible, "left button reopens the file list without closing the lesson")
+	explorer_button.pressed.emit()
+	_check(not sidebar.visible and lesson_pane.visible and ed.text == lesson_buffer,
+		"collapsing the file list preserves the lesson split and editor buffer")
+
+	pi.call("create_workspace_file", "", "highlight_demo.psc", "OUTPUT \"open\nDECLARE value : INTEGER")
+	var syntax := ed.syntax_highlighter as CodeHighlighter
+	_check(syntax != null and syntax.get_line_syntax_highlighting(1).get(0, {}).get("color") == syntax.get_keyword_color("DECLARE"),
+		"an unfinished string does not hide the next line's keyword highlighting")
+	pi.call("create_workspace_file", "", "highlight_demo.txt", "DECLARE plain text")
+	_check(ed.syntax_highlighter == null, "text files do not use pseudocode syntax highlighting")
+	var code_tab := pi.find_child("Tab_highlight_demo_psc", true, false) as Button
+	code_tab.pressed.emit()
+	var selected_meta: Dictionary = tree.get_selected().get_metadata(0) if tree.get_selected() != null else {}
+	_check(selected_meta.get("path") == "highlight_demo.psc" and ed.syntax_highlighter is CodeHighlighter,
+		"switching tabs restores the selected explorer file and pseudocode highlighting")
+
 	# 5. Theme switching resilience across all 4 scenes
 	if tm != null:
 		tm.call("set_theme_id", "night")

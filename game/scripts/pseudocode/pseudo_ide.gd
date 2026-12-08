@@ -138,6 +138,7 @@ var _inline_cancel_btn: Button
 var _explorer_tree: Tree
 
 var _tab_bar_list: HBoxContainer
+var _active_tab_button: Button
 var _split_toggle_btn: Button
 var _breadcrumb_lbl: Label
 var _run_btn: Button
@@ -846,7 +847,7 @@ func _apply_theme() -> void:
 		_code_editor.add_theme_color_override("current_line_color", tk["accent_soft"] as Color)
 		_code_editor.add_theme_color_override("selection_color", tk["accent_soft"] as Color)
 		_code_editor.add_theme_color_override("background_color", Color(0, 0, 0, 0))
-		_code_editor.syntax_highlighter = _make_highlighter(tk)
+		_refresh_editor_highlighting(tk)
 
 	if _txt_preview_edit != null:
 		_txt_preview_edit.add_theme_font_override("font", _font_mono())
@@ -863,7 +864,10 @@ func _apply_theme() -> void:
 		_explorer_tree.add_theme_stylebox_override("panel", PanelsScript.soft_panel(tk, tk["surface"] as Color, 8, 4))
 		_explorer_tree.add_theme_color_override("font_color", tk["ink"] as Color)
 		_explorer_tree.add_theme_color_override("font_selected_color", tk["accent"] as Color)
-		_explorer_tree.add_theme_color_override("selected_color", tk["accent_soft"] as Color)
+		var selected_style := StyleBoxFlat.new()
+		selected_style.bg_color = tk["accent_soft"] as Color
+		_explorer_tree.add_theme_stylebox_override("selected", selected_style)
+		_explorer_tree.add_theme_stylebox_override("selected_focus", selected_style)
 
 	for lbl in [_sidebar_title, _breadcrumb_lbl, _status_syllabus_lbl, _status_caret_lbl, _status_spaces_lbl, _status_lang_lbl]:
 		if lbl != null:
@@ -903,6 +907,11 @@ func _apply_theme() -> void:
 	_refresh_arrays_pane()
 
 
+func _refresh_editor_highlighting(tk: Dictionary) -> void:
+	var tab: Dictionary = _tabs.get(_active_tab_key, {})
+	_code_editor.syntax_highlighter = null if String(tab.get("path", "")).ends_with(".txt") else _make_highlighter(tk)
+
+
 func _make_highlighter(tk: Dictionary) -> CodeHighlighter:
 	var hl := CodeHighlighter.new()
 	hl.number_color = tk["warning"] as Color
@@ -919,8 +928,8 @@ func _make_highlighter(tk: Dictionary) -> CodeHighlighter:
 	var fn_col := (tk["accent"] as Color).lerp(tk["success"] as Color, 0.35)
 	for fn_name in builtins:
 		hl.add_keyword_color(fn_name, fn_col)
-	hl.add_color_region("\"", "\"", tk["success"] as Color)
-	hl.add_color_region("'", "'", tk["success"] as Color)
+	hl.add_color_region("\"", "\"", tk["success"] as Color, true)
+	hl.add_color_region("'", "'", tk["success"] as Color, true)
 	hl.add_color_region("//", "", tk["ink_muted"] as Color, true)
 	return hl
 
@@ -930,6 +939,7 @@ func _rebuild_explorer_tree() -> void:
 	if _explorer_tree == null or _vfs == null:
 		return
 	var tk := _tk()
+	_explorer_tree.set_block_signals(true)
 	_explorer_tree.clear()
 	var hidden_root := _explorer_tree.create_item()
 
@@ -939,6 +949,7 @@ func _rebuild_explorer_tree() -> void:
 	ws_root.set_metadata(0, {"root": "workspace", "path": "", "kind": "root", "readonly": false})
 	ws_root.set_custom_color(0, tk["accent"] as Color)
 	ws_root.collapsed = not bool(_expanded_tree_keys.get("workspace:", true))
+	_restore_explorer_selection(ws_root)
 	_populate_tree_children(ws_root, ws_data.get("children", []) as Array, "workspace", tk)
 
 	var learn_data: Dictionary = _vfs.get_tree("learn")
@@ -947,7 +958,18 @@ func _rebuild_explorer_tree() -> void:
 	learn_root.set_metadata(0, {"root": "learn", "path": "", "kind": "root", "readonly": true})
 	learn_root.set_custom_color(0, tk["accent"] as Color)
 	learn_root.collapsed = not bool(_expanded_tree_keys.get("learn:", true))
+	_restore_explorer_selection(learn_root)
 	_populate_tree_children(learn_root, learn_data.get("children", []) as Array, "learn", tk)
+	_explorer_tree.set_block_signals(false)
+	if _explorer_tree.get_selected() == null:
+		_selected_node_meta.clear()
+
+
+func _restore_explorer_selection(item: TreeItem) -> void:
+	var meta := item.get_metadata(0) as Dictionary
+	if meta.get("root") == _selected_node_meta.get("root") and meta.get("path") == _selected_node_meta.get("path"):
+		item.select(0)
+		_selected_node_meta = meta.duplicate(true)
 
 
 func _populate_tree_children(parent_item: TreeItem, children: Array, root_id: String, tk: Dictionary) -> void:
@@ -973,7 +995,7 @@ func _populate_tree_children(parent_item: TreeItem, children: Array, root_id: St
 		var prefix := "[DIR] "
 		var color: Color = tk["ink"] as Color
 		if kind == "folder":
-			prefix = "▸ "
+			prefix = ""
 			var exp_key := "%s:%s" % [root_id, path]
 			item.collapsed = not bool(_expanded_tree_keys.get(exp_key, root_id == "learn" and path.begins_with("01")))
 		elif kind == ".lesson":
@@ -992,9 +1014,7 @@ func _populate_tree_children(parent_item: TreeItem, children: Array, root_id: St
 		item.set_text(0, prefix + fname)
 		item.set_custom_color(0, color)
 
-		var tab_key := "%s:%s" % [root_id, path]
-		if tab_key == _active_tab_key or (kind == ".lesson" and path == _active_lesson_path):
-			item.set_custom_bg_color(0, tk["accent_soft"] as Color)
+		_restore_explorer_selection(item)
 
 		var sub_children: Variant = ch.get("children", [])
 		if sub_children is Array and not (sub_children as Array).is_empty():
@@ -1019,9 +1039,16 @@ func _on_tree_item_selected() -> void:
 	if not (meta is Dictionary):
 		return
 	_selected_node_meta = (meta as Dictionary).duplicate(true)
-	var root_id := String(_selected_node_meta.get("root", ""))
-	var path := String(_selected_node_meta.get("path", ""))
-	var kind := String(_selected_node_meta.get("kind", ""))
+	# Opening a file rebuilds the tree. Let the current TreeItem event finish first.
+	_open_explorer_selection.call_deferred(_selected_node_meta)
+
+
+func _open_explorer_selection(meta: Dictionary) -> void:
+	if meta != _selected_node_meta:
+		return
+	var root_id := String(meta.get("root", ""))
+	var path := String(meta.get("path", ""))
+	var kind := String(meta.get("kind", ""))
 
 	if kind == ".lesson":
 		open_lesson(path)
@@ -1102,6 +1129,7 @@ func open_lesson(lesson_path: String) -> bool:
 		_set_status("error_msg", String(comp.get("error", "")))
 
 	_set_left_aux_mode("learn")
+	_set_sidebar_open(false)
 	_rebuild_explorer_tree()
 	return true
 
@@ -1114,10 +1142,12 @@ func _switch_to_tab(tab_key: String) -> void:
 
 	_active_tab_key = tab_key
 	var tab := _tabs[tab_key] as Dictionary
+	_selected_node_meta = {"root": tab["root"], "path": tab["path"]}
 	_loading_editor = true
 	if _code_editor != null:
 		_code_editor.text = String(tab.get("text", ""))
 		_code_editor.editable = not bool(tab.get("readonly", false))
+		_refresh_editor_highlighting(_tk())
 		_code_editor.set_caret_line(0)
 		_code_editor.set_caret_column(0)
 		_clear_error_highlight()
@@ -1130,6 +1160,7 @@ func _switch_to_tab(tab_key: String) -> void:
 	_update_breadcrumb()
 	_update_caret_status()
 	_rebuild_tab_bar()
+	_reveal_active_tab()
 	_rebuild_explorer_tree()
 	_refresh_left_aux_views()
 
@@ -1193,6 +1224,7 @@ func _on_code_text_changed() -> void:
 func _rebuild_tab_bar() -> void:
 	if _tab_bar_list == null:
 		return
+	_active_tab_button = null
 	for ch in _tab_bar_list.get_children():
 		_tab_bar_list.remove_child(ch)
 		ch.queue_free()
@@ -1216,6 +1248,8 @@ func _rebuild_tab_bar() -> void:
 		tbtn.name = "Tab_" + String(tab["name"]).replace(".", "_")
 		tbtn.add_theme_font_size_override("font_size", 14)
 		tbtn.pressed.connect(_switch_to_tab.bind(tkey))
+		if is_active:
+			_active_tab_button = tbtn
 
 		var cbtn := UI.make_button("×", Vector2(44, 44), "ghost", tk)
 		cbtn.name = "TabClose_" + String(tab["name"]).replace(".", "_")
@@ -1224,6 +1258,12 @@ func _rebuild_tab_bar() -> void:
 		group.add_child(tbtn)
 		group.add_child(cbtn)
 		_tab_bar_list.add_child(group)
+
+
+func _reveal_active_tab() -> void:
+	await get_tree().process_frame
+	if is_instance_valid(_active_tab_button):
+		(_tab_bar_list.get_parent() as ScrollContainer).ensure_control_visible(_active_tab_button)
 
 
 func _update_breadcrumb() -> void:
@@ -1344,7 +1384,8 @@ func create_workspace_file(parent_dir: String, file_name: String, initial_conten
 		_expanded_tree_keys["workspace:" + parent_dir] = true
 	var created_path := String(res.get("path", ""))
 	_rebuild_explorer_tree()
-	open_file("workspace", created_path)
+	if open_file("workspace", created_path):
+		_code_editor.grab_focus()
 	if created_path.ends_with(".txt"):
 		_refresh_files_pane()
 	return res
@@ -1401,6 +1442,7 @@ func rename_selected_node(new_name: String) -> Dictionary:
 			_tab_order[tidx] = new_key
 		if _active_tab_key == old_key:
 			_active_tab_key = new_key
+			_refresh_editor_highlighting(_tk())
 	_selected_node_meta["path"] = new_path
 	_rebuild_tab_bar()
 	_update_breadcrumb()
@@ -1460,7 +1502,13 @@ func reset_selected_node() -> void:
 
 # ------------------------------------------------------------------ Split / Aux / Activity Bar
 func _toggle_sidebar() -> void:
-	_sidebar_open = not _sidebar_open
+	_set_sidebar_open(not _sidebar_open)
+	if not _sidebar_open:
+		_act_explorer_btn.grab_focus()
+
+
+func _set_sidebar_open(is_open: bool) -> void:
+	_sidebar_open = is_open
 	if _file_sidebar != null:
 		_file_sidebar.visible = _sidebar_open
 	_refresh_activity_buttons()
@@ -1516,6 +1564,7 @@ func toggle_principle_slot() -> void:
 func _refresh_activity_buttons() -> void:
 	var tk := _tk()
 	if _act_explorer_btn != null:
+		_refresh_explorer_button_text()
 		UI.style_button(_act_explorer_btn, "primary" if _sidebar_open else "ghost", tk)
 	if _act_learn_btn != null:
 		UI.style_button(_act_learn_btn, "primary" if _left_aux_mode == "learn" else "ghost", tk)
@@ -2078,7 +2127,7 @@ func toggle_syllabus() -> void:
 	_syllabus = "alevel_9618" if _syllabus == "igcse_0478" else "igcse_0478"
 	if _code_editor != null:
 		_code_editor.indent_size = 3 if _syllabus == "alevel_9618" else 4
-		_code_editor.syntax_highlighter = _make_highlighter(_tk())
+		_refresh_editor_highlighting(_tk())
 	_refresh_locale_texts()
 	_refresh_left_aux_views()
 
@@ -2088,9 +2137,14 @@ func _refresh_split_toggle_text() -> void:
 		_split_toggle_btn.text = _t("仅代码", "Code Only") if _left_aux_mode == "learn" else _t("左学右写", "Split Learn")
 
 
-func _refresh_locale_texts() -> void:
+func _refresh_explorer_button_text() -> void:
 	if _act_explorer_btn != null:
-		_act_explorer_btn.text = _t("文件", "Exp")
+		_act_explorer_btn.text = _t("文件", "Files") if _sidebar_open else _t("展开", "Show")
+		_act_explorer_btn.tooltip_text = _t("收起资源管理器", "Hide Explorer") if _sidebar_open else _t("展开资源管理器", "Show Explorer")
+
+
+func _refresh_locale_texts() -> void:
+	_refresh_explorer_button_text()
 	if _act_learn_btn != null:
 		_act_learn_btn.text = _t("学写", "Learn")
 	if _act_ref_btn != null:
