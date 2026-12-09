@@ -15,7 +15,8 @@
 
 > 2026-10-27 已在 GitHub 上落地分支规则（见 [AGENTS.md](../AGENTS.md) 2.5.1）：
 > `master`、`develop` 只能通过 PR 合并；每个已存在的账号段各有一条 `<前缀>-owner-only` 规则，
-> 只有本人能建/推/删该前缀的分支。规则来源是 [scripts/github-rulesets.ps1](../scripts/github-rulesets.ps1)。
+> 只有本人能直接建/推/删该前缀的分支。`Inotfrk` 可通过 PR 合并到 `lihaoyuan114-*`，不能直接推送。
+> 规则来源是 [scripts/github-rulesets.ps1](../scripts/github-rulesets.ps1)。
 >
 > 注意：`Xiao-xiao10` 一个人挂两个前缀——`shawnwu1086` 是迁到 GitHub 之前就存在的历史分支前缀
 > （已有 `shawnwu1086-MacBookAir3-Main`），`xiao-xiao10` 是他的 GitHub 用户名。两条规则都只授权给他本人。

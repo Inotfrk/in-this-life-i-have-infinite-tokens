@@ -1,10 +1,8 @@
 # In this life I have infinite tokens.
 
-> **Current repository state: Unified AIY 27 High School Pro-group cross-platform iPad application (Hardware Basics + 3D-to-2D PC Studio + Software Repair + Pseudocode Lab + Platform Hub) and multi-agent collaboration rules.**
+> **Default client: [PC Coach (Godot 4.6)](game/project.godot).** The former Expo app is archived for reference and reuse.
 >
-> The workspace ships one unified cross-platform app alongside competition documentation and verification scripts:
->
-> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json): **PC Coach ("装机小机灵") — Unified AIY 27 High School Pro-group Expo Go / iPad App**.
+> - [Archived Expo prototype](archive/pc-coach-mobile/README.md): AIY 27 High School Pro-group Expo Go / iPad prototype. Its features are recorded below.
 >   - **Unified 4-Tab Shell**: **`学习中心` (Hub)** / **`硬 · 硬件` (Hardware: `基础四课` ⇄ `3渲2 装机工坊`)** / **`软 · 软件` (Software)** / **`编 · 伪代码` (Pseudocode)**, featuring a Finder-style breadcrumb + `Back` button + circle step badge, right-edge collapsible drawer, global Dark/Light **`黑白模式`**, **`音效开/关`**, **`护眼降动效`** (reduced motion), and keyboard navigation.
 >   - **Unified Learning Platform Hub (`03`)**: basic/advanced filtering, `PLATFORM_MODULE_ADAPTERS` status, v0.2 manifest & strong-interaction validation, `PI7` lifecycle error/retry isolation, `PI9` interactive mock/negative validator (`PLATFORM_MOCK_PROBES`, isolated `测试数据`), and live progress tracking.
 >   - **Hardware Basics 4-Stage Core (`01`)**: `intro` → `connect` (with PS5 rear flip handoff & non-gating USB-A/C discrimination) → `care` (swipe + tap) → `build`, touch-first (`>=44pt` targets), strict hands-on completion gating (zero skip bypasses), and 2D Virtual Inventor explanations (`InventorDrawer`).
@@ -23,7 +21,11 @@
 
 ## Quick Verification & Running
 
-### 1. Unified Verification (Node 24+)
+### 1. Default launch (Godot 4.6)
+
+From the repository root in Windows PowerShell, run the [default Godot command](AGENTS.md#41-默认启动).
+
+### 2. Existing release checks (Node 24+)
 
 ```powershell
 # Windows PowerShell
@@ -38,21 +40,9 @@ bash scripts/build.sh test
 ```
 
 The `test` task runs:
-- JSON/JS/TS/TSX syntax validation and `tsc --noEmit` (when `node_modules` is installed)
-- `apps/pc-coach-mobile/tests/*.test.ts` (11 offline test suites using Node 24 native TypeScript stripping)
+- The archived Expo app's JSON/JS/TS/TSX syntax validation and `tsc --noEmit` (when `node_modules` is installed)
+- 12 offline regression suites for the archived Expo app
 - Workspace secret-hygiene check (fails if any real `sk-` API key literal appears in tracked/source files)
-
-### 2. iPad Expo Go Preview (`apps/pc-coach-mobile`)
-
-```bash
-cd apps/pc-coach-mobile
-cp .env.example .env.local   # Optional: set EXPO_PUBLIC_DEEPSEEK_API_KEY (offline fallback works without it)
-npm install
-npm run typecheck
-npx expo start               # Scan QR code in Expo Go on iPad
-```
-
-See [docs/competition/IPAD_EXPO_GUIDE.md](docs/competition/IPAD_EXPO_GUIDE.md) for physical iPad / offline demo notes.
 
 ## How to use this repository (3-Tier Branch Flow)
 

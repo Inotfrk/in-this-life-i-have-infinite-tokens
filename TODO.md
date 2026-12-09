@@ -82,7 +82,7 @@
 - 依赖：T-040
 - 涉及文件：`game/data/parts.json`、`game/scripts/hardware/{hardware_catalog,pc_layout,pc_compat,pc_paste}.gd`、`game/tests/test_hardware_catalog_compat.gd`
 - 验收：`godot --headless --path game -s res://tests/test_hardware_catalog_compat.gd` 打印 `PASS test_hardware_catalog_compat` 且退出码 0（待执行）。
-- 说明：【DeepSeek ok】按 §4.3.1–4.3.2 合并旧分支 `pc_catalog.gd` 与 `apps/pc-coach-mobile/src/domain/catalog.ts` 字段产出 `data/parts.json`（8 类部件 + 3 种机箱档案 ATX/mATX/ITX 数据驱动 `HW-S1`），改造复用 `pc_layout.gd`、`pc_compat.gd`（全错误码）、`pc_paste.gd`（4 种涂法 + 拆散热器失效 + NaN/Inf 净化 `HW-S3`）。
+- 说明：【DeepSeek ok】按 §4.3.1–4.3.2 合并旧分支 `pc_catalog.gd` 与 `archive/pc-coach-mobile/src/domain/catalog.ts` 字段产出 `data/parts.json`（8 类部件 + 3 种机箱档案 ATX/mATX/ITX 数据驱动 `HW-S1`），改造复用 `pc_layout.gd`、`pc_compat.gd`（全错误码）、`pc_paste.gd`（4 种涂法 + 拆散热器失效 + NaN/Inf 净化 `HW-S3`）。
 
 ### T-045 [WP-06] `HardwareCourseMachine`（HW-B1..B4）与 `PCBuilderEngine`（HW-S2..S6）（M1）
 
@@ -193,6 +193,68 @@
 - 涉及文件：`game/export_presets.cfg`、`docs/competition/IPAD_GODOT_EXPORT_CHECKLIST.md`、`docs/competition/{PRO_GROUP_PROPOSAL,PRESENTATION_SCRIPT,PROCESS_CARDS,EVALUATION_RUBRIC}.md`、`docs/handover.md`
 - 验收：`powershell -ExecutionPolicy Bypass -File scripts\godot-check.ps1` 全绿、Markdown 链接与密钥卫生零告警；确认 `export_presets.cfg` 所有本机签名字段为空字符串；所有实体 iPad 真机项（`IPAD-01..07`）在 Mac 一键导出 Xcode 工程并由团队完成签名实测、留存机型/系统/录屏证据前严格保持「未验证」（待执行）。
 - 说明：【needs strong-model review】按 §1.3 与 §6.4 落地零硬编码签名的 iOS/iPadOS 导出预设（`arm64`、`targeted_device_family=2`、`mobile` + `Metal`，`app_store_team_id`/`provisioning_profile_uuid_*`/`code_sign_identity_*` 全部留空，确保任意 Mac 拉仓即可一键导出 Xcode 工程由用户团队自签直装 iPad），编写《Mac 一键导出与 iPad 装机清单》，并更新赛事文档（`D1` 8–10 页 PPT、`D2` ≤8 分钟真实录屏、`D3` 问题与证据卡/AI 机会与解决方案卡/Demo 制作与迭代卡、`D4` AI 协作记录）严格锁定 **AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**。
+
+> 以下 `T-056` ~ `T-061` 对应 **2026-12-09 唐宇老师「组装电脑大作业游戏化改造」需求沟通会**拍板的新增规格（见 [docs/PROJECT_DESCRIPTION.md](docs/PROJECT_DESCRIPTION.md) `HW-S7..HW-S11`、`HW-31`、`UI-19`、`AI-12`、`VS-11` 与 `OP-15..OP-17`）：按「**本周五先交人工梳理方案 + 数据参数清单 + 界面原型 → 确认后下周开工、两周内交付成品**」节奏拆解。
+
+### T-056 角色驱动装机实施方案、精简装机原则与前端界面原型定稿（周五交付节点）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-pc-plan-prototype`
+- 优先级：P0
+- 依赖：无
+- 涉及文件：`docs/PC_BUILD_GAME_PLAN.md`、`docs/prototypes/`、`docs/PROJECT_DESCRIPTION.md`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test` 全绿；检查 Markdown 链接有效、零真实密钥泄露；方案为团队人工梳理定稿（非生硬 AI 堆砌文本），完整包含实现路径、离线硬件采集字段表、每类硬件 2～4 条精简装机规则及界面原型图。
+- 说明：落实沟通会周五前置交付要求——由三位负责同学共同商定产品形态（吴泓霄输出涵盖「选角色 → 看需求与预算 → 装机选配 → 小助手提示与指针式预算表盘」的前端界面原型），梳理适合 3D 展示的精简装机原则与本地硬件数据清单，提交唐宇老师确认后再启动全面编码。
+
+### T-057 四大角色人设档案（北漂/职业玩家/白领/学生）与 Newegg 分类本地真实硬件库
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-hw-personas-catalog`
+- 优先级：P0
+- 依赖：T-044、T-056
+- 涉及文件：`game/data/personas.json`、`game/data/parts.json`、`game/scripts/hardware/persona_catalog.gd`、`game/tests/test_persona_catalog.gd`
+- 验收：`godot --headless --path game -s res://tests/test_persona_catalog.gd` 打印 `PASS test_persona_catalog` 且退出码 0，断言 4 大角色约束与各品类真实差异化字段齐全、全程零外网爬虫请求（待执行）。
+- 说明：按 `HW-S7`、`HW-S8`、`OP-15`、`OP-16` 落地唐宇老师高中大作业四大角色配置（① 北漂小王：900 美金预算上限、合租小空间须选 `ITX` 主板与小机箱、禁 27 寸大显示器、主玩网游对独显要求不高；② 签约职业玩家小钱：最高预算、千元级专业键盘鼠标外设要求最高、主玩竞速游戏须配顶级显卡；③ 职场白领小李：文档办公；④ 学生：均衡学习预算）及原创卡通立绘/形象元数据；参照 **Newegg（新蛋）** 品类（主板、CPU、内存、GPU、机箱、电源、散热风扇、机械/固态硬盘、显示器、**键盘与鼠标**）按 AMD/Intel 高中低档离线整理真实型号、差异化价格、缩略图与 2～4 条核心参数存入本地 JSON（核心品类如主板预备 10～20 款代表型号，不做运行时实时网页抓取）。
+
+### T-058 精简装机兼容性引擎：硬冲突报错 + 角色软冲突告警与预算实时核算
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-hw-conflict-budget`
+- 优先级：P0
+- 依赖：T-045、T-057
+- 涉及文件：`game/scripts/hardware/{pc_compat,pc_budget_evaluator,pc_builder_engine}.gd`、`game/tests/test_conflict_budget.gd`
+- 验收：`godot --headless --path game -s res://tests/test_conflict_budget.gd` 打印 `PASS test_conflict_budget` 且退出码 0（待执行）。
+- 说明：按 `HW-S9`、`HW-S10` 聚焦每类硬件 2～4 条核心参数（主板版型 `ITX/mATX/ATX`、`AMD/Intel` 平台与 `LGA 1500/1700/1750` 等 Socket、`DDR4/DDR5` 插槽、核心 Slot/Port 与核显/声卡；CPU 主频、接口、核心/线程数等），在角色任务模式下简化繁琐接线阻塞，实现双层冲突检测与实时预算扣减/返还：① **硬冲突**（物理/接口直接不兼容，如 Intel 主板配 AMD CPU、LGA 数字不匹配、DDR4/DDR5 混插、大板入 ITX 机箱）立即报错拦截；② **软冲突**（物理可装但违背角色预算或场景，如北漂超 900 美金、小房间配 27 寸屏、职业竞速玩家配弱显卡或低端键鼠）输出软冲突风险码与调整建议。
+
+### T-059 角色选择开场、分类详情选配、常驻配置清单与指针式预算超支仪表盘 UI
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-hw-persona-hud`
+- 优先级：P0
+- 依赖：T-043、T-047、T-058
+- 涉及文件：`game/scenes/hardware/{persona_select_panel,budget_gauge_panel}.tscn`、`game/scripts/hardware/{persona_select_panel,budget_gauge_panel,hardware_workspace}.gd`、`game/tests/test_persona_hud.gd`
+- 验收：`godot --headless --path game -s res://tests/test_persona_hud.gd` 打印 `PASS test_persona_hud` 且退出码 0（待执行）。
+- 说明：按 `UI-19`、`HW-S7`、`HW-S11`、`VS-11` 重构装机主流程为「选角色卡片 → 查看人设需求与预算 → 主板优先分类选配（点击看参数详情 → 拖入/点选装入机箱扣预算 → 返回列表继续选下一项）」；侧边实现**常驻展开的已选配置清单 + 总金额/剩余预算 + 指针式预算小表盘**（超总预算或单项超出默认合理比例时表盘指针偏转，自动展开各超支项比例与优化建议），并使用前端设计规范打磨视觉质感、消除 AI 塑料味。
+
+### T-060 具象化主板与核心硬件 3D 模型及正面 PCB 贴图升级（告别纯色方块占位）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-hw-board-models`
+- 优先级：P0
+- 依赖：T-046、T-047
+- 涉及文件：`game/scripts/hardware/pc_models.gd`、`game/scripts/core/tex_kit.gd`、`game/assets/models/`
+- 验收：`godot --headless --path game --import` 与 `godot --headless --path game --quit` 零报错退出码 0（待执行；配合 `T-054` `model_budget.gd --strict` 与 Windows GPU 截图核验）。
+- 说明：落实 `HW-31` 与沟通会硬性视觉要求——配件拖入机箱后绝不能仅显示粗糙的“纯色绿方块”，须提供一眼可辨认的具象主板/部件 3D 模型（可采用统一打磨的通用精细主板模型/`.glb` 配合立体 CPU 座、内存槽、PCIe 槽、散热装甲几何与正面 PCB 贴图，列表卡片保留真实型号与参数差异），让装入机箱后的视觉反馈真实美观。
+
+### T-061 《原点工坊》跨模块伴随式 AI 小助手（采纳 / 无视建议闭环与统一形象）
+
+- 状态：queued
+- 目标分支：`<账号段>-<电脑段>-cross-module-assistant`
+- 优先级：P0
+- 依赖：T-043、T-049、T-058
+- 涉及文件：`game/scenes/ui/companion_assistant.tscn`、`game/scripts/ui/companion_assistant.gd`、`game/scripts/ai/offline_coach.gd`、`game/data/explanations.json`、`game/tests/test_companion_assistant.gd`
+- 验收：`godot --headless --path game -s res://tests/test_companion_assistant.gd` 打印 `PASS test_companion_assistant` 且退出码 0，断网 100% 可用且零密钥日志（待执行）。
+- 说明：按 `AI-12` 与 `OP-17` 实现跨 `硬`（组装电脑）、`编`（伪代码编译器）、`软`/知识点模块统一原创形象的伴随式 AI 小助手：在装机过程中针对当前选配与角色需求实时给出精简建议，提供**「采纳」**（高亮推荐类别/方向，仍由玩家动手放置，严守 Zero-Skip）与**「无视」**选项；若玩家无视建议导致最终出现硬冲突或软冲突，联动界面红圈报错与指针预算表盘集中报警，并内置 100% 离线确定性规则建议兜底。
 
 ---
 

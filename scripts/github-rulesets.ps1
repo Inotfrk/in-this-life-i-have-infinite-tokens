@@ -108,19 +108,23 @@ $prRule = @{
     }
 }
 
-# 第三层账号分支：只有本人能建、能推、能删
+# 第三层账号分支：只有本人能直接建、推、删；个别 PR 豁免见 AGENTS.md 第 2.5.1 节。
 function New-OwnerRuleset([string]$prefix, [string]$login) {
     $id = Get-UserId $login
     if (-not $id) {
         Write-Warning "跳过 $prefix-*：GitHub 上没有 $login 这个账号（先邀请协作者，再重跑本脚本）"
         return $null
     }
+    $bypass = @(@{ actor_id = $id; actor_type = 'User'; bypass_mode = 'always' })
+    if ($prefix -eq 'lihaoyuan114' -and $Owner -eq 'Inotfrk' -and $Repo -eq 'in-this-life-i-have-infinite-tokens' -and $OwnerId) {
+        $bypass += @{ actor_id = $OwnerId; actor_type = 'User'; bypass_mode = 'pull_request' }
+    }
     return @{
         name           = "$prefix-owner-only"
         target         = 'branch'
         enforcement    = 'active'
         conditions     = @{ ref_name = @{ include = @("refs/heads/$prefix-*"); exclude = @() } }
-        bypass_actors  = @(@{ actor_id = $id; actor_type = 'User'; bypass_mode = 'always' })
+        bypass_actors  = $bypass
         rules          = @(@{ type = 'creation' }, @{ type = 'update' }, @{ type = 'deletion' })
     }
 }

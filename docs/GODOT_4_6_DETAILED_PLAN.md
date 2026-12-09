@@ -11,7 +11,7 @@
 >
 > **关联文档与一致性基线**：
 > - 产品规格与功能编号：[PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md)（权威 ID：`PR-01..12`、`UI-01..34`、`HW-B1..B4`、`HW-S1..S6`、`HW-01..07`、`HW-30..32`、`SW-01..06`、`CD-01..08`、`AI-01..11`、`VS-01..10`、`OP-01..12`、交付物 `D1..D6`）
-> - 代码复用审计：[REUSE_AUDIT.md](REUSE_AUDIT.md)（参考分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/` 与 `apps/pc-coach-mobile` 纯逻辑规格）
+> - 代码复用审计：[REUSE_AUDIT.md](REUSE_AUDIT.md)（参考分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/` 与[归档 Expo 原型](../archive/pc-coach-mobile/README.md)的纯逻辑规格）
 > - 技术栈决议：`git show github/lihaoyuan114-FedoraChan-godot:docs/tech-stack-godot.md`（只读基线）
 > - 任务队列与协作规则：[../TODO.md](../TODO.md)、[../AGENTS.md](../AGENTS.md)
 
@@ -1240,7 +1240,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 
 #### `WP-05`（`T-044`）：硬件目录 JSON、三机箱布局、`PcCompat` 与 `PcPaste`
 - **适配**：`DeepSeek ok`｜**依赖**：`WP-01`
-- **输入**：本文 §4.3.1–4.3.2；参考旧分支 `pc_catalog.gd`、`pc_layout.gd`、`pc_compat.gd`、`pc_paste.gd` 与 `apps/pc-coach-mobile/src/domain/catalog.ts`
+- **输入**：本文 §4.3.1–4.3.2；参考旧分支 `pc_catalog.gd`、`pc_layout.gd`、`pc_compat.gd`、`pc_paste.gd` 与 `archive/pc-coach-mobile/src/domain/catalog.ts`
 - **输出**：`game/data/parts.json`、`game/scripts/hardware/{hardware_catalog,pc_layout,pc_compat,pc_paste}.gd`、`game/tests/test_hardware_catalog_compat.gd`
 - **必备签名**：§4.3.1–4.3.2 全部静态方法
 - **边界条件**：8 类每类至少 2 款零件（含可制造不兼容的 AM5/LGA1700、DDR4/DDR5、超长显卡、超高散热器、小瓦数电源）；3 种机箱档案（ATX/mATX/ITX）限值均来自 JSON；`PcPaste.evaluate` 传入 `NAN`/`INF` 不产生 NaN 温度；`pressed_invalid=true` 必返回 `valid=false`
@@ -1249,7 +1249,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 
 #### `WP-06`（`T-045`）：`HardwareCourseMachine`（HW-B1..B4）与 `PCBuilderEngine`（HW-S2..S6）
 - **适配**：`needs strong-model review`（状态机穷举与零旁路关键）｜**依赖**：`WP-02`, `WP-05`
-- **输入**：本文 §4.3.3–4.3.4；参考旧分支 `hc_course.gd`、`pc_assembly.gd` 与 `apps/pc-coach-mobile/src/domain/courseMachine.ts`
+- **输入**：本文 §4.3.3–4.3.4；参考旧分支 `hc_course.gd`、`pc_assembly.gd` 与 `archive/pc-coach-mobile/src/domain/courseMachine.ts`
 - **输出**：`game/data/hardware_lessons.json`、`game/scripts/hardware/{hardware_course_machine,pc_builder_engine}.gd`、`game/tests/test_hardware_engine.gd`
 - **必备签名**：§4.3.3 `HardwareCourseMachine` 与 §4.3.4 `PCBuilderEngine` 全部方法
 - **边界条件**：HW-B1 干扰项拒绝、错箱弹回；HW-B2 必翻背面接独显口、DP 插 HDMI 防呆、核显口误区不通关；HW-B3 乱序/带电/腐蚀液回退；HW-B4 错槽拦截；PCBuilderEngine 5 级 POST（`no_power`/`error_led`/`no_display`/`thermal_throttle`/`boot_ok`）每级至少 1 组确定性用例；拆散热器自动使硅脂失效；撤销与重置恢复原快照
@@ -1285,7 +1285,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 
 #### `WP-10`（`T-049`）：`DeepSeekClient`、缓存/限流/预算、8s 离线兜底与「全部讲解」人设词条库
 - **适配**：`DeepSeek ok`｜**依赖**：`WP-01`, `WP-04`
-- **输入**：本文 §4.6；参考 `apps/pc-coach-mobile/src/ai/deepseekCoach.ts` 行为规格
+- **输入**：本文 §4.6；参考 `archive/pc-coach-mobile/src/ai/deepseekCoach.ts` 行为规格
 - **输出**：`game/data/inventors.json`、`game/data/explanations.json`、`game/scripts/ai/{ai_cache,ai_rate_limiter,inventor_persona,offline_coach,deepseek_client}.gd`、`game/tests/test_ai.gd`、`game/project.godot`（仅向 `[autoload]` 追加 `DeepSeekClient` 一行）
 - **必备签名**：§4.6.1 全部方法与信号（含 `request_target_explain`、`request_module_overview`、`request_inventor_explain`）
 - **边界条件**：`explanations.json` 必须覆盖 `hw.*`、`sw.*`、`cd.*` 全部必学对象及三模块 `*.overview`，未知 `target_id` 自动回退对应 `*.overview` 不返回空文本；缺 Key、AI 关闭、超 12/min、超 40/session、超日预算、模拟 8s 超时、模拟 HTTP 500、模拟非法 JSON 全部返回 `ok=true, source="offline_fallback"` 且文本非空；同请求第二次命中缓存 `transport_call_count == 1`；请求体仅含白名单字段且日志不含密钥；人设回答必带免责标注
@@ -1294,7 +1294,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 
 #### `WP-11`（`T-050`）：软件纯内存虚拟系统引擎 `SoftwareSandboxEngine`（`SW-01..06`）
 - **适配**：`DeepSeek ok`｜**依赖**：`WP-02`
-- **输入**：本文 §4.4；参考 `apps/pc-coach-mobile/src/domain/softwareCourse.ts` 行为规格
+- **输入**：本文 §4.4；参考 `archive/pc-coach-mobile/src/domain/softwareCourse.ts` 行为规格
 - **输出**：`game/data/software_scenarios.json`、`game/scripts/software/{virtual_os_state,software_sandbox_engine}.gd`、`game/tests/test_software_engine.gd`
 - **必备签名**：§4.4.1 全部方法
 - **边界条件**：`SW-02` 删除桌面快捷方式后 `is_completed() == false` 且回收站可还原，仅从“设置→应用”卸载后通关；`SW-03` 点山寨下载站拦截回退；`SW-05` 拔除干扰 U 盘并虚拟重启才达成 `boot_ok`；三系统皮肤数据全部来自 JSON；零真实系统调用
@@ -1312,7 +1312,7 @@ static func format_error(code: String, locale: String, line: int, col: int, deta
 
 #### `WP-13`（`T-052`）：伪代码手写词法/语法/白名单解释器、内存 VFS 与中英错误
 - **适配**：`needs strong-model review`（递归下降 AST、安全白名单与限额）｜**依赖**：`WP-01`
-- **输入**：本文 §4.5；参考 WPS 04 第 3–6 节与 `apps/pc-coach-mobile/src/domain/pseudocodeEngine.ts`
+- **输入**：本文 §4.5；参考 WPS 04 第 3–6 节与 `archive/pc-coach-mobile/src/domain/pseudocodeEngine.ts`
 - **输出**：`game/data/{pseudo_examples,i18n_zh_en}.json`、`game/scripts/pseudocode/{pseudo_errors,pseudo_lexer,pseudo_parser,pseudo_interpreter,pseudo_vfs}.gd`、`game/tests/test_pseudocode.gd`
 - **必备签名**：§4.5.2 全部类与方法
 - **边界条件**：逐条覆盖 WPS 04 验收用例（`OUTPUT 2 + 3 * 4 -> 14`、`OUTPUT (2 + 3) * 4 -> 20`、字符串内 `#` 非注释、缺 `ENDIF`、未赋值变量定位第 1 行、中英切换错误码/行列一致而文案不同且程序输出不变、`WHILE 1 = 1 DO` 在 `STEP_LIMIT` 中止且支持 `cancel()`、`IMPORT os` 与 `<script>` 拒绝或纯文本显示、VFS 超 10 文件拒绝、绝不使用 `Expression`）

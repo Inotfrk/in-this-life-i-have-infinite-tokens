@@ -80,4 +80,4 @@
 3. **Q：为什么允许用户选出不兼容的配件（比如 ITX 机箱塞超长显卡），而不是直接灰掉禁用？**
    - A：因为「知其然更知其所以然」——专业组教学的核心价值就是让学生亲手试出经典装机误区（插槽不配、内存代际错、机箱塞不下、显示器插错主板口），亲眼看到自检灯报警并学会排查。
 4. **Q：外部原件《命题书》或课程文档在本地怎么对齐的？**
-   - A：我们已直接读取并逐项核对了 `WPSDrive\AI马拉松` 全套文档（`00`–`05`）以及《AIY 27 初级站 命题书（高中组）》原件，四个板块已全部合入 `apps/pc-coach-mobile` 四标签一体化外壳；同时在 `docs/handover.md` 与 `docs/competition/EVALUATION_RUBRIC.md` 中严格区分了「自动化单测与全量 `tsc` 编译已实证通过项」与「物理 iPad Expo Go 真机扫码点验及在线 DeepSeek HTTP 调用（待真机扫码实测 / 未验证）」。
+   - A：我们已直接读取并逐项核对了 `WPSDrive\AI马拉松` 全套文档（`00`–`05`）以及《AIY 27 初级站 命题书（高中组）》原件，四个板块已全部合入 `archive/pc-coach-mobile` 四标签一体化外壳；同时在 `docs/handover.md` 与 `docs/competition/EVALUATION_RUBRIC.md` 中严格区分了「自动化单测与全量 `tsc` 编译已实证通过项」与「物理 iPad Expo Go 真机扫码点验及在线 DeepSeek HTTP 调用（待真机扫码实测 / 未验证）」。

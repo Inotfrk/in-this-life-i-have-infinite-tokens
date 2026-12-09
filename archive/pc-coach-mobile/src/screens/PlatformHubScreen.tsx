@@ -52,7 +52,7 @@ const ADAPTER_META: ReadonlyArray<{
   { id: 'hw-basic', icon: '🎒', title: '硬件基础四课', pillar: '硬 · 基础' },
   { id: 'hw-pro', icon: '🛠️', title: '3渲2 装机工坊', pillar: '硬 · 进阶' },
   { id: 'sw-repair', icon: '💻', title: '软件修复模拟', pillar: '软 · 案例' },
-  { id: 'pseudo-lab', icon: '⌨️', title: '伪代码实验室', pillar: '编 · AST' },
+  { id: 'pseudo-lab', icon: '⌨️', title: '伪代码工作台', pillar: '编 · AST' },
 ];
 
 function triggerTapHaptic(reducedMotion: boolean): void {
@@ -347,7 +347,7 @@ export function PlatformHubScreen({
           >
             <View style={styles.pillarHead}>
               <Text style={[styles.pillarTitle, { color: palette.ink }]}>
-                ⌨️ 编 · 伪代码实验室
+                ⌨️ 编 · 伪代码工作台
               </Text>
               <View
                 style={[
@@ -361,14 +361,14 @@ export function PlatformHubScreen({
               </View>
             </View>
             <Text style={[styles.pillarDesc, { color: palette.ink }]}>
-              手写 AST 解释器、多文件管理、双语报错定位与 Python/JS 离线转译预览。
+              编辑并运行伪代码，逐步回放变量变化，用多组输入验证三道算法练习。
             </Text>
             <View style={styles.pillarBtnRow}>
               <Pressable
                 {...getFocusProps('hub-quick-pseudo')}
                 onPress={() => handleEnterModuleId('pseudo-lab')}
                 accessibilityRole="button"
-                accessibilityLabel="进入伪代码运行工具"
+                accessibilityLabel="进入伪代码工作台"
                 style={({ pressed }) => [
                   styles.pillarActionBtn,
                   {
@@ -381,7 +381,7 @@ export function PlatformHubScreen({
                 ]}
               >
                 <Text style={[styles.pillarActionText, { color: palette.white }]}>
-                  ▶ 进入伪代码运行工具
+                  ▶ 进入伪代码工作台
                 </Text>
               </Pressable>
             </View>

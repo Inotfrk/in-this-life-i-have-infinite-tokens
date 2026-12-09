@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { PSEUDO_EXERCISES } from '../src/domain/pseudocodeExercises.ts';
 import {
   DEFAULT_PILOT_EXAMPLE,
   PSEUDO_LIMITS,
@@ -49,6 +50,7 @@ test('diagnostics report accurate 1-based line/column, consistent error codes ac
   assert.equal(missingVarZh.diagnostic?.column, 8);
   assert.equal(missingVarEn.diagnostic?.code, 'UNASSIGNED_VAR');
   assert.equal(missingVarEn.diagnostic?.line, 1);
+  assert.equal(missingVarEn.diagnostic?.detail, 'missing');
   assert.notEqual(missingVarZh.diagnostic?.message, missingVarEn.diagnostic?.message);
 
   const missingEndif = runPseudocode('IF 1 = 1 THEN\nOUTPUT 1', 'zh');
@@ -104,6 +106,65 @@ test('resource limits enforce step limit, output limit, string limit, source lim
   deep += 'OUTPUT 1\n';
   for (let i = 0; i < 10; i += 1) deep += 'ENDIF\n';
   assert.equal(runPseudocode(deep, 'zh', { maxNestingDepth: 5 }).diagnostic?.code, 'STRUCTURE_LIMIT');
+});
+
+test('execution trace follows actual control flow with positions and stays bounded after interruption', () => {
+  const source = [
+    'i <- start',
+    'WHILE i < 2 DO',
+    '  OUTPUT i',
+    '  i <- i + 1',
+    'ENDWHILE',
+    'IF i = 2 THEN',
+    '  OUTPUT i > 1',
+    'ELSE',
+    '  OUTPUT neverAssigned',
+    'ENDIF',
+  ].join('\n');
+  const options = { initialVariables: { start: 1 }, captureTrace: true };
+  const traced = runPseudocode(source, 'zh', options);
+  assert.deepEqual(traced.outputs, ['1', 'TRUE']);
+  assert.equal(traced.traceTruncated, false);
+  assert.deepEqual(traced.trace, [
+    { kind: 'assign', line: 1, column: 1, name: 'i', value: '1' },
+    { kind: 'condition', line: 2, column: 1, branch: 'WHILE', value: true },
+    { kind: 'output', line: 3, column: 3, value: '1' },
+    { kind: 'assign', line: 4, column: 3, name: 'i', value: '2' },
+    { kind: 'condition', line: 2, column: 1, branch: 'WHILE', value: false },
+    { kind: 'condition', line: 6, column: 1, branch: 'IF', value: true },
+    { kind: 'output', line: 7, column: 3, value: 'TRUE' },
+  ]);
+  assert.equal(runPseudocode(source, 'zh', { initialVariables: { start: 1 } }).trace, undefined);
+
+  const runner = createPseudocodeRunner(source, 'zh', options);
+  assert.equal(runner.stepChunk(1).done, false);
+  const cancelled = runner.cancel();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.deepEqual(cancelled.trace, traced.trace?.slice(0, 1));
+  assert.equal(runner.stepChunk().result, cancelled);
+
+  const limited = runPseudocode('WHILE 1 = 1 DO\nENDWHILE', 'zh', {
+    captureTrace: true,
+    maxSteps: PSEUDO_LIMITS.maxTraceEntries * 6,
+  });
+  assert.equal(limited.diagnostic?.code, 'STEP_LIMIT');
+  assert.equal(limited.trace?.length, PSEUDO_LIMITS.maxTraceEntries);
+  assert.equal(limited.traceTruncated, true);
+});
+
+test('exercise inputs remain per-run and must match identifier and integer limits', () => {
+  assert.deepEqual(runPseudocode('OUTPUT score', 'zh', { initialVariables: { score: -3 } }).outputs, ['-3']);
+  assert.equal(runPseudocode('OUTPUT score', 'zh').diagnostic?.code, 'UNASSIGNED_VAR');
+  const inherited = Object.create({ score: 3 }) as Record<string, number>;
+  assert.equal(runPseudocode('OUTPUT score', 'zh', { initialVariables: inherited }).diagnostic?.code, 'UNASSIGNED_VAR');
+  const oversized = Object.fromEntries(
+    Array.from({ length: PSEUDO_LIMITS.maxInitialVariables + 1 }, (_, index) => [`v${index}`, index])
+  );
+  for (const initialVariables of [{ OUTPUT: 3 }, { 'a-b': 3 }, { score: 1.1 }, { score: PSEUDO_LIMITS.maxInt + 1 }, oversized]) {
+    const result = runPseudocode('OUTPUT 0', 'en', { initialVariables });
+    assert.equal(result.diagnostic?.code, 'INVALID_INITIAL_VARIABLE');
+    assert.equal(result.diagnostic?.line, null);
+  }
 });
 
 test('virtual file workspace caps at 10 files, symbol bar inserts tokens only, and running unchanged example never grants mastery', () => {
@@ -217,6 +278,118 @@ test('workspace rename-file, delete-file, monotonic nextFileSeq, and per-file la
   ws = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: 'fresh.pseudo' });
   assert.equal(ws.activeFileId, 'file-4');
   assert.equal(ws.nextFileSeq, 5);
+});
+
+test('background or stale runs stay tied to the launch file without clearing another draft or unlocking progress', () => {
+  let ws = createInitialPseudoWorkspace();
+  const demo = getActivePseudoFile(ws);
+  const defaultResult = runPseudocode(demo.content, 'zh');
+  const pendingDefault = {
+    type: 'set-run-result' as const,
+    result: defaultResult,
+    run: { fileId: demo.id, source: demo.content },
+  };
+  ws = applyPseudoWorkspaceAction(ws, { type: 'create-file' });
+  const scratch = getActivePseudoFile(ws);
+  ws = applyPseudoWorkspaceAction(ws, pendingDefault);
+  assert.equal(ws.mastered, false);
+  assert.equal(getActivePseudoFile(ws).dirty, true);
+  assert.equal(ws.lastResult, null);
+  assert.equal(ws.runsByFileId[demo.id]?.result, defaultResult);
+  assert.equal(ws.runsByFileId[scratch.id], undefined);
+
+  ws = applyPseudoWorkspaceAction(ws, {
+    type: 'set-run-result',
+    result: runPseudocode(scratch.content, 'zh'),
+  });
+  assert.equal(ws.mastered, false, 'a new but unmodified template is not a solution');
+  const previousSource = 'OUTPUT 42';
+  ws = applyPseudoWorkspaceAction(ws, { type: 'edit-source', content: previousSource });
+  ws = applyPseudoWorkspaceAction(ws, { type: 'edit-source', content: 'OUTPUT 45' });
+  ws = applyPseudoWorkspaceAction(ws, {
+    type: 'set-run-result',
+    result: runPseudocode(previousSource, 'zh'),
+    run: { fileId: scratch.id, source: previousSource },
+  });
+  assert.equal(ws.mastered, false);
+  assert.equal(getActivePseudoFile(ws).dirty, true);
+  assert.equal(ws.runsByFileId[scratch.id]?.source, previousSource);
+  assert.deepEqual(ws.consoleLines, ['42']);
+
+  ws = applyPseudoWorkspaceAction(ws, { type: 'select-file', fileId: demo.id });
+  assert.equal(ws.lastResult, defaultResult);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'clear-console' });
+  assert.equal(ws.runsByFileId[demo.id], undefined);
+  assert.equal(ws.lastRunByFileId[demo.id], demo.content);
+  assert.equal(ws.runsByFileId[scratch.id]?.source, previousSource);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'delete-file', fileId: scratch.id });
+  assert.equal(ws.runsByFileId[scratch.id], undefined);
+  assert.equal(ws.lastRunByFileId[scratch.id], undefined);
+
+  const reset = applyPseudoWorkspaceAction(ws, { type: 'reset-workspace' });
+  assert.notEqual(getActivePseudoFile(reset).id, demo.id);
+  assert.equal(applyPseudoWorkspaceAction(reset, pendingDefault), reset);
+});
+
+test('guided exercise names never overwrite notes, drafts reopen, and all cases must match the current source', () => {
+  const exercise = PSEUDO_EXERCISES[0];
+  let ws = createInitialPseudoWorkspace();
+  ws = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: exercise.fileName.toUpperCase() });
+  const note = getActivePseudoFile(ws);
+  const duplicate = applyPseudoWorkspaceAction(ws, { type: 'create-file', name: exercise.fileName });
+  assert.equal(duplicate.files, ws.files);
+  ws = applyPseudoWorkspaceAction(ws, { type: 'open-exercise', exerciseId: exercise.id });
+  const draft = getActivePseudoFile(ws);
+  assert.equal(draft.exerciseId, exercise.id);
+  assert.equal(draft.content, exercise.starter);
+  assert.notEqual(draft.name.toLowerCase(), note.name.toLowerCase());
+  assert.equal(ws.files.find((file) => file.id === note.id), note);
+
+  function runCases(source: string) {
+    const result = runPseudocode(source, 'zh', { initialVariables: exercise.cases[0].variables });
+    const checks = exercise.cases.map(({ label, variables, expected }) => {
+      const run = runPseudocode(source, 'zh', { initialVariables: variables });
+      const actual = run.outputs;
+      const passed = run.status === 'success' &&
+        actual.length === expected.length && expected.every((line, index) => actual[index] === line);
+      return { label, expected, actual, passed };
+    });
+    return { type: 'set-run-result' as const, result, run: { fileId: draft.id, source, checks } };
+  }
+
+  ws = applyPseudoWorkspaceAction(ws, runCases(draft.content));
+  assert.deepEqual(ws.completedExerciseIds, []);
+  assert.equal(ws.mastered, false);
+
+  const hardcoded = 'OUTPUT 255';
+  ws = applyPseudoWorkspaceAction(ws, { type: 'edit-source', content: hardcoded });
+  const wrongRun = runCases(hardcoded);
+  assert.equal(wrongRun.run.checks[0].passed, true);
+  ws = applyPseudoWorkspaceAction(ws, wrongRun);
+  assert.deepEqual(ws.completedExerciseIds, []);
+
+  const solution = 'OUTPUT unitPrice * quantity + shipping';
+  const correctRun = runCases(solution);
+  ws = applyPseudoWorkspaceAction(ws, correctRun);
+  assert.deepEqual(ws.completedExerciseIds, [], 'a valid result for a stale snapshot does not complete the task');
+  ws = applyPseudoWorkspaceAction(ws, { type: 'edit-source', content: solution });
+  ws = applyPseudoWorkspaceAction(ws, {
+    ...correctRun,
+    run: { ...correctRun.run, checks: correctRun.run.checks.slice(0, 1) },
+  });
+  assert.deepEqual(ws.completedExerciseIds, [], 'a passing subset does not complete the task');
+  ws = applyPseudoWorkspaceAction(ws, correctRun);
+  ws = applyPseudoWorkspaceAction(ws, correctRun);
+  assert.deepEqual(ws.completedExerciseIds, [exercise.id]);
+  assert.equal(ws.mastered, true);
+  assert.equal(ws.runsByFileId[draft.id]?.checks?.length, exercise.cases.length);
+
+  const fileCount = ws.files.length;
+  ws = applyPseudoWorkspaceAction(ws, { type: 'select-file', fileId: note.id });
+  ws = applyPseudoWorkspaceAction(ws, { type: 'open-exercise', exerciseId: exercise.id });
+  assert.equal(ws.files.length, fileCount);
+  assert.equal(getActivePseudoFile(ws).id, draft.id);
+  assert.equal(getActivePseudoFile(ws).content, solution);
 });
 
 test('transpilePseudocode emits pure Python and JavaScript AST translations and checks source limit before parse', () => {

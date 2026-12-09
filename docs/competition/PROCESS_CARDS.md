@@ -36,7 +36,7 @@
 ## 三、赛前 5 分钟检查工序卡（Pre-Flight Checklist）
 
 1. **代码与测试**：运行 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `bash scripts/build.sh test`），确认全部测试与密钥扫描通过。
-2. **依赖与静态类型**：在 `apps/pc-coach-mobile` 目录确认 `npm run typecheck` 通过（0 TypeScript 报错）。
+2. **依赖与静态类型**：在 `archive/pc-coach-mobile` 目录确认 `npm run typecheck` 通过（0 TypeScript 报错）。
 3. **密钥隔离**：检查 `git status` 确保 `.env.local` 未被跟踪，`.env.example` 仅含占位符。
 4. **iPad 现场模式预演**：
    - 将 iPad 与笔记本连入同一 Wi-Fi（或开启热点 + `npx expo start --tunnel`）；

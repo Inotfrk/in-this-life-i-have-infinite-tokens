@@ -1,10 +1,8 @@
 # In this life I have infinite tokens.
 
-> **仓库当前状态：AIY 27 高中专业组一体化跨平台 iPad 应用（整合硬件基础、3渲2 装机、软件修复模拟、伪代码工具与统一学习平台）+ 多 Agent 协作工作流。**
+> **默认客户端：[装机小机灵 · PC Coach（Godot 4.6）](game/project.godot)。** 原 Expo 版已归档，保留源码供回顾和规格复用。
 >
-> 仓库现以唯一的统一应用及配套赛事材料、统一脚本交付：
->
-> - [apps/pc-coach-mobile](apps/pc-coach-mobile/package.json)：**装机小机灵 · PC Coach（AIY 27 高中专业组 Expo Go / iPad 一体化软件）**。
+> - [Expo 原型归档](archive/pc-coach-mobile/README.md)：AIY 27 高中专业组 Expo Go / iPad 原型（以下为原型功能记录）。
 >   - **四标签一体化外壳（4-Tab Unified Shell）**：收敛为 **`学习中心`** / **`硬 · 硬件`**（内含 `基础四课` ⇄ `3渲2 装机工坊` 子模式切换）/ **`软 · 软件`** / **`编 · 伪代码`**；配备 Finder 风格面包屑导航（含 `Back` 返回按钮与圆形步骤徽标）、右侧可折叠步骤抽屉，以及全局 **`黑白模式`**（Dark/Light）、**`音效开/关`**、**`护眼降动效`** 与键盘导航支持。
 >   - **统一交互学习平台（`03` 学习中心）**：基础/进阶分层筛选、`PLATFORM_MODULE_ADAPTERS` 实时适配器状态、v0.2 清单与强交互校验、`PI7` 生命周期异常/重试状态隔离、`PI9` 正反用例校验演示器（`PLATFORM_MOCK_PROBES`，明确标注并隔离 `测试数据`）及实时进度汇总。
 >   - **硬件基础四课（`01` 初级闭环）**：`认识电脑` → `虚拟连线`（含 PS5 背面翻转交接与非阻断式 USB-A/C 端口辨识）→ `保养判断`（支持滑动 + 点击双操作）→ `虚拟装机`，全触屏点选、≥44pt 热区、严格动手通关门控（零跳过），可随时呼出 2D 虚拟发明家讲解（`InventorDrawer`）。
@@ -26,7 +24,11 @@
 
 ## 快速验证与运行
 
-### 1. 统一验证（Node 24+，离线可跑）
+### 1. 默认启动（Godot 4.6）
+
+在 Windows PowerShell 中进入仓库根目录，执行 [Godot 默认启动命令](AGENTS.md#41-默认启动)。
+
+### 2. 现有发布验证（Node 24+，离线可跑）
 
 ```powershell
 # Windows PowerShell
@@ -41,21 +43,9 @@ bash scripts/build.sh test
 ```
 
 `test` 任务会自动运行：
-- `apps/pc-coach-mobile` 全部 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
-- `apps/pc-coach-mobile/tests/*.test.ts`（12 个全离线自动化测试套件）
+- Expo 归档的 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
+- Expo 归档的 12 个离线回归测试套件
 - 全仓密钥卫生检查（确认无真实 `sk-` 密钥或未忽略的 `.env` 密钥）
-
-### 2. iPad Expo Go 真机预览（`apps/pc-coach-mobile`）
-
-```bash
-cd apps/pc-coach-mobile
-cp .env.example .env.local   # 可选：填入 EXPO_PUBLIC_DEEPSEEK_API_KEY 与/或 EXPO_PUBLIC_OPENAI_API_KEY（不填则自动走离线教练兜底）
-npm install
-npm run typecheck
-npx expo start               # 使用 iPad 上的 Expo Go App 扫码预览
-```
-
-更多真机调优与断网兜底说明见 [docs/competition/IPAD_EXPO_GUIDE.md](docs/competition/IPAD_EXPO_GUIDE.md)。
 
 ## 仓库怎么用（分支与三层流）
 

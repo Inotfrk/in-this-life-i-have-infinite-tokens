@@ -1,6 +1,7 @@
 # 复用审计（REUSE_AUDIT）
 
 > 审计基线：`github/master` @ `52aa4e0`。范围：(a) `apps/pc-coach-mobile`（Expo/React Native 原型）、`docs/competition/*`、`docs/handover.md`；(b) 远端分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/`（Godot 4.6 客户端）与 `docs/tech-stack-godot.md`、`docs/godot-app-migration.md`；(c) 未合并工作。
+> 文中使用审计时的路径；Expo 原型源码已移至[归档目录](../archive/pc-coach-mobile/README.md)。
 > 方式：只用 `git ls-tree` / `git show` 只读查看，未 checkout、未合并。
 
 ## 0. 结论先行
