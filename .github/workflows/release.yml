@@ -35,10 +35,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install archived Expo dependencies for full TypeScript typecheck
-        run: npm --prefix archive/pc-coach-mobile ci
+      - name: Prepare Godot 4.6-stable
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot/releases/download/4.6-stable/Godot_v4.6-stable_linux.x86_64.zip \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.6-stable_linux.x86_64"
+          echo "GODOT_BIN=$RUNNER_TEMP/godot/Godot_v4.6-stable_linux.x86_64" >> "$GITHUB_ENV"
 
-      - name: Run unified build, typecheck, hygiene, and offline tests
+      - name: Run Godot import, headless tests, archive and hygiene checks
         run: bash scripts/build.sh test
 
       - name: Open and merge release pull request
