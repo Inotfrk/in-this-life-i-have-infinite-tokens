@@ -1,7 +1,9 @@
 # 复用审计（REUSE_AUDIT）
 
+> Expo 源码已封存于 [RAR 归档](../archive/README.md)。本文中的旧源码路径是解压后包内的参考路径，Godot 开发与验证不需要恢复 Expo。
+
 > 审计基线：`github/master` @ `52aa4e0`。范围：(a) `apps/pc-coach-mobile`（Expo/React Native 原型）、`docs/competition/*`、`docs/handover.md`；(b) 远端分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/`（Godot 4.6 客户端）与 `docs/tech-stack-godot.md`、`docs/godot-app-migration.md`；(c) 未合并工作。
-> 文中使用审计时的路径；Expo 原型源码已移至[归档目录](../archive/pc-coach-mobile/README.md)。
+> 文中使用审计时的路径；Expo 原型源码已移至[归档目录](../archive/README.md)。
 > 方式：只用 `git ls-tree` / `git show` 只读查看，未 checkout、未合并。
 
 ## 0. 结论先行

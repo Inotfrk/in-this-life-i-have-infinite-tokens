@@ -1,5 +1,7 @@
 # AIY 27 高中专业组立项方案书（Pro Group Proposal）
 
+> 历史 Expo 参考材料：源码及本文原始快照已收进 [RAR 归档](../../archive/README.md)。旧源码路径与 Expo 命令仅适用于独立解压目录；当前客户端为 [Godot](../../game/project.godot)，本文保留供赛事内容迁移，不作为当前运行或验证入口。
+
 > **项目名称**：装机小机灵 · PC Coach（`archive/pc-coach-mobile`）
 > **参赛组别**：AIY 27 初级站 · 高中专业组（iPad / Expo Go 跨平台触屏教学原型）
 > **技术栈**：Expo SDK 52 + React Native 0.76 + TypeScript（Node 24 可擦除类型零依赖核）+ Three.js「三渲二」WebView / Canvas2D & SVG 兜底 + DeepSeek V4.1 flash AI 教练
