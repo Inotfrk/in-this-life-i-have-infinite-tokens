@@ -35,8 +35,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install mobile app dependencies for full TypeScript typecheck
-        run: npm --prefix apps/pc-coach-mobile ci
+      - name: Install archived Expo dependencies for full TypeScript typecheck
+        run: npm --prefix archive/pc-coach-mobile ci
 
       - name: Run unified build, typecheck, hygiene, and offline tests
         run: bash scripts/build.sh test

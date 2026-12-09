@@ -1,7 +1,7 @@
 # 项目描述文档：装机小机灵 · PC Coach（Godot 4.6 版）
 
 > **文档性质**：规划与规格文档，描述"要做成什么样"。文中所有功能均为**待实现**；除非另有标注，**没有任何功能、测试或 iPad 实机验证已经完成**。
-> **最终交付形态与技术栈（已定案）**：**苹果 iPad 原生 App（iPadOS）**，采用 **Godot 4.6-stable + 纯 GDScript**（禁用 C# 以保障 iOS 导出）。日常开发与全量功能/视觉/无头测试均在**本机 Windows**（及 Docker 无头单测）完成；工程与 `export_presets.cfg` 做到**拉取到任意 Mac 后即可用 Godot 4.6 一键导出 Xcode 工程**，由用户团队在 Xcode 中自行选择签名团队并直接安装到 iPad（仓库内**不写死**个人 Team ID、签名证书或 Provisioning Profile，签名问题不阻塞开发；实体 iPad 实测前仍严格标「未验证」；详见 `git show github/lihaoyuan114-FedoraChan-godot:docs/tech-stack-godot.md`）。旧的 Expo / React Native 版（`apps/pc-coach-mobile`）的**纯逻辑与功能思路可作规格复用，界面已否决**（"太丑"），复用评估见 [REUSE_AUDIT.md](REUSE_AUDIT.md)，视觉重做方案见本文第 6 节。
+> **最终交付形态与技术栈（已定案）**：**苹果 iPad 原生 App（iPadOS）**，采用 **Godot 4.6-stable + 纯 GDScript**（禁用 C# 以保障 iOS 导出）。日常开发与全量功能/视觉/无头测试均在**本机 Windows**（及 Docker 无头单测）完成；工程与 `export_presets.cfg` 做到**拉取到任意 Mac 后即可用 Godot 4.6 一键导出 Xcode 工程**，由用户团队在 Xcode 中自行选择签名团队并直接安装到 iPad（仓库内**不写死**个人 Team ID、签名证书或 Provisioning Profile，签名问题不阻塞开发；实体 iPad 实测前仍严格标「未验证」；详见 `git show github/lihaoyuan114-FedoraChan-godot:docs/tech-stack-godot.md`）。旧的 Expo / React Native 版（`archive/pc-coach-mobile`）的**纯逻辑与功能思路可作规格复用，界面已否决**（"太丑"），复用评估见 [REUSE_AUDIT.md](REUSE_AUDIT.md)，视觉重做方案见本文第 6 节。
 > **事实来源**：`AIY 27 初级站命题书（高中组，Pre 组 / Pro 组）`（已对照官方 PDF 原文逐页核对）；白板界面设计稿 `界面设计01-01.jpg`、`界面设计01-02.jpg`；WPS 文档 00–05；《电脑科普课程项目整理.md》第五节（2026-12-02 会议）。
 > **ID 约定**：`PR-`=产品原则、`UI-`=界面框架、`HW-`=硬件、`SW-`=软件、`CD-`=编程(伪代码)、`AI-`=AI 能力、`VS-`=视觉、`OP-`=开放项。验收标准写在每个条目下，以 `AC` 开头。
 

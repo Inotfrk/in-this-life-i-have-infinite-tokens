@@ -82,7 +82,7 @@
 - 依赖：T-040
 - 涉及文件：`game/data/parts.json`、`game/scripts/hardware/{hardware_catalog,pc_layout,pc_compat,pc_paste}.gd`、`game/tests/test_hardware_catalog_compat.gd`
 - 验收：`godot --headless --path game -s res://tests/test_hardware_catalog_compat.gd` 打印 `PASS test_hardware_catalog_compat` 且退出码 0（待执行）。
-- 说明：【DeepSeek ok】按 §4.3.1–4.3.2 合并旧分支 `pc_catalog.gd` 与 `apps/pc-coach-mobile/src/domain/catalog.ts` 字段产出 `data/parts.json`（8 类部件 + 3 种机箱档案 ATX/mATX/ITX 数据驱动 `HW-S1`），改造复用 `pc_layout.gd`、`pc_compat.gd`（全错误码）、`pc_paste.gd`（4 种涂法 + 拆散热器失效 + NaN/Inf 净化 `HW-S3`）。
+- 说明：【DeepSeek ok】按 §4.3.1–4.3.2 合并旧分支 `pc_catalog.gd` 与 `archive/pc-coach-mobile/src/domain/catalog.ts` 字段产出 `data/parts.json`（8 类部件 + 3 种机箱档案 ATX/mATX/ITX 数据驱动 `HW-S1`），改造复用 `pc_layout.gd`、`pc_compat.gd`（全错误码）、`pc_paste.gd`（4 种涂法 + 拆散热器失效 + NaN/Inf 净化 `HW-S3`）。
 
 ### T-045 [WP-06] `HardwareCourseMachine`（HW-B1..B4）与 `PCBuilderEngine`（HW-S2..S6）（M1）
 

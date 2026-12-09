@@ -19,6 +19,8 @@ __pycache__/
 .env.*.local
 apps/**/.env*
 !apps/**/.env.example
+archive/**/.env*
+!archive/**/.env.example
 
 # Node / Expo / Web 构建与缓存产物
 node_modules/

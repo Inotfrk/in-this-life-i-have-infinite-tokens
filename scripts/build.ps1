@@ -69,9 +69,9 @@ function Invoke-BuildAndSyntax {
     Write-Host '[build] Validating JSON configs and JS/TS syntax...'
 
     $jsonTargets = @(
-        'apps/pc-coach-mobile/package.json',
-        'apps/pc-coach-mobile/app.json',
-        'apps/pc-coach-mobile/tsconfig.json'
+        'archive/pc-coach-mobile/package.json',
+        'archive/pc-coach-mobile/app.json',
+        'archive/pc-coach-mobile/tsconfig.json'
     )
     $jsonCheck = @'
 const fs = require('fs');
@@ -89,10 +89,10 @@ for (const rel of files) {
 '@
     Invoke-NodeScript -NodeArgs (@('-e', $jsonCheck, $root) + $jsonTargets)
 
-    $babelConfig = Join-Path $root 'apps\pc-coach-mobile\babel.config.js'
+    $babelConfig = Join-Path $root 'archive/pc-coach-mobile/babel.config.js'
     if (Test-Path $babelConfig) {
         Invoke-NodeScript -NodeArgs @('--check', $babelConfig)
-        Write-Host '[js] OK: apps/pc-coach-mobile/babel.config.js'
+        Write-Host '[js] OK: archive/pc-coach-mobile/babel.config.js'
     }
 
     $tsCheck = @'
@@ -100,7 +100,7 @@ const fs = require('fs');
 const path = require('path');
 const { stripTypeScriptTypes } = require('module');
 const root = process.argv[1];
-const appDir = path.join(root, 'apps', 'pc-coach-mobile');
+const appDir = path.join(root, 'archive', 'pc-coach-mobile');
 const tsFiles = [];
 const tsxFiles = [];
 
@@ -136,18 +136,18 @@ for (const file of tsxFiles) {
 '@
     Invoke-NodeScript -NodeArgs @('--no-warnings', '-e', $tsCheck, $root)
 
-    $tscBin = Join-Path $root 'apps\pc-coach-mobile\node_modules\.bin\tsc.cmd'
+    $tscBin = Join-Path $root 'archive/pc-coach-mobile/node_modules/.bin/tsc.cmd'
     if (Test-Path $tscBin) {
-        Push-Location (Join-Path $root 'apps\pc-coach-mobile')
+        Push-Location (Join-Path $root 'archive/pc-coach-mobile')
         try {
             & $tscBin --noEmit
             if ($LASTEXITCODE -ne 0) { throw 'pc-coach-mobile tsc --noEmit failed' }
-            Write-Host '[tsc] OK: apps/pc-coach-mobile typecheck passed'
+            Write-Host '[tsc] OK: archive/pc-coach-mobile typecheck passed'
         } finally {
             Pop-Location
         }
     } else {
-        Write-Host '[tsc] Skipped full .tsx typecheck (apps/pc-coach-mobile/node_modules not installed; run npm install outside offline sandbox).'
+        Write-Host '[tsc] Skipped full .tsx typecheck (archive/pc-coach-mobile/node_modules not installed; run npm install outside offline sandbox).'
     }
 
     Invoke-SecretHygieneCheck
@@ -158,12 +158,12 @@ function Invoke-Tests {
     Assert-Command 'node'
     Invoke-BuildAndSyntax
 
-    $coachTestsDir = Join-Path $root 'apps\pc-coach-mobile\tests'
+    $coachTestsDir = Join-Path $root 'archive/pc-coach-mobile/tests'
     $coachTests = @(Get-ChildItem -Path $coachTestsDir -Filter '*.test.ts' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $_.FullName })
     if ($coachTests.Count -eq 0) {
         throw "No test files found under $coachTestsDir"
     }
-    Write-Host "[test] Running apps/pc-coach-mobile ($($coachTests.Count) files)..."
+    Write-Host "[test] Running archive/pc-coach-mobile ($($coachTests.Count) files)..."
     Invoke-NodeScript -NodeArgs (@('--no-warnings', '--test') + $coachTests)
     Write-Host '[test] All test suites and secret-hygiene checks passed.'
 }
@@ -172,10 +172,10 @@ function Invoke-Clean {
     $targets = @(
         'build',
         'dist',
-        'apps\pc-coach-mobile\.expo',
-        'apps\pc-coach-mobile\.expo-shared',
-        'apps\pc-coach-mobile\dist',
-        'apps\pc-coach-mobile\web-build'
+        'archive/pc-coach-mobile/.expo',
+        'archive/pc-coach-mobile/.expo-shared',
+        'archive/pc-coach-mobile/dist',
+        'archive/pc-coach-mobile/web-build'
     )
     foreach ($rel in $targets) {
         $full = Join-Path $root $rel

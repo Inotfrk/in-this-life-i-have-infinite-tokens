@@ -58,9 +58,9 @@ build_and_syntax() {
   echo "[build] Validating JSON configs and JS/TS syntax..."
 
   node - "$ROOT" \
-    "apps/pc-coach-mobile/package.json" \
-    "apps/pc-coach-mobile/app.json" \
-    "apps/pc-coach-mobile/tsconfig.json" <<'EOF'
+    "archive/pc-coach-mobile/package.json" \
+    "archive/pc-coach-mobile/app.json" \
+    "archive/pc-coach-mobile/tsconfig.json" <<'EOF'
 const fs = require('fs');
 const path = require('path');
 const root = process.argv[2];
@@ -72,9 +72,9 @@ for (const rel of process.argv.slice(3)) {
 }
 EOF
 
-  if [ -f "$ROOT/apps/pc-coach-mobile/babel.config.js" ]; then
-    node --check "$ROOT/apps/pc-coach-mobile/babel.config.js"
-    echo "[js] OK: apps/pc-coach-mobile/babel.config.js"
+  if [ -f "$ROOT/archive/pc-coach-mobile/babel.config.js" ]; then
+    node --check "$ROOT/archive/pc-coach-mobile/babel.config.js"
+    echo "[js] OK: archive/pc-coach-mobile/babel.config.js"
   fi
 
   node --no-warnings - "$ROOT" <<'EOF'
@@ -82,7 +82,7 @@ const fs = require('fs');
 const path = require('path');
 const { stripTypeScriptTypes } = require('module');
 const root = process.argv[2];
-const appDir = path.join(root, 'apps', 'pc-coach-mobile');
+const appDir = path.join(root, 'archive', 'pc-coach-mobile');
 const tsFiles = [];
 const tsxFiles = [];
 
@@ -117,11 +117,11 @@ for (const file of tsxFiles) {
 }
 EOF
 
-  if [ -x "$ROOT/apps/pc-coach-mobile/node_modules/.bin/tsc" ]; then
-    (cd "$ROOT/apps/pc-coach-mobile" && ./node_modules/.bin/tsc --noEmit)
-    echo "[tsc] OK: apps/pc-coach-mobile typecheck passed"
+  if [ -x "$ROOT/archive/pc-coach-mobile/node_modules/.bin/tsc" ]; then
+    (cd "$ROOT/archive/pc-coach-mobile" && ./node_modules/.bin/tsc --noEmit)
+    echo "[tsc] OK: archive/pc-coach-mobile typecheck passed"
   else
-    echo "[tsc] Skipped full .tsx typecheck (apps/pc-coach-mobile/node_modules not installed)."
+    echo "[tsc] Skipped full .tsx typecheck (archive/pc-coach-mobile/node_modules not installed)."
   fi
 
   secret_hygiene_check
@@ -133,13 +133,13 @@ run_tests() {
   build_and_syntax
 
   shopt -s nullglob
-  local coach_tests=("$ROOT/apps/pc-coach-mobile/tests/"*.test.ts)
+  local coach_tests=("$ROOT/archive/pc-coach-mobile/tests/"*.test.ts)
   shopt -u nullglob
   if [ "${#coach_tests[@]}" -eq 0 ]; then
-    echo "Error: no test files found under apps/pc-coach-mobile/tests" >&2
+    echo "Error: no test files found under archive/pc-coach-mobile/tests" >&2
     exit 1
   fi
-  echo "[test] Running apps/pc-coach-mobile (${#coach_tests[@]} files)..."
+  echo "[test] Running archive/pc-coach-mobile (${#coach_tests[@]} files)..."
   node --no-warnings --test "${coach_tests[@]}"
   echo "[test] All test suites and secret-hygiene checks passed."
 }
@@ -148,10 +148,10 @@ clean_artifacts() {
   local targets=(
     "$ROOT/build"
     "$ROOT/dist"
-    "$ROOT/apps/pc-coach-mobile/.expo"
-    "$ROOT/apps/pc-coach-mobile/.expo-shared"
-    "$ROOT/apps/pc-coach-mobile/dist"
-    "$ROOT/apps/pc-coach-mobile/web-build"
+    "$ROOT/archive/pc-coach-mobile/.expo"
+    "$ROOT/archive/pc-coach-mobile/.expo-shared"
+    "$ROOT/archive/pc-coach-mobile/dist"
+    "$ROOT/archive/pc-coach-mobile/web-build"
   )
   for target in "${targets[@]}"; do
     if [ -e "$target" ]; then
