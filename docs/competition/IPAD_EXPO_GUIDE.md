@@ -1,6 +1,8 @@
-# iPad Expo Go 真机部署与现场演示指南（`apps/pc-coach-mobile`）
+# iPad Expo Go 真机部署与现场演示指南（`archive/pc-coach-mobile`）
 
-> 本指南面向开发联调与 AIY 27 赛场现场演示，帮助你在 Windows / macOS 上快速把 `apps/pc-coach-mobile` 跑在真机 iPad 的 **Expo Go** 中，并做好弱网/断网应急兜底。
+> 仅供复现已归档的 Expo 原型。日常运行请使用 [Godot 默认启动命令](../../AGENTS.md#41-默认启动)。
+>
+> 本指南面向开发联调与 AIY 27 赛场现场演示，帮助你在 Windows / macOS 上快速把 `archive/pc-coach-mobile` 跑在真机 iPad 的 **Expo Go** 中，并做好弱网/断网应急兜底。
 
 ---
 
@@ -18,7 +20,7 @@
 ## 二、安装依赖与启动（首次需联网）
 
 ```bash
-cd apps/pc-coach-mobile
+cd archive/pc-coach-mobile
 
 # 1. 可选：配置 AI 内核（不配置也可完整使用离线 AI 教练兜底）
 cp .env.example .env.local

@@ -192,11 +192,21 @@ gh pr merge --merge
 
 ## 4. 验证
 
-仓库当前以 **`apps/pc-coach-mobile`** 为唯一统一应用（整合 `01` 硬件基础与 3渲2 装机、`02` 软件修复模拟、`03` 交互学习平台、`04` 伪代码运行工具及 DeepSeek V4.1 flash AI 教练），按统一验证脚本 `scripts/build.ps1` / `scripts/build.sh` 调度：
+### 4.1 默认启动
 
-1. **`apps/pc-coach-mobile`**（AIY 27 高中专业组 Expo Go / iPad 一体化应用，Node 24 原生 TS 剥离，**100% 离线可测**）：
-   - 离线单测：`node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts`
-   - 装机/真机验证（联网安装依赖后）：`cd apps/pc-coach-mobile && npm install && npm run typecheck && npx expo start`（iPad Expo Go 扫码）
+日常运行、预览和回答「怎么打开」时，默认使用 [Godot 4.6 客户端](game/project.godot)，不启动已归档的 Expo 版。在本机 Windows PowerShell 中，从仓库根目录执行：
+
+```powershell
+$env:APPDATA = "$PWD\.sandbox-runs\appdata"
+.\game\.godot\codex-baseline-4574e19\engine\Godot_v4.6-stable_win64.exe --path .\game
+```
+
+保留当前终端的 `APPDATA` 设置，让这次运行的用户数据留在仓库内。该可执行文件是本机准备的引擎，不随仓库分发；若缺失，说明缺少本机引擎，不改用 Expo。
+
+### 4.2 构建与测试
+
+1. **[Expo 归档](archive/pc-coach-mobile/README.md)**保留历史源码及回归验证（Node 24 原生 TS 剥离）：
+   - 离线单测：`node --no-warnings --test archive/pc-coach-mobile/tests/*.test.ts`
 2. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
    - Windows：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `-Task build` / `-Task clean`）
    - macOS / Linux：`bash scripts/build.sh test`（或 `build` / `clean`）

@@ -331,7 +331,7 @@ export function CoachModal({
 
           {activeProviderOption && !activeProviderOption.configured ? (
             <Text style={[styles.providerHint, { color: palette.mutedInk }]}>
-              {activeProviderOption.label} 还没配置 Key：在 apps/pc-coach-mobile/.env.local 里填对应
+              {activeProviderOption.label} 还没配置 Key：在 archive/pc-coach-mobile/.env.local 里填对应
               {activeProviderOption.id === 'openai' ? ' EXPO_PUBLIC_OPENAI_API_KEY' : ' EXPO_PUBLIC_DEEPSEEK_API_KEY'}
               ，再执行 npx expo start -c 重启即可生效；现在提问会走离线百科兜底。
             </Text>

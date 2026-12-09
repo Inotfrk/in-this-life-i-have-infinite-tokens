@@ -1,10 +1,10 @@
-# 交接文档（2026-12-03）
+# Expo 原型交接文档（2026-12-03）
 
-> 写给接手的人 / 下一个 agent / 竞赛答辩团队。只看这一篇就能跑起来、知道做到哪、哪些已实测通过、哪些仍待物理 iPad 真机复验。
+> 本文保留旧版 Expo 原型的交接记录。当前默认运行 [Godot 客户端](../AGENTS.md#41-默认启动)。
 
 ## 1. 一句话现状
 
-仓库已完成四合一整合，现以 **`apps/pc-coach-mobile`** 作为唯一的跨平台 iPad 成品原型，将 `WPSDrive\AI马拉松` 文档中的四个板块全部合入同一应用内：
+[已归档的 Expo 原型](../archive/pc-coach-mobile/README.md)曾将 `WPSDrive\AI马拉松` 文档中的四个板块整合到同一个跨平台 iPad 应用中：
 
 | 一体化板块 | 对应文档 | 核心实现文件 |
 | --- | --- | --- |
@@ -42,20 +42,11 @@ bash scripts/build.sh build
 bash scripts/build.sh test
 ```
 
-`build` 与 `test` 任务会校验全部 JSON 配置、`babel.config.js` 语法、Node 24 `stripTypeScriptTypes` 检查全部 `.ts`、全量 `tsc --noEmit`（安装 `node_modules` 后）、`sk-` 密钥卫生扫描，并运行 `apps/pc-coach-mobile/tests/*.test.ts` 全部测试套件。
+`build` 与 `test` 会检查归档的 Expo 原型配置、JS / TS / TSX 语法、全量 `tsc --noEmit`（安装 `node_modules` 后）和密钥卫生；`test` 还运行 `archive/pc-coach-mobile/tests/*.test.ts` 全部回归套件。
 
-### 2.2 AIY 27 一体化 iPad 应用（`apps/pc-coach-mobile`）
+### 2.2 复现历史 Expo 版本
 
-```powershell
-cd apps/pc-coach-mobile
-Copy-Item .env.example .env.local
-# 在 .env.local 填入 EXPO_PUBLIC_DEEPSEEK_API_KEY（已加入 .gitignore，绝不提交）
-npm.cmd install
-npm.cmd run typecheck
-npx.cmd expo start
-```
-
-用 iPad 上的 **Expo Go** 扫码即可运行（Expo SDK 52 内置 `react-native-webview`、`react-native-svg`、`expo-haptics`、`@expo/vector-icons`）。
+仅在需要回看旧版时，使用 [Expo Go 历史运行指南](competition/IPAD_EXPO_GUIDE.md)。
 
 ---
 
@@ -63,8 +54,8 @@ npx.cmd expo start
 
 ### 已实测通过（Node.js `v24.22.3` + TypeScript `tsc --noEmit`）
 
-- **依赖与全量 TypeScript 编译**：`npm.cmd --prefix apps/pc-coach-mobile install`、`npm.cmd --prefix apps/pc-coach-mobile run typecheck`（覆盖 `App.tsx` 与全部 `.tsx`/`.ts`）及 `expo config --type public` 全部通过。
-- **一体化核心单测**：`apps/pc-coach-mobile/tests/*.test.ts` 共 **12 个离线测试套件**（覆盖 `platformRegistry`、`courseMachine`、`proStudio`、`inventors`、`softwareCourse`、`pseudocodeEngine`、`caseFlip`、`toonSceneHtml`、`coachProviders`、`deepseekCoach`、`expoConfig`、`adversarial`），具体通过用例计数以 `scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 与 `GATE_RESULT.md` 实测输出为准。
+- **依赖与全量 TypeScript 编译**：`npm.cmd --prefix archive/pc-coach-mobile install`、`npm.cmd --prefix archive/pc-coach-mobile run typecheck`（覆盖 `App.tsx` 与全部 `.tsx`/`.ts`）及 `expo config --type public` 全部通过。
+- **一体化核心单测**：`archive/pc-coach-mobile/tests/*.test.ts` 共 **12 个离线测试套件**（覆盖 `platformRegistry`、`courseMachine`、`proStudio`、`inventors`、`softwareCourse`、`pseudocodeEngine`、`caseFlip`、`toonSceneHtml`、`coachProviders`、`deepseekCoach`、`expoConfig`、`adversarial`），具体通过用例计数以 `scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 与 `GATE_RESULT.md` 实测输出为准。
 - **密钥卫生与 Git**：仓库跟踪文件 `0` 处 `sk-` 密钥泄露；第三层合规分支 `inotfrk-Fairy-pc-coach-mobile` 已提交推送。
 
 ### 待真机实测项（未用桌面环境替代）
@@ -73,10 +64,10 @@ npx.cmd expo start
 
 ---
 
-## 4. `apps/pc-coach-mobile` 代码地图
+## 4. `archive/pc-coach-mobile` 代码地图
 
 ```text
-apps/pc-coach-mobile/
+archive/pc-coach-mobile/
 ├── .env.example                       # 环境变量模板（真实密钥放 .env.local，已 gitignore）
 ├── App.tsx                            # 4 标签一体化外壳（学习中心/硬·硬件[基础四课⇄3渲2工坊]/软·软件/编·伪代码 + Finder 面包屑 + 全局黑白/音效/降动效 + AI 助教 + 发明家抽屉）
 ├── app.json                           # Expo SDK 52：supportsTablet: true、orientation: default
