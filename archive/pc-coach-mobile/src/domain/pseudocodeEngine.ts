@@ -5,6 +5,9 @@
  * 100% pure TypeScript with ZERO eval, Function, vm, host OS, fs, or network access.
  */
 
+import { PSEUDO_EXERCISES } from './pseudocodeExercises.ts';
+import type { PseudoExercise, PseudoExerciseCheck, PseudoExerciseId } from './pseudocodeExercises.ts';
+
 export const PSEUDO_SYNTAX_DISCLAIMER =
   '试点语法（纯内存白名单解释器），非 IGCSE / A-Level 考试标准；绝不执行宿主代码或读写真实磁盘。' as const;
 
@@ -20,6 +23,8 @@ export const PSEUDO_LIMITS = {
   maxInt: 1000000,
   minInt: -1000000,
   maxVirtualFiles: 10,
+  maxInitialVariables: 32,
+  maxTraceEntries: 200,
 } as const;
 
 export const DEFAULT_PILOT_EXAMPLE = [
@@ -34,6 +39,8 @@ export const DEFAULT_PILOT_EXAMPLE = [
   '  OUTPUT "未完成"',
   'ENDIF',
 ].join('\n');
+
+const NEW_FILE_STARTER = 'score <- 10\nOUTPUT score\n';
 
 export const SYMBOL_BAR_TOKENS: ReadonlyArray<string> = [
   '<-',
@@ -64,6 +71,7 @@ export type PseudoErrorCode =
   | 'TYPE_MISMATCH'
   | 'NON_BOOLEAN_COND'
   | 'INT_OVERFLOW'
+  | 'INVALID_INITIAL_VARIABLE'
   | 'STEP_LIMIT'
   | 'TIME_LIMIT'
   | 'OUTPUT_LIMIT'
@@ -74,13 +82,21 @@ export interface PseudoDiagnostic {
   line: number | null;
   column: number | null;
   message: string;
+  detail?: string;
 }
+
+export type PseudoTraceEntry =
+  | { kind: 'assign'; line: number; column: number; name: string; value: string }
+  | { kind: 'output'; line: number; column: number; value: string }
+  | { kind: 'condition'; line: number; column: number; branch: 'IF' | 'WHILE'; value: boolean };
 
 export interface PseudoRunResult {
   status: PseudoStatus;
   outputs: ReadonlyArray<string>;
   diagnostic: PseudoDiagnostic | null;
   steps: number;
+  trace?: readonly PseudoTraceEntry[];
+  traceTruncated?: boolean;
 }
 
 export interface PseudoRunOptions {
@@ -91,6 +107,8 @@ export interface PseudoRunOptions {
   maxAstNodes?: number;
   maxNestingDepth?: number;
   now?: () => number;
+  initialVariables?: Readonly<Record<string, number>>;
+  captureTrace?: boolean;
 }
 
 export function utf8ByteLength(text: string): number {
@@ -137,6 +155,7 @@ export function formatDiagnostic(
     TYPE_MISMATCH: '运算或比较两侧类型不匹配。',
     NON_BOOLEAN_COND: 'IF / WHILE 条件必须为布尔比较表达式。',
     INT_OVERFLOW: '整数超出允许范围（字面量 0..1000000，结果 -1000000..1000000）。',
+    INVALID_INITIAL_VARIABLE: '练习输入无效：最多 32 个合法变量，值须是 -1000000 到 1000000 的整数。',
     STEP_LIMIT: '运行步数达到上限（10000 步），已中止以防止无限循环。',
     TIME_LIMIT: '单次运行达到 2 秒时间上限，已自动中止。',
     OUTPUT_LIMIT: '控制台输出超过行数（1000 行）或体积（64 KiB）上限，已中止。',
@@ -157,6 +176,7 @@ export function formatDiagnostic(
     TYPE_MISMATCH: 'Type mismatch in arithmetic or comparison expression.',
     NON_BOOLEAN_COND: 'IF / WHILE condition must evaluate to a boolean comparison.',
     INT_OVERFLOW: 'Integer value out of allowed range (literals 0..1000000, results -1000000..1000000).',
+    INVALID_INITIAL_VARIABLE: 'Invalid exercise input: use at most 32 valid names with integer values between -1000000 and 1000000.',
     STEP_LIMIT: 'Execution aborted after reaching the step budget (10000 steps).',
     TIME_LIMIT: 'Execution aborted after reaching the 2-second wall-clock limit.',
     OUTPUT_LIMIT: 'Output aborted after reaching 1000 lines or 64 KiB.',
@@ -176,6 +196,7 @@ export function formatDiagnostic(
     line,
     column,
     message: `${base}${loc}${suffix}`,
+    ...(detail ? { detail } : {}),
   };
 }
 
@@ -709,6 +730,11 @@ type RuntimeVal =
   | { kind: 'str'; value: string }
   | { kind: 'bool'; value: boolean };
 
+function renderRuntimeValue(value: RuntimeVal): string {
+  if (value.kind === 'bool') return value.value ? 'TRUE' : 'FALSE';
+  return String(value.value);
+}
+
 export interface PseudocodeRunner {
   stepChunk: (budget?: number) => { done: boolean; result?: PseudoRunResult };
   cancel: () => PseudoRunResult;
@@ -726,18 +752,51 @@ export function createPseudocodeRunner(
   const maxAstNodes = options?.maxAstNodes ?? PSEUDO_LIMITS.maxAstNodes;
   const maxNestingDepth = options?.maxNestingDepth ?? PSEUDO_LIMITS.maxNestingDepth;
   const now = options?.now ?? (() => Date.now());
+  const outputs: string[] = [];
+  const trace: PseudoTraceEntry[] | undefined = options?.captureTrace ? [] : undefined;
+  let traceTruncated = false;
+  let steps = 0;
+
+  function makeResult(status: PseudoStatus, diagnostic: PseudoDiagnostic | null): PseudoRunResult {
+    return {
+      status,
+      outputs: [...outputs],
+      diagnostic,
+      steps,
+      ...(trace ? { trace: [...trace], traceTruncated } : {}),
+    };
+  }
+
+  function rejectStart(
+    code: PseudoErrorCode,
+    line: number | null,
+    column: number | null,
+    detail?: string
+  ): PseudocodeRunner {
+    const result = makeResult('error', formatDiagnostic(code, locale, line, column, detail));
+    return {
+      stepChunk: () => ({ done: true, result }),
+      cancel: () => result,
+    };
+  }
 
   if (utf8ByteLength(source) > PSEUDO_LIMITS.maxSourceBytes) {
-    const errRes: PseudoRunResult = {
-      status: 'error',
-      outputs: [],
-      diagnostic: formatDiagnostic('SOURCE_LIMIT', locale, 1, 1),
-      steps: 0,
-    };
-    return {
-      stepChunk: () => ({ done: true, result: errRes }),
-      cancel: () => errRes,
-    };
+    return rejectStart('SOURCE_LIMIT', 1, 1);
+  }
+
+  const env = new Map<string, RuntimeVal>();
+  const initialVariables = options?.initialVariables;
+  for (const name in initialVariables) {
+    if (!Object.prototype.hasOwnProperty.call(initialVariables, name)) continue;
+    const value = initialVariables[name];
+    if (
+      env.size >= PSEUDO_LIMITS.maxInitialVariables ||
+      !/^[A-Za-z][A-Za-z0-9_]*$/.test(name) || KEYWORDS.has(name) ||
+      !Number.isSafeInteger(value) || value < PSEUDO_LIMITS.minInt || value > PSEUDO_LIMITS.maxInt
+    ) {
+      return rejectStart('INVALID_INITIAL_VARIABLE', null, null);
+    }
+    env.set(name, { kind: 'int', value });
   }
 
   let program: StmtNode[] = [];
@@ -747,16 +806,7 @@ export function createPseudocodeRunner(
     const ex = err instanceof PseudoSyntaxException
       ? err
       : new PseudoSyntaxException('SYNTAX_ERROR', 1, 1);
-    const errRes: PseudoRunResult = {
-      status: 'error',
-      outputs: [],
-      diagnostic: formatDiagnostic(ex.code, locale, ex.line, ex.column, ex.detail),
-      steps: 0,
-    };
-    return {
-      stepChunk: () => ({ done: true, result: errRes }),
-      cancel: () => errRes,
-    };
+    return rejectStart(ex.code, ex.line, ex.column, ex.detail);
   }
 
   interface ExecFrame {
@@ -766,13 +816,19 @@ export function createPseudocodeRunner(
     checkingCond?: boolean;
   }
 
-  const env = new Map<string, RuntimeVal>();
-  const outputs: string[] = [];
   let outputBytes = 0;
-  let steps = 0;
   const startedAt = now();
   let finishedResult: PseudoRunResult | null = null;
   const stack: ExecFrame[] = [{ stmts: program, index: 0 }];
+
+  function recordTrace(entry: PseudoTraceEntry): void {
+    if (!trace) return;
+    if (trace.length === PSEUDO_LIMITS.maxTraceEntries) {
+      traceTruncated = true;
+      return;
+    }
+    trace.push(entry);
+  }
 
   function abortWith(
     status: PseudoStatus,
@@ -781,12 +837,7 @@ export function createPseudocodeRunner(
     col: number | null,
     detail?: string
   ): PseudoRunResult {
-    finishedResult = {
-      status,
-      outputs: [...outputs],
-      diagnostic: formatDiagnostic(code, locale, line, col, detail),
-      steps,
-    };
+    finishedResult = makeResult(status, formatDiagnostic(code, locale, line, col, detail));
     return finishedResult;
   }
 
@@ -859,6 +910,21 @@ export function createPseudocodeRunner(
     }
   }
 
+  function evaluateCondition(stmt: Extract<StmtNode, { kind: 'if' | 'while' }>): boolean {
+    const value = evalExpr(stmt.cond);
+    if (value.kind !== 'bool') {
+      throw new PseudoSyntaxException('NON_BOOLEAN_COND', stmt.line, stmt.column);
+    }
+    recordTrace({
+      kind: 'condition',
+      line: stmt.line,
+      column: stmt.column,
+      branch: stmt.kind === 'if' ? 'IF' : 'WHILE',
+      value: value.value,
+    });
+    return value.value;
+  }
+
   return {
     cancel(): PseudoRunResult {
       if (finishedResult) {
@@ -883,15 +949,7 @@ export function createPseudocodeRunner(
           if (frame.whileStmt && frame.checkingCond) {
             tickStep(frame.whileStmt.line, frame.whileStmt.column);
             localOps += 1;
-            const condVal = evalExpr(frame.whileStmt.cond);
-            if (condVal.kind !== 'bool') {
-              throw new PseudoSyntaxException(
-                'NON_BOOLEAN_COND',
-                frame.whileStmt.line,
-                frame.whileStmt.column
-              );
-            }
-            if (!condVal.value) {
+            if (!evaluateCondition(frame.whileStmt)) {
               stack.pop();
               continue;
             }
@@ -917,16 +975,15 @@ export function createPseudocodeRunner(
           if (stmt.kind === 'assign') {
             const v = evalExpr(stmt.expr);
             env.set(stmt.name, v);
+            recordTrace({
+              kind: 'assign',
+              line: stmt.line,
+              column: stmt.column,
+              name: stmt.name,
+              value: renderRuntimeValue(v),
+            });
           } else if (stmt.kind === 'output') {
-            const v = evalExpr(stmt.expr);
-            const text =
-              v.kind === 'int'
-                ? String(v.value)
-                : v.kind === 'str'
-                  ? v.value
-                  : v.value
-                    ? 'TRUE'
-                    : 'FALSE';
+            const text = renderRuntimeValue(evalExpr(stmt.expr));
             const lineBytes = utf8ByteLength(text) + (outputs.length > 0 ? 1 : 0);
             if (
               outputs.length + 1 > maxOutputLines ||
@@ -936,12 +993,9 @@ export function createPseudocodeRunner(
             }
             outputs.push(text);
             outputBytes += lineBytes;
+            recordTrace({ kind: 'output', line: stmt.line, column: stmt.column, value: text });
           } else if (stmt.kind === 'if') {
-            const condVal = evalExpr(stmt.cond);
-            if (condVal.kind !== 'bool') {
-              throw new PseudoSyntaxException('NON_BOOLEAN_COND', stmt.line, stmt.column);
-            }
-            if (condVal.value) {
+            if (evaluateCondition(stmt)) {
               stack.push({ stmts: stmt.thenBody, index: 0 });
             } else if (stmt.elseBody) {
               stack.push({ stmts: stmt.elseBody, index: 0 });
@@ -966,12 +1020,7 @@ export function createPseudocodeRunner(
       }
 
       if (stack.length === 0) {
-        finishedResult = {
-          status: 'success',
-          outputs: [...outputs],
-          diagnostic: null,
-          steps,
-        };
+        finishedResult = makeResult('success', null);
         return { done: true, result: finishedResult };
       }
 
@@ -1156,6 +1205,19 @@ export interface PseudoVirtualFile {
   name: string;
   content: string;
   dirty: boolean;
+  exerciseId?: PseudoExerciseId;
+}
+
+export interface PseudoRunSnapshot {
+  readonly fileId: string;
+  readonly source: string;
+  readonly checks?: readonly PseudoExerciseCheck[];
+}
+
+export interface PseudoFileRun {
+  readonly source: string;
+  readonly result: PseudoRunResult;
+  readonly checks?: readonly PseudoExerciseCheck[];
 }
 
 export interface PseudoWorkspaceState {
@@ -1163,23 +1225,26 @@ export interface PseudoWorkspaceState {
   activeFileId: string;
   nextFileSeq: number;
   lastRunByFileId: Record<string, string>;
+  runsByFileId: Readonly<Partial<Record<string, PseudoFileRun>>>;
   lastRunUnchanged: boolean;
   locale: PseudoLocale;
   consoleLines: ReadonlyArray<string>;
   lastResult: PseudoRunResult | null;
   mastered: boolean;
+  completedExerciseIds: readonly PseudoExerciseId[];
   feedback: string;
 }
 
 export type PseudoWorkspaceAction =
   | { type: 'select-file'; fileId: string }
   | { type: 'create-file'; name?: string }
+  | { type: 'open-exercise'; exerciseId: PseudoExerciseId }
   | { type: 'rename-file'; fileId: string; name: string }
   | { type: 'delete-file'; fileId: string }
   | { type: 'edit-source'; content: string }
   | { type: 'insert-symbol'; token: string; cursorPos?: number }
   | { type: 'set-locale'; locale: PseudoLocale }
-  | { type: 'set-run-result'; result: PseudoRunResult }
+  | { type: 'set-run-result'; result: PseudoRunResult; run?: PseudoRunSnapshot }
   | { type: 'clear-console' }
   | { type: 'reset-workspace' };
 
@@ -1196,11 +1261,13 @@ export function createInitialPseudoWorkspace(): PseudoWorkspaceState {
     activeFileId: 'file-1',
     nextFileSeq: 2,
     lastRunByFileId: {},
+    runsByFileId: {},
     lastRunUnchanged: false,
     locale: 'zh',
     consoleLines: [],
     lastResult: null,
     mastered: false,
+    completedExerciseIds: [],
     feedback: '已载入试点语法默认示例。修改代码或新建文件并运行成功，即可达成通关！',
   };
 }
@@ -1209,11 +1276,47 @@ export function getActivePseudoFile(state: PseudoWorkspaceState): PseudoVirtualF
   return state.files.find((f) => f.id === state.activeFileId) ?? state.files[0];
 }
 
-function isSafeVirtualFileName(name: string): boolean {
+export function isSafeVirtualFileName(name: string): boolean {
   if (!name || name.length > 64) return false;
   if (name.includes('..') || name.includes('/') || name.includes('\\')) return false;
   if (/[\u0000-\u001f]/.test(name)) return false;
   return true;
+}
+
+function isFileNameTaken(state: PseudoWorkspaceState, name: string, exceptId?: string): boolean {
+  const normalized = name.toLowerCase();
+  return state.files.some((file) => file.id !== exceptId && file.name.toLowerCase() === normalized);
+}
+
+function availableFileName(state: PseudoWorkspaceState, preferredName: string): string {
+  const extensionStart = preferredName.lastIndexOf('.');
+  const stem = preferredName.slice(0, extensionStart);
+  const extension = preferredName.slice(extensionStart);
+  let candidate = preferredName;
+  let suffix = 2;
+  while (isFileNameTaken(state, candidate)) {
+    candidate = `${stem}_${suffix}${extension}`;
+    suffix += 1;
+  }
+  return candidate;
+}
+
+function visibleRunState(runs: PseudoWorkspaceState['runsByFileId'], fileId: string) {
+  const lastResult = runs[fileId]?.result ?? null;
+  return { lastResult, consoleLines: lastResult?.outputs ?? [] };
+}
+
+function equalOutput(actual: readonly string[], expected: readonly string[]): boolean {
+  return actual.length === expected.length && expected.every((line, index) => line === actual[index]);
+}
+
+function exerciseChecksPassed(exercise: PseudoExercise, checks?: readonly PseudoExerciseCheck[]): boolean {
+  if (!checks || checks.length !== exercise.cases.length) return false;
+  return exercise.cases.every((testCase, index) => {
+    const check = checks[index];
+    return check?.passed && check.label === testCase.label &&
+      equalOutput(check.actual, testCase.expected) && equalOutput(check.expected, testCase.expected);
+  });
 }
 
 export function applyPseudoWorkspaceAction(
@@ -1233,12 +1336,30 @@ export function applyPseudoWorkspaceAction(
       return {
         ...state,
         activeFileId: target.id,
+        ...visibleRunState(state.runsByFileId, target.id),
         lastRunUnchanged: false,
         feedback: `已切换到虚拟文件「${target.name}」。`,
       };
     }
 
-    case 'create-file': {
+    case 'create-file':
+    case 'open-exercise': {
+      const exercise = action.type === 'open-exercise'
+        ? PSEUDO_EXERCISES.find((item) => item.id === action.exerciseId)
+        : undefined;
+      if (action.type === 'open-exercise' && !exercise) return state;
+      if (exercise) {
+        const existing = state.files.find((file) => file.exerciseId === exercise.id);
+        if (existing) {
+          return {
+            ...state,
+            activeFileId: existing.id,
+            ...visibleRunState(state.runsByFileId, existing.id),
+            lastRunUnchanged: false,
+            feedback: `已打开练习「${exercise.title}」。`,
+          };
+        }
+      }
       if (state.files.length >= PSEUDO_LIMITS.maxVirtualFiles) {
         return {
           ...state,
@@ -1247,7 +1368,8 @@ export function applyPseudoWorkspaceAction(
         };
       }
       const seq = state.nextFileSeq;
-      const newName = action.name?.trim() || `practice_${seq}.pseudo`;
+      const requestedName = action.type === 'create-file' ? action.name?.trim() : undefined;
+      const newName = requestedName || availableFileName(state, exercise?.fileName ?? `practice_${seq}.pseudo`);
       if (!isSafeVirtualFileName(newName)) {
         return {
           ...state,
@@ -1255,20 +1377,27 @@ export function applyPseudoWorkspaceAction(
           feedback: '文件名不合法（不能为空，且不可包含路径分隔符）。',
         };
       }
+      if (requestedName && isFileNameTaken(state, requestedName)) {
+        return { ...state, lastRunUnchanged: false, feedback: `创建失败：已存在同名虚拟文件「${newName}」。` };
+      }
       const newId = `file-${seq}`;
       const newFile: PseudoVirtualFile = {
         id: newId,
         name: newName,
-        content: 'score <- 10\nOUTPUT score\n',
+        content: exercise?.starter ?? NEW_FILE_STARTER,
         dirty: true,
+        ...(exercise ? { exerciseId: exercise.id } : {}),
       };
       return {
         ...state,
         files: [...state.files, newFile],
         activeFileId: newId,
         nextFileSeq: seq + 1,
+        ...visibleRunState(state.runsByFileId, newId),
         lastRunUnchanged: false,
-        feedback: `已新建内存虚拟文件「${newName}」，编辑后点击运行即可验证。`,
+        feedback: exercise
+          ? `已打开练习「${exercise.title}」。${exercise.goal}`
+          : `已新建文件「${newName}」，编辑后点击运行即可验证。`,
       };
     }
 
@@ -1289,10 +1418,7 @@ export function applyPseudoWorkspaceAction(
           feedback: '重命名失败：文件名不能为空，超过 64 字符或包含 / \\ .. 等非法字符。',
         };
       }
-      const duplicate = state.files.some(
-        (f) => f.id !== target.id && f.name.toLowerCase() === trimmed.toLowerCase()
-      );
-      if (duplicate) {
+      if (isFileNameTaken(state, trimmed, target.id)) {
         return {
           ...state,
           lastRunUnchanged: false,
@@ -1329,6 +1455,8 @@ export function applyPseudoWorkspaceAction(
       const nextFiles = state.files.filter((f) => f.id !== action.fileId);
       const nextLastRun = { ...state.lastRunByFileId };
       delete nextLastRun[action.fileId];
+      const nextRuns = { ...state.runsByFileId };
+      delete nextRuns[action.fileId];
       const nextActiveId =
         state.activeFileId === action.fileId
           ? nextFiles[Math.min(idx, nextFiles.length - 1)].id
@@ -1338,6 +1466,8 @@ export function applyPseudoWorkspaceAction(
         files: nextFiles,
         activeFileId: nextActiveId,
         lastRunByFileId: nextLastRun,
+        runsByFileId: nextRuns,
+        ...visibleRunState(nextRuns, nextActiveId),
         lastRunUnchanged: false,
         feedback: `已删除虚拟文件「${removed.name}」（仅内存删除，不影响真实磁盘）。`,
       };
@@ -1404,67 +1534,100 @@ export function applyPseudoWorkspaceAction(
     }
 
     case 'set-run-result': {
-      const active = getActivePseudoFile(state);
-      const isUnchangedRun = state.lastRunByFileId[active.id] === active.content;
-      const isModifiedFromDefault =
-        active.content.trim().length > 0 &&
-        active.content.trim() !== DEFAULT_PILOT_EXAMPLE.trim();
-      const earnedMastery =
-        action.result.status === 'success' &&
-        action.result.outputs.length > 0 &&
-        isModifiedFromDefault;
+      const run: PseudoRunSnapshot = action.run ?? {
+        fileId: state.activeFileId,
+        source: getActivePseudoFile(state).content,
+      };
+      const file = state.files.find((item) => item.id === run.fileId);
+      if (!file) return state;
 
-      let baseFeedback = '';
-      if (action.result.status === 'success') {
-        if (earnedMastery) {
-          baseFeedback = '太棒了！你修改并成功运行了自己的伪代码，通关徽章已点亮！';
-        } else if (!isModifiedFromDefault) {
-          baseFeedback =
-            '默认示例运行成功（注意：仅运行默认示例不判通关，请修改或重写代码后再运行）。';
-        } else {
-          baseFeedback = '运行成功！加一条 OUTPUT 输出结果即可点亮通关徽章。';
-        }
-      } else if (action.result.status === 'cancelled') {
-        baseFeedback = action.result.diagnostic?.message ?? '运行已手动停止。';
+      const { result } = action;
+      const exercise = PSEUDO_EXERCISES.find((item) => item.id === file.exerciseId);
+      const isCurrentSource = file.content === run.source;
+      const isUnchangedRun = isCurrentSource && state.lastRunByFileId[file.id] === run.source;
+      const isCurrentSuccess = isCurrentSource && result.status === 'success';
+      const source = run.source.trim();
+      const isCustomCode = source !== '' && (exercise
+        ? source !== exercise.starter.trim()
+        : source !== DEFAULT_PILOT_EXAMPLE.trim() && source !== NEW_FILE_STARTER.trim());
+      const completedExerciseId = exercise && isCurrentSuccess && isCustomCode && exerciseChecksPassed(exercise, run.checks)
+        ? exercise.id
+        : undefined;
+      const earnedMastery = isCurrentSuccess && isCustomCode && (exercise
+        ? completedExerciseId !== undefined
+        : result.outputs.length > 0);
+
+      let feedback: string;
+      if (!isCurrentSource) {
+        feedback = '源码有后续改动；当前结果对应上次运行，请重新运行。';
+      } else if (result.status === 'cancelled') {
+        feedback = result.diagnostic?.message ?? '已停止运行。';
+      } else if (result.status === 'error') {
+        feedback = result.diagnostic?.message ?? '运行出错，请根据行列号修正代码。';
+      } else if (!isCustomCode) {
+        feedback = '模板运行成功。修改代码并验证，才能完成练习。';
+      } else if (completedExerciseId) {
+        feedback = '所有案例均已通过，练习完成。';
+      } else if (exercise) {
+        feedback = '程序已运行，请核对各案例的预期和实际输出。';
+      } else if (earnedMastery) {
+        feedback = '已成功运行你编写的程序。';
       } else {
-        baseFeedback = action.result.diagnostic?.message ?? '运行出错，请根据行列号修正代码。';
+        feedback = '运行成功。添加 OUTPUT 查看程序结果。';
       }
 
-      const feedbackMsg = isUnchangedRun
-        ? `代码未变化（与上次运行源码相同）。${baseFeedback}`
-        : baseFeedback;
-
+      const runsByFileId = {
+        ...state.runsByFileId,
+        [file.id]: { source: run.source, result, checks: run.checks },
+      };
+      const activeResult = state.activeFileId === file.id
+        ? {
+            ...visibleRunState(runsByFileId, file.id),
+            lastRunUnchanged: isUnchangedRun,
+            feedback: isUnchangedRun ? `代码未变化（与上次运行源码相同）。${feedback}` : feedback,
+          }
+        : {};
       return {
         ...state,
+        ...activeResult,
         files: state.files.map((f) =>
-          f.id === active.id && action.result.status === 'success'
-            ? { ...f, dirty: false }
-            : f
+          f.id === file.id && isCurrentSuccess ? { ...f, dirty: false } : f
         ),
         lastRunByFileId: {
           ...state.lastRunByFileId,
-          [active.id]: active.content,
+          [file.id]: run.source,
         },
-        lastRunUnchanged: isUnchangedRun,
-        consoleLines: action.result.outputs,
-        lastResult: action.result,
+        runsByFileId,
         mastered: state.mastered || earnedMastery,
-        feedback: feedbackMsg,
+        completedExerciseIds: completedExerciseId && !state.completedExerciseIds.includes(completedExerciseId)
+          ? [...state.completedExerciseIds, completedExerciseId]
+          : state.completedExerciseIds,
       };
     }
 
     case 'clear-console': {
+      const runsByFileId = { ...state.runsByFileId };
+      delete runsByFileId[state.activeFileId];
       return {
         ...state,
+        runsByFileId,
         consoleLines: [],
         lastResult: null,
         lastRunUnchanged: false,
-        feedback: '已清空假控制台输出（您的虚拟文件源码完整保留）。',
+        feedback: '已清空当前文件的运行结果。',
       };
     }
 
     case 'reset-workspace': {
-      return createInitialPseudoWorkspace();
+      const initial = createInitialPseudoWorkspace();
+      // Keep file identities unique even if an earlier run finishes after reset.
+      const activeFileId = `file-${state.nextFileSeq}`;
+      return {
+        ...initial,
+        files: [{ ...initial.files[0], id: activeFileId }],
+        activeFileId,
+        nextFileSeq: state.nextFileSeq + 1,
+      };
     }
 
     default:

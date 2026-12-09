@@ -1,41 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+  KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions,
 } from 'react-native';
-import { CartoonCard } from '../components/CartoonCard.tsx';
-import { MascotBanner } from '../components/MascotBanner.tsx';
 import {
-  PSEUDO_LIMITS,
-  PSEUDO_SYNTAX_DISCLAIMER,
-  SYMBOL_BAR_TOKENS,
-  createPseudocodeRunner,
-  getActivePseudoFile,
-  transpilePseudocode,
-  type PseudoWorkspaceAction,
+  PSEUDO_LIMITS, SYMBOL_BAR_TOKENS, formatDiagnostic, getActivePseudoFile,
+  isSafeVirtualFileName, utf8ByteLength, type PseudoRunResult, type PseudoWorkspaceAction,
   type PseudoWorkspaceState,
-  type PseudocodeRunner,
 } from '../domain/pseudocodeEngine.ts';
+import { PSEUDO_EXERCISES, type PseudoExerciseId } from '../domain/pseudocodeExercises.ts';
 import { useKeyboardNav } from '../hooks/useKeyboardNav.ts';
-import {
-  CARTOON_BORDER_WIDTH,
-  CARTOON_HARD_SHADOW_SM,
-  CARTOON_PALETTE,
-  CARTOON_RADIUS,
-  CARTOON_SPACING,
-  CARTOON_TYPOGRAPHY,
-  MIN_TAP_TARGET,
-  getCartoonPalette,
-  type ThemeMode,
-} from '../theme/cartoonTokens.ts';
+import { usePseudocodeRun } from '../hooks/usePseudocodeRun.ts';
+import { MIN_TAP_TARGET, type ThemeMode } from '../theme/cartoonTokens.ts';
+import { PseudocodeResultsPanel, type PseudoResultTab } from './PseudocodeResultsPanel.tsx';
+import { PseudocodeSourceEditor } from './PseudocodeSourceEditor.tsx';
+
+interface CoachContext {
+  stageLabel?: string;
+  contextSummary?: string;
+  latestErrorCode?: string;
+  latestErrorText?: string;
+}
 
 export interface PseudocodeLabScreenProps {
   state: PseudoWorkspaceState;
@@ -44,1395 +30,561 @@ export interface PseudocodeLabScreenProps {
   themeMode?: ThemeMode;
   soundEnabled?: boolean;
   keyboardEnabled?: boolean;
-  onOpenCoach: (opts?: {
-    stageLabel?: string;
-    contextSummary?: string;
-    latestErrorCode?: string;
-    latestErrorText?: string;
-  }) => void;
-  onContextChange?: (ctx: {
-    stageLabel?: string;
-    contextSummary?: string;
-    latestErrorCode?: string;
-    latestErrorText?: string;
-  }) => void;
+  onOpenCoach: (opts?: CoachContext) => void;
+  onContextChange?: (context: CoachContext) => void;
   onStepChange?: (info: { sectionLabel: string; stepBadge: string }) => void;
 }
 
-function triggerHaptic(kind: 'ok' | 'error' | 'info', reducedMotion?: boolean): void {
-  if (reducedMotion) return;
-  try {
-    if (kind === 'ok') {
-      void Promise.resolve(
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      ).catch(() => undefined);
-    } else if (kind === 'error') {
-      void Promise.resolve(
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-      ).catch(() => undefined);
-    } else {
-      void Promise.resolve(Haptics.selectionAsync()).catch(() => undefined);
-    }
-  } catch {
-    // Ignore when haptics are unavailable
+const LIGHT = {
+  backdrop: '#edf2f8', surface: '#ffffff', border: '#dce4ee', inset: '#f4f7fb',
+  ink: '#15253c', muted: '#53657a', accent: '#2354ba', accentTint: '#eaf0ff',
+  primaryText: '#ffffff', danger: '#a12937', dangerBg: '#fff0f1', success: '#116644',
+};
+const DARK: typeof LIGHT = {
+  backdrop: '#17191e', surface: '#202227', border: '#454850', inset: '#10151d',
+  ink: '#f3f4f6', muted: '#bec3cd', accent: '#bed2ff', accentTint: '#27344e',
+  primaryText: '#18233a', danger: '#ffb6bf', dangerBg: '#45272d', success: '#a2e2bc',
+};
+type LabColors = typeof LIGHT;
+type FilePrompt = 'rename' | 'delete' | 'reset';
+
+const CONCEPTS = ['赋值与表达式', '条件分支', '循环与累加'];
+const MONO = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+
+function haptic(result: PseudoRunResult, reducedMotion?: boolean) {
+  if (Platform.OS === 'web' || reducedMotion) return;
+  const type = result.status === 'success' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error;
+  if (result.status !== 'cancelled') void Haptics.notificationAsync(type).catch(() => undefined);
+}
+
+function LabButton({
+  title, label, onPress, colors, tone = 'default', disabled, selected, role = 'button', expanded,
+}: {
+  title: string;
+  label?: string;
+  onPress: () => void;
+  colors: LabColors;
+  tone?: 'default' | 'primary' | 'danger' | 'quiet';
+  disabled?: boolean;
+  selected?: boolean;
+  role?: 'button' | 'tab';
+  expanded?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  let background = colors.surface;
+  let text = colors.ink;
+  if (tone === 'primary') {
+    background = colors.accent;
+    text = colors.primaryText;
+  } else if (tone === 'danger') {
+    background = colors.dangerBg;
+    text = colors.danger;
+  } else if (selected) {
+    background = colors.accentTint;
+    text = colors.accent;
   }
+
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label ?? title}
+      accessibilityState={{ disabled, selected, expanded }}
+      disabled={disabled}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button, {
+          backgroundColor: background,
+          borderColor: focused || tone === 'primary' ? colors.accent : tone === 'quiet' ? 'transparent' : colors.border,
+          opacity: disabled ? 0.4 : pressed ? 0.76 : 1,
+        },
+        focused && { shadowColor: colors.accent, shadowOpacity: 0.38, shadowRadius: 3, shadowOffset: { width: 0, height: 0 } },
+      ]}
+    >
+      <Text style={[styles.buttonText, { color: text }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+function offsetAt(source: string, line: number, column: number): number {
+  const lines = source.split('\n');
+  const index = Math.min(lines.length - 1, Math.max(0, line - 1));
+  const lineStart = lines.slice(0, index).reduce((offset, text) => offset + text.length + 1, 0);
+  // Diagnostic columns count characters; DOM/native selections count UTF-16 code units.
+  const prefix = Array.from(lines[index]).slice(0, Math.max(0, column - 1)).join('');
+  return lineStart + prefix.length;
 }
 
 export function PseudocodeLabScreen({
-  state,
-  onDispatch,
-  reducedMotion,
-  themeMode = 'light',
-  soundEnabled = true,
-  keyboardEnabled = true,
-  onOpenCoach,
-  onContextChange,
-  onStepChange,
+  state, onDispatch, reducedMotion, themeMode = 'light', keyboardEnabled = true,
+  onOpenCoach, onContextChange, onStepChange,
 }: PseudocodeLabScreenProps) {
   const { width } = useWindowDimensions();
-  const isWide = width >= 768;
-  const palette = getCartoonPalette(themeMode);
-  const activeFile = getActivePseudoFile(state);
+  const fullWorkbench = width >= 1000;
+  const splitResults = width >= 900;
+  const colors = themeMode === 'dark' ? DARK : LIGHT;
+  const active = getActivePseudoFile(state);
+  const exercise = PSEUDO_EXERCISES.find((item) => item.id === active.exerciseId);
+  const lastRun = state.runsByFileId[active.id];
+  const stale = lastRun !== undefined && lastRun.source !== active.content;
+  const lastResult = useMemo(() => {
+    const result = lastRun?.result;
+    if (!result) return null;
+    if (!result.diagnostic) return result;
+    const { code, line, column, detail } = result.diagnostic;
+    return { ...result, diagnostic: formatDiagnostic(code, state.locale, line, column, detail) };
+  }, [lastRun, state.locale]);
+  const diagnostic = stale ? null : lastResult?.diagnostic;
+  const [resultTab, setResultTab] = useState<PseudoResultTab>('output');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [referenceOpen, setReferenceOpen] = useState(false);
+  const [hintOpen, setHintOpen] = useState(false);
+  const [prompt, setPrompt] = useState<FilePrompt | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [sourceError, setSourceError] = useState('');
+  const [selection, setSelection] = useState<{ fileId: string; start: number; end: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ offset: number } | null>(null);
+  const pageScroll = useRef<ScrollView>(null);
+  const resultPosition = useRef({ board: 0, main: 0, panel: 0 });
 
-  const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [cursorPos, setCursorPos] = useState<number>(activeFile.content.length);
-  const [editingFileId, setEditingFileId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState<string>('');
-  const [confirmResetVisible, setConfirmResetVisible] = useState<boolean>(false);
-  const [transpileTarget, setTranspileTarget] = useState<'python' | 'javascript'>('python');
-
-  const runnerRef = useRef<PseudocodeRunner | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onContextChangeRef = useRef(onContextChange);
-  onContextChangeRef.current = onContextChange;
-  const onStepChangeRef = useRef(onStepChange);
-  onStepChangeRef.current = onStepChange;
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const diag = state.lastResult?.diagnostic;
-    onContextChangeRef.current?.({
-      stageLabel: `伪代码运行工具 · ${activeFile.name}`,
-      contextSummary: `当前文件 ${activeFile.name}（语言 ${state.locale}），通关状态：${state.mastered ? '已通关' : '进行中'}。`,
-      latestErrorCode: diag?.code,
-      latestErrorText: diag?.message,
-    });
-  }, [activeFile.name, state.locale, state.mastered, state.lastResult, onContextChange]);
-
-  useEffect(() => {
-    onStepChangeRef.current?.({
-      sectionLabel: activeFile.name,
-      stepBadge: state.mastered ? '已通关' : `${state.files.length} 文件`,
-    });
-  }, [activeFile.name, state.mastered, state.files.length, onStepChange]);
-
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const handleRun = useCallback(() => {
-    if (isRunning) return;
-    triggerHaptic('info', reducedMotion);
-    stopTimer();
-    const runner = createPseudocodeRunner(activeFile.content, state.locale);
-    runnerRef.current = runner;
-    setIsRunning(true);
-
-    const pump = () => {
-      const activeRunner = runnerRef.current;
-      if (!activeRunner) {
-        setIsRunning(false);
-        return;
-      }
-      const chunk = activeRunner.stepChunk(250);
-      if (chunk.done && chunk.result) {
-        runnerRef.current = null;
-        setIsRunning(false);
-        onDispatch({ type: 'set-run-result', result: chunk.result });
-        triggerHaptic(chunk.result.status === 'success' ? 'ok' : 'error', reducedMotion);
-        return;
-      }
-      timerRef.current = setTimeout(pump, 16);
-    };
-
-    timerRef.current = setTimeout(pump, 0);
-  }, [isRunning, reducedMotion, stopTimer, activeFile.content, state.locale, onDispatch]);
-
-  const handleStop = useCallback(() => {
-    stopTimer();
-    const activeRunner = runnerRef.current;
-    runnerRef.current = null;
-    setIsRunning(false);
-    if (activeRunner) {
-      const res = activeRunner.cancel();
-      onDispatch({ type: 'set-run-result', result: res });
-      triggerHaptic('info', reducedMotion);
-    }
-  }, [stopTimer, onDispatch, reducedMotion]);
-
-  const handleRunRef = useRef(handleRun);
-  handleRunRef.current = handleRun;
-  const handleStopRef = useRef(handleStop);
-  handleStopRef.current = handleStop;
-
-  const keyboardShortcuts = useMemo(
-    () => [
-      { key: 'Enter', ctrlOrMeta: true, handler: () => handleRunRef.current() },
-      { key: 'Escape', handler: () => handleStopRef.current() },
-    ],
-    []
-  );
-
-  const { getFocusProps, getFocusStyle } = useKeyboardNav({
-    enabled: keyboardEnabled,
-    shortcuts: keyboardShortcuts,
+  const { activity, start, stop } = usePseudocodeRun((action) => {
+    onDispatch(action);
+    haptic(action.result, reducedMotion);
   });
+  const activeActivity = activity?.fileId === active.id ? activity.phase : undefined;
+  const runningElsewhere = activity !== null && activity.fileId !== active.id;
 
-  const transpileResult = useMemo(
-    () => transpilePseudocode(activeFile.content, transpileTarget, state.locale),
-    [activeFile.content, transpileTarget, state.locale]
-  );
+  const context = useMemo<CoachContext>(() => ({
+    stageLabel: exercise?.title ?? active.name,
+    contextSummary: exercise?.goal ?? '当前在伪代码工作台，使用试点语法。',
+    latestErrorCode: diagnostic?.code,
+    latestErrorText: diagnostic?.message,
+  }), [active.name, exercise, diagnostic]);
 
-  const hasDirtyOrExtraFiles = state.files.some((f) => f.dirty) || state.files.length > 1;
-  const canDeleteActiveFile = state.files.length > 1;
+  useEffect(() => {
+    onContextChange?.(context);
+  }, [context, onContextChange]);
+  useEffect(() => {
+    onStepChange?.({
+      sectionLabel: active.name,
+      stepBadge: state.mastered ? '已通关' : state.completedExerciseIds.length + '/' + PSEUDO_EXERCISES.length + ' 练习',
+    });
+  }, [active.name, state.mastered, state.completedExerciseIds.length, onStepChange]);
 
-  function handleStartRename() {
-    triggerHaptic('info', reducedMotion);
-    setConfirmResetVisible(false);
-    setEditingFileId(activeFile.id);
-    setRenameDraft(activeFile.name);
+  function run() {
+    if (prompt || !start(active, state.locale, exercise)) return;
+    setResultTab('output');
   }
 
-  function handleConfirmRename() {
-    if (!editingFileId) return;
-    triggerHaptic('info', reducedMotion);
-    onDispatch({ type: 'rename-file', fileId: editingFileId, name: renameDraft });
-    setEditingFileId(null);
+  const shortcutsRef = useRef({ run, escape });
+  shortcutsRef.current = { run, escape };
+  const shortcuts = useMemo(() => [
+    { key: 'Enter', ctrlOrMeta: true, handler: () => shortcutsRef.current.run() },
+    { key: 'Escape', handler: () => shortcutsRef.current.escape() },
+  ], []);
+  const { getFocusProps, getFocusStyle } = useKeyboardNav({ enabled: keyboardEnabled, shortcuts });
+
+  function escape() {
+    if (prompt) setPrompt(null);
+    else if (activity) stop();
   }
 
-  function handleCancelRename() {
-    triggerHaptic('info', reducedMotion);
-    setEditingFileId(null);
+  function select(action: PseudoWorkspaceAction) {
+    setPrompt(null);
+    setHintOpen(false);
+    setSourceError('');
+    setFocusRequest(null);
+    setSelection(null);
+    onDispatch(action);
+    if (!fullWorkbench) pageScroll.current?.scrollTo({ y: 0, animated: false });
   }
 
-  function handleDeleteActiveFile() {
-    if (!canDeleteActiveFile) return;
-    triggerHaptic('info', reducedMotion);
-    setEditingFileId(null);
-    setConfirmResetVisible(false);
-    onDispatch({ type: 'delete-file', fileId: activeFile.id });
+  const selectRange = useCallback((startOffset: number, endOffset: number) => {
+    setSelection({ fileId: active.id, start: startOffset, end: endOffset });
+  }, [active.id]);
+  const cursor = selection?.fileId === active.id ? Math.min(active.content.length, selection.start) : 0;
+  const prefix = active.content.slice(0, cursor);
+  const caretLine = prefix.split('\n').length;
+  const caretColumn = Array.from(prefix.slice(prefix.lastIndexOf('\n') + 1)).length + 1;
+
+  function jump(line: number, column: number) {
+    setFocusRequest({ offset: offsetAt(active.content, line, column) });
   }
 
-  function handleRequestReset() {
-    if (hasDirtyOrExtraFiles) {
-      triggerHaptic('info', reducedMotion);
-      setConfirmResetVisible(true);
+  function changeSource(source: string): boolean {
+    if (utf8ByteLength(source) > PSEUDO_LIMITS.maxSourceBytes) {
+      setSourceError('单个文件最多 64 KiB。未接受本次修改，之前的源码仍保留。');
+      return false;
+    }
+    setSourceError('');
+    if (source !== active.content) onDispatch({ type: 'edit-source', content: source });
+    return true;
+  }
+
+  function insertSymbol(token: string) {
+    const range = selection?.fileId === active.id ? selection : undefined;
+    const startOffset = Math.min(active.content.length, range?.start ?? active.content.length);
+    const endOffset = Math.min(active.content.length, range?.end ?? active.content.length);
+    const next = active.content.slice(0, startOffset) + token + active.content.slice(endOffset);
+    if (changeSource(next)) setFocusRequest({ offset: startOffset + token.length });
+  }
+
+  function rename() {
+    const name = nameDraft.trim();
+    if (!isSafeVirtualFileName(name)) {
+      setNameError('请使用 1–64 个字符，且不要包含路径分隔符或连续的点。');
       return;
     }
-    handleStop();
-    setEditingFileId(null);
-    setConfirmResetVisible(false);
-    onDispatch({ type: 'reset-workspace' });
+    if (state.files.some((file) => file.id !== active.id && file.name.toLowerCase() === name.toLowerCase())) {
+      setNameError('已有同名文件，请换一个名字。');
+      return;
+    }
+    onDispatch({ type: 'rename-file', fileId: active.id, name });
+    setPrompt(null);
   }
 
-  function handleConfirmReset() {
-    triggerHaptic('info', reducedMotion);
-    handleStop();
-    setEditingFileId(null);
-    setConfirmResetVisible(false);
-    onDispatch({ type: 'reset-workspace' });
+  function openExercise(exerciseId: PseudoExerciseId) {
+    select({ type: 'open-exercise', exerciseId });
+    setSidebarOpen(false);
   }
 
-  const sourceLines = activeFile.content.split(/\r?\n/);
-  const errorLine = state.lastResult?.diagnostic?.line ?? null;
-  const feedbackKind: 'ok' | 'error' | 'info' =
-    state.lastResult?.status === 'error'
-      ? 'error'
-      : state.mastered
-        ? 'ok'
-        : 'info';
-
-  const editorBg = themeMode === 'dark' ? palette.paperBg : palette.white;
-  const consoleBg = themeMode === 'dark' ? '#12141B' : CARTOON_PALETTE.ink;
-  const consoleEmptyColor = themeMode === 'dark' ? palette.mutedInk : CARTOON_PALETTE.trayBg;
+  const fileLimit = state.files.length >= PSEUDO_LIMITS.maxVirtualFiles;
+  const cardStyle = [styles.card, { backgroundColor: colors.surface, borderColor: colors.border }];
+  const textStyle = { color: colors.ink };
+  const mutedStyle = { color: colors.muted };
+  const runningLabel = activity?.phase === 'check' ? '验证中' : '运行中';
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flexOne}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        style={[styles.root, { backgroundColor: palette.paperBg }]}
-        contentContainerStyle={styles.scrollContent}
+        ref={pageScroll}
+        style={[styles.fill, { backgroundColor: colors.backdrop }]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
       >
-        {/* Pilot Syntax Disclaimer */}
-        <CartoonCard
-          tone="sky"
-          themeMode={themeMode}
-          icon="⌨️"
-          title="伪代码纯代码解释器（试点语法）"
-          badge={state.mastered ? '🎉 已实操通关' : '⏳ 需改写并成功运行'}
-          headerRight={
-            <View style={styles.localeGroup}>
-              {(['zh', 'en'] as const).map((loc) => {
-                const active = state.locale === loc;
-                const focusId = `pseudo-locale-${loc}`;
-                return (
-                  <Pressable
-                    key={loc}
-                    {...getFocusProps(focusId)}
-                    onPress={() => {
-                      triggerHaptic('info', reducedMotion);
-                      onDispatch({ type: 'set-locale', locale: loc });
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    accessibilityLabel={loc === 'zh' ? '切换为中文错误提示' : 'Switch to English diagnostics'}
-                    style={({ pressed }) => [
-                      styles.localeBtn,
-                      {
-                        backgroundColor: active ? palette.ink : palette.cardBg,
-                        borderColor: palette.ink,
-                      },
-                      getFocusStyle(focusId),
-                      pressed ? styles.btnPressed : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.localeText,
-                        { color: active ? palette.paperBg : palette.ink },
-                      ]}
-                    >
-                      {loc === 'zh' ? '中文' : 'EN'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+        <View style={[styles.workbench, { paddingHorizontal: width < 540 ? 12 : 22 }]}>
+          <View style={styles.masthead}>
+            <View style={styles.mastheadCopy}>
+              <Text accessibilityRole="header" style={[styles.title, textStyle]}>伪代码工作台</Text>
+              <Text style={[styles.body, mutedStyle]}>试点语法 · 与 IGCSE / A-Level 考试语法不同</Text>
             </View>
-          }
-        >
-          <Text style={[styles.disclaimerText, { color: palette.ink }]}>
-            {PSEUDO_SYNTAX_DISCLAIMER}
-          </Text>
-          <Text style={[styles.limitText, { color: palette.mutedInk }]}>
-            运行限额：步数 ≤{PSEUDO_LIMITS.maxSteps} ｜ 时长 ≤{PSEUDO_LIMITS.maxWallTimeMs}ms ｜ 输出 ≤
-            {PSEUDO_LIMITS.maxOutputLines} 行 ｜ 虚拟文件 ≤{PSEUDO_LIMITS.maxVirtualFiles} 个（刷新不保存）
-            {soundEnabled ? ' ｜ 🔊 提示音开' : ' ｜ 🔇 提示音关'}
-          </Text>
-        </CartoonCard>
-
-        <MascotBanner
-          themeMode={themeMode}
-          feedback={{ kind: feedbackKind, text: state.feedback }}
-          celebrate={state.mastered}
-          subtitle={
-            state.locale === 'zh'
-              ? '提示：只运行默认示例不算通关；请亲自改写代码或新建文件并运行成功。快捷键：Ctrl/Cmd+Enter 运行，Esc 停止。'
-              : 'Tip: Running the unchanged example does not pass; edit or create a file and run cleanly. Keys: Ctrl/Cmd+Enter Run, Esc Stop.'
-          }
-          onAskCoach={() =>
-            onOpenCoach({
-              stageLabel: `伪代码运行工具 · ${activeFile.name}`,
-              contextSummary: `正在编辑 ${activeFile.name}（${sourceLines.length} 行）。`,
-              latestErrorCode: state.lastResult?.diagnostic?.code,
-              latestErrorText: state.lastResult?.diagnostic?.message,
-            })
-          }
-          coachButtonLabel="问小助教"
-        />
-
-        {/* Virtual Files Bar */}
-        <CartoonCard
-          tone="tray"
-          themeMode={themeMode}
-          icon="📂"
-          title={`内存虚拟文件 (${state.files.length}/${PSEUDO_LIMITS.maxVirtualFiles})`}
-          headerRight={
-            <View style={styles.fileHeaderActions}>
-              <Pressable
-                {...getFocusProps('pseudo-create-file')}
-                onPress={() => {
-                  triggerHaptic('info', reducedMotion);
-                  setEditingFileId(null);
-                  setConfirmResetVisible(false);
-                  onDispatch({ type: 'create-file' });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="新建虚拟伪代码文件"
-                style={({ pressed }) => [
-                  styles.smallActionBtn,
-                  {
-                    backgroundColor: palette.sun,
-                    borderColor: palette.ink,
-                    shadowColor: palette.ink,
-                  },
-                  getFocusStyle('pseudo-create-file'),
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.smallActionText, { color: CARTOON_PALETTE.ink }]}>
-                  ＋ 新建文件
-                </Text>
-              </Pressable>
-
-              <Pressable
-                {...getFocusProps('pseudo-rename-trigger')}
-                onPress={handleStartRename}
-                accessibilityRole="button"
-                accessibilityLabel={`重命名当前文件 ${activeFile.name}`}
-                style={({ pressed }) => [
-                  styles.smallSecondaryBtn,
-                  {
-                    backgroundColor: palette.cardBg,
-                    borderColor: palette.ink,
-                    shadowColor: palette.ink,
-                  },
-                  getFocusStyle('pseudo-rename-trigger'),
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.smallSecondaryText, { color: palette.ink }]}>
-                  ✏️ 重命名
-                </Text>
-              </Pressable>
-
-              <Pressable
-                {...getFocusProps('pseudo-delete-file')}
-                onPress={handleDeleteActiveFile}
-                disabled={!canDeleteActiveFile}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !canDeleteActiveFile }}
-                accessibilityLabel={`删除当前文件 ${activeFile.name}`}
-                style={({ pressed }) => [
-                  styles.smallDangerBtn,
-                  {
-                    backgroundColor: canDeleteActiveFile ? palette.dangerSoft : palette.trayBg,
-                    borderColor: canDeleteActiveFile ? palette.danger : palette.mutedInk,
-                    shadowColor: palette.ink,
-                    opacity: canDeleteActiveFile ? 1 : 0.55,
-                  },
-                  getFocusStyle('pseudo-delete-file'),
-                  pressed && canDeleteActiveFile ? styles.btnPressed : null,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.smallDangerText,
-                    { color: canDeleteActiveFile ? palette.danger : palette.mutedInk },
-                  ]}
-                >
-                  🗑️ 删除文件
-                </Text>
-              </Pressable>
+            <View style={styles.actions}>
+              {!fullWorkbench && <LabButton
+                title="文件与练习"
+                onPress={() => setSidebarOpen((open) => !open)}
+                expanded={sidebarOpen}
+                colors={colors}
+              />}
+              <LabButton title="语法速查" onPress={() => setReferenceOpen((open) => !open)} expanded={referenceOpen} colors={colors} />
+              <LabButton title="问助教" onPress={() => onOpenCoach(context)} colors={colors} />
             </View>
-          }
-        >
-          <View style={styles.fileTabRow}>
-            {state.files.map((file) => {
-              const selected = file.id === activeFile.id;
-              const focusId = `pseudo-tab-${file.id}`;
-              return (
-                <Pressable
-                  key={file.id}
-                  {...getFocusProps(focusId)}
-                  onPress={() => {
-                    triggerHaptic('info', reducedMotion);
-                    setEditingFileId(null);
-                    setConfirmResetVisible(false);
-                    onDispatch({ type: 'select-file', fileId: file.id });
-                  }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  style={({ pressed }) => [
-                    styles.fileTabBtn,
-                    {
-                      backgroundColor: selected ? palette.sky : palette.cardBg,
-                      borderColor: palette.ink,
-                    },
-                    getFocusStyle(focusId),
-                    pressed ? styles.btnPressed : null,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.fileTabText,
-                      { color: selected ? palette.white : palette.ink },
-                    ]}
-                  >
-                    {file.name}
-                    {file.dirty ? ' •' : ''}
-                  </Text>
-                </Pressable>
-              );
-            })}
           </View>
 
-          {editingFileId ? (
-            <View
-              style={[
-                styles.inlineBar,
-                { backgroundColor: palette.paperBg, borderColor: palette.ink },
-              ]}
-            >
-              <Text style={[styles.inlineBarLabel, { color: palette.ink }]}>
-                新文件名：
-              </Text>
-              <TextInput
-                value={renameDraft}
-                onChangeText={setRenameDraft}
-                onSubmitEditing={handleConfirmRename}
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="例如 loop_demo.pseudo"
-                placeholderTextColor={palette.mutedInk}
-                accessibilityLabel="输入新的虚拟文件名"
-                style={[
-                  styles.inlineInput,
-                  {
-                    backgroundColor: editorBg,
-                    borderColor: palette.ink,
-                    color: palette.ink,
-                  },
-                ]}
-              />
-              <Pressable
-                {...getFocusProps('pseudo-rename-confirm')}
-                onPress={handleConfirmRename}
-                accessibilityRole="button"
-                accessibilityLabel="确认重命名文件"
-                style={({ pressed }) => [
-                  styles.inlineConfirmBtn,
-                  {
-                    backgroundColor: palette.primary,
-                    borderColor: palette.ink,
-                    shadowColor: palette.ink,
-                  },
-                  getFocusStyle('pseudo-rename-confirm'),
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.whiteBtnText, { color: palette.white }]}>✓ 确认</Text>
-              </Pressable>
-              <Pressable
-                {...getFocusProps('pseudo-rename-cancel')}
-                onPress={handleCancelRename}
-                accessibilityRole="button"
-                accessibilityLabel="取消重命名文件"
-                style={({ pressed }) => [
-                  styles.inlineCancelBtn,
-                  {
-                    backgroundColor: palette.cardBg,
-                    borderColor: palette.ink,
-                    shadowColor: palette.ink,
-                  },
-                  getFocusStyle('pseudo-rename-cancel'),
-                  pressed ? styles.btnPressed : null,
-                ]}
-              >
-                <Text style={[styles.secondaryBtnText, { color: palette.ink }]}>✕ 取消</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </CartoonCard>
-
-        {/* Main Editor & Console Split */}
-        <View style={[styles.twoCol, isWide ? styles.twoColWide : null]}>
-          {/* Left: High-contrast Editor + Symbol Bar */}
-          <View style={[styles.colPane, isWide ? styles.colHalf : null]}>
-            <CartoonCard
-              tone="default"
-              themeMode={themeMode}
-              icon="📝"
-              title={`编辑区：${activeFile.name}`}
-              badge={isRunning ? '⏳ running' : activeFile.dirty ? '● 未运行/已改' : '✓ 最新'}
-            >
-              {/* On-screen symbol bar (inserts characters only) */}
-              <Text style={[styles.symbolHint, { color: palette.mutedInk }]}>
-                触屏符号条（仅插入字符，不生成整行代码）：
-              </Text>
-              <View style={styles.symbolBar}>
-                {SYMBOL_BAR_TOKENS.map((tok) => {
-                  const focusId = `pseudo-sym-${tok}`;
-                  return (
-                    <Pressable
-                      key={tok}
-                      {...getFocusProps(focusId)}
-                      onPress={() => {
-                        triggerHaptic('info', reducedMotion);
-                        setConfirmResetVisible(false);
-                        onDispatch({ type: 'insert-symbol', token: tok, cursorPos });
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`插入符号 ${tok}`}
-                      style={({ pressed }) => [
-                        styles.symbolBtn,
-                        {
-                          backgroundColor: palette.sunSoft,
-                          borderColor: palette.ink,
-                          shadowColor: palette.ink,
-                        },
-                        getFocusStyle(focusId),
-                        pressed ? styles.btnPressed : null,
-                      ]}
-                    >
-                      <Text style={[styles.symbolBtnText, { color: palette.ink }]}>{tok}</Text>
-                    </Pressable>
-                  );
-                })}
+          {referenceOpen && <View style={[cardStyle, styles.reference]}>
+            <Text accessibilityRole="header" style={[styles.cardTitle, textStyle]}>试点语法速查</Text>
+            <View style={styles.referenceGrid}>
+              <View style={styles.referenceItem}>
+                <Text style={[styles.label, textStyle]}>赋值和输出</Text>
+                <Text style={[styles.code, textStyle]}>{'score <- 10\nOUTPUT score\n# 以井号开始的内容是注释'}</Text>
               </View>
+              <View style={styles.referenceItem}>
+                <Text style={[styles.label, textStyle]}>条件分支</Text>
+                <Text style={[styles.code, textStyle]}>{'IF score >= 8 THEN\n  OUTPUT "通过"\nELSE\n  OUTPUT "重试"\nENDIF'}</Text>
+              </View>
+              <View style={styles.referenceItem}>
+                <Text style={[styles.label, textStyle]}>循环</Text>
+                <Text style={[styles.code, textStyle]}>{'WHILE score < 12 DO\n  score <- score + 1\nENDWHILE'}</Text>
+              </View>
+            </View>
+            <Text style={[styles.caption, mutedStyle]}>算术：+、-、*。比较：=、&lt;&gt;、&lt;、&lt;=、&gt;、&gt;=。程序在本地解释器中运行。</Text>
+          </View>}
 
-              {/* Monospace Line Gutter + Editor */}
-              <View
-                style={[
-                  styles.editorFrame,
-                  { backgroundColor: editorBg, borderColor: palette.ink },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.gutter,
-                    { backgroundColor: palette.trayBg, borderRightColor: palette.ink },
-                  ]}
-                >
-                  {sourceLines.map((_, idx) => {
-                    const lineNo = idx + 1;
-                    const isErr = errorLine === lineNo;
-                    return (
-                      <Text
-                        key={lineNo}
+          <View
+            style={[styles.board, fullWorkbench && styles.rowTop]}
+            onLayout={(event) => { resultPosition.current.board = event.nativeEvent.layout.y; }}
+          >
+            {(fullWorkbench || sidebarOpen) && (
+              <View style={[styles.rail, fullWorkbench && styles.railWide]}>
+                <View style={[cardStyle, styles.sidebarCard]}>
+                  <View style={styles.between}>
+                    <Text accessibilityRole="header" aria-level={2} style={[styles.cardTitle, textStyle]}>文件</Text>
+                    <LabButton title="＋ 新建" label="新建虚拟伪代码文件" disabled={fileLimit} colors={colors} onPress={() => {
+                      select({ type: 'create-file' });
+                      setSidebarOpen(false);
+                    }} />
+                  </View>
+                  <View accessibilityRole="tablist" accessibilityLabel="伪代码文件" style={styles.itemList}>
+                    {state.files.map((file) => {
+                      const selected = file.id === active.id;
+                      const focusId = 'file-' + file.id;
+                      return <Pressable
+                        key={file.id}
+                        accessibilityRole="tab"
+                        accessibilityLabel={file.name}
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          select({ type: 'select-file', fileId: file.id });
+                          setSidebarOpen(false);
+                        }}
+                        {...getFocusProps(focusId)}
                         style={[
-                          styles.gutterLine,
-                          { color: palette.mutedInk },
-                          isErr
-                            ? [
-                                styles.gutterLineError,
-                                { backgroundColor: palette.danger, color: palette.white },
-                              ]
-                            : null,
+                          styles.listItem, {
+                            backgroundColor: selected ? colors.accentTint : colors.surface,
+                            borderColor: selected ? colors.accentTint : 'transparent',
+                          }, getFocusStyle(focusId),
                         ]}
                       >
-                        {lineNo}
-                      </Text>
-                    );
-                  })}
+                        <Text style={[styles.fileMark, { color: selected ? colors.accent : colors.muted }]}>{'</>'}</Text>
+                        <Text numberOfLines={1} style={[styles.fileName, { color: selected ? colors.accent : colors.ink }]}>{file.name}</Text>
+                      </Pressable>;
+                    })}
+                  </View>
+                  <Text style={[styles.caption, mutedStyle]}>{state.files.length}/{PSEUDO_LIMITS.maxVirtualFiles} 个文件{fileLimit ? ' · 已达上限' : ' · 本次会话'}</Text>
                 </View>
-                <TextInput
-                  value={activeFile.content}
-                  onChangeText={(content) => {
-                    setConfirmResetVisible(false);
-                    onDispatch({ type: 'edit-source', content });
-                  }}
-                  onSelectionChange={(e) => setCursorPos(e.nativeEvent.selection.start)}
-                  multiline
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  spellCheck={false}
-                  accessibilityLabel="伪代码源码输入区"
-                  style={[styles.codeInput, { color: palette.ink }]}
-                />
-              </View>
 
-              {/* Run / Stop / Reset Actions */}
-              <View style={styles.actionRow}>
-                {isRunning ? (
-                  <Pressable
-                    {...getFocusProps('pseudo-stop-btn')}
-                    onPress={handleStop}
-                    accessibilityRole="button"
-                    accessibilityLabel="停止运行伪代码"
-                    style={({ pressed }) => [
-                      styles.stopBtn,
-                      {
-                        backgroundColor: palette.danger,
-                        borderColor: palette.ink,
-                        shadowColor: palette.ink,
-                      },
-                      getFocusStyle('pseudo-stop-btn'),
-                      pressed ? styles.btnPressed : null,
-                    ]}
-                  >
-                    <Text style={[styles.whiteBtnText, { color: palette.white }]}>⏹ 停止运行</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    {...getFocusProps('pseudo-run-btn')}
-                    onPress={handleRun}
-                    accessibilityRole="button"
-                    accessibilityLabel="运行当前伪代码"
-                    style={({ pressed }) => [
-                      styles.runBtn,
-                      {
-                        backgroundColor: palette.primary,
-                        borderColor: palette.ink,
-                        shadowColor: palette.ink,
-                      },
-                      getFocusStyle('pseudo-run-btn'),
-                      pressed ? styles.btnPressed : null,
-                    ]}
-                  >
-                    <Text style={[styles.whiteBtnText, { color: palette.white }]}>▶ 运行代码</Text>
-                  </Pressable>
-                )}
-
-                <Pressable
-                  {...getFocusProps('pseudo-clear-console')}
-                  onPress={() => {
-                    handleStop();
-                    onDispatch({ type: 'clear-console' });
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="清空假控制台输出"
-                  style={({ pressed }) => [
-                    styles.secondaryBtn,
-                    {
-                      backgroundColor: palette.cardBg,
-                      borderColor: palette.ink,
-                      shadowColor: palette.ink,
-                    },
-                    getFocusStyle('pseudo-clear-console'),
-                    pressed ? styles.btnPressed : null,
-                  ]}
-                >
-                  <Text style={[styles.secondaryBtnText, { color: palette.ink }]}>
-                    🧹 清空控制台
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  {...getFocusProps('pseudo-reset-btn')}
-                  onPress={handleRequestReset}
-                  accessibilityRole="button"
-                  accessibilityLabel="重置伪代码工作区"
-                  style={({ pressed }) => [
-                    styles.secondaryBtn,
-                    {
-                      backgroundColor: palette.cardBg,
-                      borderColor: palette.ink,
-                      shadowColor: palette.ink,
-                    },
-                    getFocusStyle('pseudo-reset-btn'),
-                    pressed ? styles.btnPressed : null,
-                  ]}
-                >
-                  <Text style={[styles.secondaryBtnText, { color: palette.ink }]}>
-                    🔄 重置文件
-                  </Text>
-                </Pressable>
-              </View>
-
-              {confirmResetVisible ? (
-                <View
-                  style={[
-                    styles.confirmResetBar,
-                    {
-                      backgroundColor: palette.dangerSoft,
-                      borderColor: palette.danger,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.confirmResetText, { color: palette.ink }]}>
-                    ⚠️ 当前存在未保存改动或新建虚拟文件，确认重置为默认示例吗？
-                  </Text>
-                  <View style={styles.confirmResetActions}>
-                    <Pressable
-                      {...getFocusProps('pseudo-reset-confirm')}
-                      onPress={handleConfirmReset}
-                      accessibilityRole="button"
-                      accessibilityLabel="确认重置工作区"
-                      style={({ pressed }) => [
-                        styles.confirmDangerBtn,
-                        {
-                          backgroundColor: palette.danger,
-                          borderColor: palette.ink,
-                          shadowColor: palette.ink,
-                        },
-                        getFocusStyle('pseudo-reset-confirm'),
-                        pressed ? styles.btnPressed : null,
-                      ]}
-                    >
-                      <Text style={[styles.whiteBtnText, { color: palette.white }]}>确认重置</Text>
-                    </Pressable>
-                    <Pressable
-                      {...getFocusProps('pseudo-reset-cancel')}
-                      onPress={() => setConfirmResetVisible(false)}
-                      accessibilityRole="button"
-                      accessibilityLabel="取消重置工作区"
-                      style={({ pressed }) => [
-                        styles.inlineCancelBtn,
-                        {
-                          backgroundColor: palette.cardBg,
-                          borderColor: palette.ink,
-                          shadowColor: palette.ink,
-                        },
-                        getFocusStyle('pseudo-reset-cancel'),
-                        pressed ? styles.btnPressed : null,
-                      ]}
-                    >
-                      <Text style={[styles.secondaryBtnText, { color: palette.ink }]}>取消</Text>
-                    </Pressable>
+                <View style={[cardStyle, styles.sidebarCard]}>
+                  <View style={styles.between}>
+                    <Text accessibilityRole="header" aria-level={2} style={[styles.cardTitle, textStyle]}>算法练习</Text>
+                    <Text style={[styles.caption, mutedStyle]}>{state.completedExerciseIds.length}/{PSEUDO_EXERCISES.length} 通过</Text>
+                  </View>
+                  <View style={styles.itemList}>
+                    {PSEUDO_EXERCISES.map((item, index) => {
+                      const selected = item.id === active.exerciseId;
+                      const passed = state.completedExerciseIds.includes(item.id);
+                      const disabled = fileLimit && !state.files.some((file) => file.exerciseId === item.id);
+                      const focusId = 'exercise-' + item.id;
+                      return <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.title + (passed ? '，已通过' : '')}
+                        accessibilityState={{ selected, disabled }}
+                        disabled={disabled}
+                        onPress={() => openExercise(item.id)}
+                        {...getFocusProps(focusId)}
+                        style={[
+                          styles.listItem, {
+                            backgroundColor: selected ? colors.accentTint : colors.inset,
+                            borderColor: selected ? colors.accent : colors.inset,
+                            opacity: disabled ? 0.5 : 1,
+                          }, getFocusStyle(focusId),
+                        ]}
+                      >
+                        <View style={styles.exerciseCopy}>
+                          <Text style={[styles.label, textStyle]}>{item.title}</Text>
+                          <Text style={[styles.caption, mutedStyle]}>{CONCEPTS[index]}</Text>
+                        </View>
+                        {passed && <Text style={[styles.label, { color: colors.success }]}>✓</Text>}
+                      </Pressable>;
+                    })}
                   </View>
                 </View>
-              ) : null}
-            </CartoonCard>
+              </View>
+            )}
+
+            <View
+              style={[styles.main, splitResults && styles.rowTop]}
+              onLayout={(event) => { resultPosition.current.main = event.nativeEvent.layout.y; }}
+            >
+              <View style={[cardStyle, styles.editor]}>
+                <View style={styles.editorTop}>
+                  <View style={styles.editorTitle}>
+                    <Text accessibilityRole="header" aria-level={2} style={[styles.cardTitle, textStyle]}>源代码</Text>
+                    <Text numberOfLines={1} style={[styles.fileName, mutedStyle]}>{active.name}</Text>
+                  </View>
+                  {activity
+                    ? <LabButton title="■ 停止" label="停止运行伪代码" onPress={stop} colors={colors} tone="danger" />
+                    : <LabButton title={exercise ? '▶ 运行并验题' : '▶ 运行'} label={exercise ? '运行并验题' : '运行当前伪代码'} onPress={run} colors={colors} tone="primary" disabled={prompt !== null} />}
+                </View>
+                {runningElsewhere && <Text accessibilityLiveRegion="polite" style={[styles.caption, mutedStyle]}>
+                  {runningLabel}：{activity.fileName}。当前文件仍可编辑。
+                </Text>}
+
+                {exercise && <View style={[styles.task, { backgroundColor: colors.inset, borderColor: colors.border }]}>
+                  <View style={styles.between}>
+                    <Text accessibilityRole="header" aria-level={3} style={[styles.taskTitle, textStyle]}>{exercise.title}</Text>
+                    <LabButton title={hintOpen ? '收起提示' : '查看提示'} onPress={() => setHintOpen((open) => !open)} colors={colors} tone="quiet" expanded={hintOpen} />
+                  </View>
+                  <Text style={[styles.body, textStyle]}>{exercise.goal}</Text>
+                  <Text style={[styles.caption, mutedStyle]}>
+                    样例：{Object.entries(exercise.cases[0].variables).map(([name, value]) => name + ' = ' + value).join('，')} → {exercise.cases[0].expected.join(' / ')}
+                  </Text>
+                  {hintOpen && <Text style={[styles.body, { color: colors.accent }]}>{exercise.hint}</Text>}
+                </View>}
+
+                <PseudocodeSourceEditor
+                  key={active.id}
+                  source={active.content}
+                  height={splitResults ? 328 : 280}
+                  themeMode={themeMode}
+                  focusRequest={focusRequest}
+                  problemLine={activeActivity ? undefined : diagnostic?.line ?? undefined}
+                  onChange={changeSource}
+                  onSelect={selectRange}
+                  onRun={run}
+                  onEscape={activity || prompt ? escape : undefined}
+                  keyboardEnabled={keyboardEnabled}
+                />
+
+                {sourceError !== '' && <Text accessibilityRole="alert" style={[styles.caption, { color: colors.danger }]}>
+                  {sourceError}
+                </Text>}
+
+                <View style={styles.symbolRow} accessibilityLabel="快速插入符号">
+                  {SYMBOL_BAR_TOKENS.map((token) => (
+                    <LabButton
+                      key={token}
+                      title={token}
+                      label={'插入符号 ' + token}
+                      colors={colors}
+                      onPress={() => insertSymbol(token)}
+                    />
+                  ))}
+                </View>
+                <View style={[styles.between, styles.editorFooter, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.caption, mutedStyle]}>
+                    第 {caretLine} 行 · 第 {caretColumn} 列
+                    {Platform.OS === 'web' && width >= 620 ? ' · Ctrl/⌘+Enter 运行，Esc 停止' : ''}
+                  </Text>
+                  <View style={styles.actions}>
+                    {!splitResults && lastResult && <LabButton title="查看结果" colors={colors} onPress={() => {
+                      const { board, main, panel } = resultPosition.current;
+                      pageScroll.current?.scrollTo({ y: board + main + panel, animated: !reducedMotion });
+                    }} />}
+                    <LabButton title="重命名" label={'重命名当前文件 ' + active.name} colors={colors} tone="quiet" onPress={() => {
+                      setNameDraft(active.name);
+                      setNameError('');
+                      setPrompt('rename');
+                    }} />
+                    <LabButton title="删除" label={'删除当前文件 ' + active.name} colors={colors} tone="quiet" disabled={state.files.length === 1 || activity !== null}
+                      onPress={() => setPrompt('delete')} />
+                    <LabButton title="重置" label="重置伪代码工作区" colors={colors} tone="quiet" disabled={activity !== null}
+                      onPress={() => setPrompt('reset')} />
+                  </View>
+                </View>
+                {prompt && <View style={[styles.task, styles.filePrompt, { backgroundColor: colors.inset, borderColor: colors.border }]}>
+                  {prompt === 'rename' ? <>
+                    <Text style={[styles.label, textStyle]}>重命名文件</Text>
+                    <TextInput
+                      accessibilityLabel="新文件名"
+                      value={nameDraft}
+                      onChangeText={(name) => { setNameDraft(name); setNameError(''); }}
+                      onSubmitEditing={rename}
+                      autoFocus
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={[styles.nameInput, textStyle, { borderColor: colors.border, backgroundColor: colors.surface }]}
+                    />
+                    {nameError !== '' && <Text accessibilityRole="alert" style={[styles.caption, { color: colors.danger }]}>{nameError}</Text>}
+                    <View style={styles.actions}>
+                      <LabButton title="保存名称" onPress={rename} colors={colors} tone="primary" />
+                      <LabButton title="取消" onPress={() => setPrompt(null)} colors={colors} />
+                    </View>
+                  </> : <>
+                    <Text style={[styles.body, textStyle]}>{prompt === 'delete'
+                      ? '删除「' + active.name + '」？该文件的源码和结果会被移除。'
+                      : '重置后本次会话的文件、运行结果和练习进度都会清除。'}</Text>
+                    <View style={styles.actions}>
+                      <LabButton title={prompt === 'delete' ? '确认删除' : '确认重置'} colors={colors} tone="danger" onPress={() => {
+                        if (prompt === 'delete') select({ type: 'delete-file', fileId: active.id });
+                        else {
+                          select({ type: 'reset-workspace' });
+                          setResultTab('output');
+                        }
+                      }} />
+                      <LabButton title="取消" onPress={() => setPrompt(null)} colors={colors} />
+                    </View>
+                  </>}
+                </View>}
+              </View>
+
+              <View
+                style={splitResults ? styles.resultsWide : styles.results}
+                onLayout={(event) => { resultPosition.current.panel = event.nativeEvent.layout.y; }}
+              >
+                <PseudocodeResultsPanel
+                  themeMode={themeMode}
+                  tab={resultTab}
+                  onTabChange={setResultTab}
+                  source={active.content}
+                  locale={state.locale}
+                  result={lastResult}
+                  checks={lastRun?.checks}
+                  activity={activeActivity}
+                  stale={stale}
+                  unchanged={state.lastRunUnchanged}
+                  onClear={() => onDispatch({ type: 'clear-console' })}
+                  onJump={jump}
+                  initialVariables={exercise?.cases[0].variables}
+                />
+              </View>
+            </View>
           </View>
 
-          {/* Right: Fake Console & Bilingual Diagnostics */}
-          <View style={[styles.colPane, isWide ? styles.colHalf : null]}>
-            <CartoonCard
-              tone={
-                state.lastResult?.status === 'error'
-                  ? 'danger'
-                  : state.lastResult?.status === 'success'
-                    ? 'primary'
-                    : 'default'
-              }
-              themeMode={themeMode}
-              icon="📺"
-              title="假控制台输出（非真实终端）"
-              badge={
-                isRunning
-                  ? 'running'
-                  : state.lastResult
-                    ? `${state.lastResult.status} · ${state.lastResult.steps}步`
-                    : 'ready'
-              }
-            >
-              {state.lastRunUnchanged ? (
-                <View
-                  style={[
-                    styles.unchangedBanner,
-                    {
-                      backgroundColor: palette.sunSoft,
-                      borderColor: palette.accent,
-                    },
-                  ]}
-                  accessibilityRole="alert"
-                >
-                  <Text style={[styles.unchangedBannerText, { color: palette.ink }]}>
-                    🔁 代码未变化（与上次运行源码相同）
-                  </Text>
-                </View>
-              ) : null}
-
-              <View
-                style={[
-                  styles.consoleBox,
-                  { backgroundColor: consoleBg, borderColor: palette.ink },
-                ]}
-              >
-                {state.consoleLines.length === 0 ? (
-                  <Text style={[styles.consoleEmpty, { color: consoleEmptyColor }]}>
-                    （暂无输出，点击「▶ 运行代码」查看逐行结果；程序输出内容不会被自动翻译）
-                  </Text>
-                ) : (
-                  state.consoleLines.map((line, i) => (
-                    <Text key={i} style={[styles.consoleLine, { color: palette.sun }]}>
-                      {`${i + 1}> ${line}`}
-                    </Text>
-                  ))
-                )}
-              </View>
-
-              {state.lastResult?.diagnostic ? (
-                <View
-                  style={[
-                    styles.diagBox,
-                    {
-                      backgroundColor: palette.dangerSoft,
-                      borderColor: palette.danger,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.diagCode, { color: palette.danger }]}>
-                    ⚠️ {state.lastResult.diagnostic.code}
-                    {state.lastResult.diagnostic.line !== null
-                      ? ` · L${state.lastResult.diagnostic.line}:C${state.lastResult.diagnostic.column ?? 1}`
-                      : ''}
-                  </Text>
-                  <Text style={[styles.diagMsg, { color: palette.ink }]}>
-                    {state.lastResult.diagnostic.message}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View
-                style={[
-                  styles.syntaxRefBox,
-                  { backgroundColor: palette.paperBg, borderColor: palette.ink },
-                ]}
-              >
-                <Text style={[styles.syntaxRefTitle, { color: palette.ink }]}>
-                  📌 试点白名单速查
-                </Text>
-                <Text style={[styles.syntaxRefLine, { color: palette.mutedInk }]}>
-                  • 赋值：`x &lt;- 10`　输出：`OUTPUT x`　注释：`# 说明`
-                </Text>
-                <Text style={[styles.syntaxRefLine, { color: palette.mutedInk }]}>
-                  • 条件：`IF x = 10 THEN ... ELSE ... ENDIF`
-                </Text>
-                <Text style={[styles.syntaxRefLine, { color: palette.mutedInk }]}>
-                  • 循环：`WHILE x &lt; 3 DO ... ENDWHILE`
-                </Text>
-              </View>
-            </CartoonCard>
+          <View style={styles.sessionFooter}>
+            <Text style={[styles.caption, mutedStyle]}>文件仅在本次会话保留。每次运行最多 10,000 步、2 秒和 1,000 行输出。</Text>
+            <View style={styles.actions}>
+              <Text style={[styles.caption, mutedStyle]}>诊断语言</Text>
+              <LabButton title="中文" label="切换为中文错误提示" colors={colors} selected={state.locale === 'zh'}
+                onPress={() => onDispatch({ type: 'set-locale', locale: 'zh' })} />
+              <LabButton title="EN" label="Switch to English diagnostics" colors={colors} selected={state.locale === 'en'}
+                onPress={() => onDispatch({ type: 'set-locale', locale: 'en' })} />
+            </View>
           </View>
         </View>
-
-        {/* Pure-AST Transpiler Preview */}
-        <CartoonCard
-          tone="accent"
-          themeMode={themeMode}
-          icon="🔀"
-          title="伪代码转译对照预览"
-          badge={transpileTarget === 'python' ? 'Python 3' : 'JavaScript'}
-          headerRight={
-            <View style={styles.localeGroup}>
-              {(['python', 'javascript'] as const).map((target) => {
-                const active = transpileTarget === target;
-                const focusId = `pseudo-transpile-${target}`;
-                return (
-                  <Pressable
-                    key={target}
-                    {...getFocusProps(focusId)}
-                    onPress={() => {
-                      triggerHaptic('info', reducedMotion);
-                      setTranspileTarget(target);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    accessibilityLabel={
-                      target === 'python' ? '切换为 Python 预览' : '切换为 JavaScript 预览'
-                    }
-                    style={({ pressed }) => [
-                      styles.localeBtn,
-                      {
-                        backgroundColor: active ? palette.ink : palette.cardBg,
-                        borderColor: palette.ink,
-                      },
-                      getFocusStyle(focusId),
-                      pressed ? styles.btnPressed : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.localeText,
-                        { color: active ? palette.paperBg : palette.ink },
-                      ]}
-                    >
-                      {target === 'python' ? 'Python' : 'JavaScript'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          }
-        >
-          <Text style={[styles.transpileDisclaimer, { color: palette.ink }]}>
-            纯语法树转换预览（不执行宿主代码）
-          </Text>
-          {transpileResult.ok ? (
-            <View
-              style={[
-                styles.transpileBox,
-                { backgroundColor: consoleBg, borderColor: palette.ink },
-              ]}
-            >
-              <Text style={[styles.transpileCode, { color: palette.sun }]}>
-                {transpileResult.code.length > 0
-                  ? transpileResult.code
-                  : '# （当前源码仅含空行或注释，暂无可生成语句）'}
-              </Text>
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.diagBox,
-                {
-                  backgroundColor: palette.dangerSoft,
-                  borderColor: palette.danger,
-                },
-              ]}
-            >
-              <Text style={[styles.diagCode, { color: palette.danger }]}>
-                ⚠️ {transpileResult.diagnostic.code}
-                {transpileResult.diagnostic.line !== null
-                  ? ` · L${transpileResult.diagnostic.line}:C${transpileResult.diagnostic.column ?? 1}`
-                  : ''}
-              </Text>
-              <Text style={[styles.diagMsg, { color: palette.ink }]}>
-                {transpileResult.diagnostic.message}
-              </Text>
-            </View>
-          )}
-        </CartoonCard>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const MONO_FONT = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
-
 const styles = StyleSheet.create({
-  flexOne: {
-    flex: 1,
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1, paddingVertical: 18 },
+  workbench: { width: '100%', maxWidth: 1540, alignSelf: 'center', gap: 16 },
+  masthead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  mastheadCopy: { flexShrink: 1, gap: 4 },
+  title: { fontSize: 28, fontWeight: '800', lineHeight: 35 },
+  cardTitle: { fontSize: 16, fontWeight: '800', lineHeight: 22 },
+  taskTitle: { flexShrink: 1, fontSize: 16, fontWeight: '800', lineHeight: 22 },
+  body: { fontSize: 14, lineHeight: 21, flexShrink: 1 },
+  caption: { fontSize: 12, lineHeight: 18, flexShrink: 1 },
+  label: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  code: { fontFamily: MONO, fontSize: 12, lineHeight: 19 },
+  board: { gap: 14 },
+  rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  card: { borderWidth: 1, borderRadius: 14, minWidth: 0 },
+  reference: { padding: 15, gap: 12 },
+  referenceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  referenceItem: { minWidth: 190, flexGrow: 1, gap: 6 },
+  rail: { width: '100%', gap: 12 },
+  railWide: { width: 204 },
+  sidebarCard: { padding: 12, gap: 9 },
+  itemList: { gap: 5 },
+  main: { flex: 1, minWidth: 0, gap: 14 },
+  editor: { flex: 1, padding: 13, gap: 10 },
+  editorTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  editorTitle: { flex: 1, minWidth: 0, gap: 2 },
+  fileName: { flexShrink: 1, fontFamily: MONO, fontSize: 12, lineHeight: 18 },
+  fileMark: { fontFamily: MONO, fontSize: 12, fontWeight: '700' },
+  listItem: {
+    minHeight: MIN_TAP_TARGET, minWidth: 0, paddingHorizontal: 9, paddingVertical: 6, borderWidth: 1,
+    borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8,
   },
-  root: {
-    flex: 1,
-    backgroundColor: CARTOON_PALETTE.paperBg,
+  exerciseCopy: { flex: 1, minWidth: 0 },
+  task: { borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8, gap: 5 },
+  filePrompt: { gap: 8 },
+  nameInput: { minHeight: MIN_TAP_TARGET, paddingHorizontal: 10, borderRadius: 7, borderWidth: 1, fontSize: 14 },
+  editorFooter: { borderTopWidth: 1, paddingTop: 3 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
+  actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  symbolRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  button: {
+    borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6,
+    minWidth: MIN_TAP_TARGET, minHeight: MIN_TAP_TARGET, alignItems: 'center', justifyContent: 'center',
   },
-  scrollContent: {
-    padding: CARTOON_SPACING.md,
-    gap: CARTOON_SPACING.md,
-    paddingBottom: CARTOON_SPACING.xl,
-  },
-  disclaimerText: {
-    fontSize: CARTOON_TYPOGRAPHY.caption,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-    lineHeight: 20,
-  },
-  limitText: {
-    marginTop: 4,
-    fontSize: 12,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.mutedInk,
-  },
-  localeGroup: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  localeBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    backgroundColor: CARTOON_PALETTE.cardBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  localeText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-  },
-  fileHeaderActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  smallActionBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    backgroundColor: CARTOON_PALETTE.sun,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  smallActionText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.ink,
-  },
-  smallSecondaryBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    backgroundColor: CARTOON_PALETTE.cardBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  smallSecondaryText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-  },
-  smallDangerBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    backgroundColor: CARTOON_PALETTE.dangerSoft,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.danger,
-    borderRadius: CARTOON_RADIUS.pill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  smallDangerText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.danger,
-  },
-  fileTabRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: CARTOON_SPACING.xs,
-  },
-  fileTabBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: CARTOON_PALETTE.cardBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fileTabText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-  },
-  inlineBar: {
-    marginTop: CARTOON_SPACING.sm,
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.paperBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: CARTOON_SPACING.xs,
-  },
-  inlineBarLabel: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-  },
-  inlineInput: {
-    flex: 1,
-    minWidth: 160,
-    minHeight: MIN_TAP_TARGET,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    backgroundColor: CARTOON_PALETTE.white,
-    fontFamily: MONO_FONT,
-    fontSize: 14,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.ink,
-  },
-  inlineConfirmBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: CARTOON_PALETTE.primary,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  inlineCancelBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: CARTOON_PALETTE.cardBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  twoCol: {
-    gap: CARTOON_SPACING.md,
-  },
-  twoColWide: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  colPane: {
-    width: '100%',
-  },
-  colHalf: {
-    flex: 1,
-  },
-  symbolHint: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.mutedInk,
-    marginBottom: 6,
-  },
-  symbolBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: CARTOON_SPACING.sm,
-  },
-  symbolBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 10,
-    backgroundColor: CARTOON_PALETTE.sunSoft,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  symbolBtnText: {
-    fontFamily: MONO_FONT,
-    fontSize: 15,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.ink,
-  },
-  editorFrame: {
-    flexDirection: 'row',
-    minHeight: 220,
-    backgroundColor: CARTOON_PALETTE.white,
-    borderWidth: CARTOON_BORDER_WIDTH,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    overflow: 'hidden',
-  },
-  gutter: {
-    width: 38,
-    paddingVertical: 10,
-    backgroundColor: CARTOON_PALETTE.trayBg,
-    borderRightWidth: 2,
-    borderRightColor: CARTOON_PALETTE.ink,
-    alignItems: 'center',
-  },
-  gutterLine: {
-    fontFamily: MONO_FONT,
-    fontSize: 14,
-    lineHeight: 22,
-    color: CARTOON_PALETTE.mutedInk,
-    fontWeight: '700',
-  },
-  gutterLineError: {
-    backgroundColor: CARTOON_PALETTE.danger,
-    color: CARTOON_PALETTE.white,
-    paddingHorizontal: 6,
-    borderRadius: 4,
-  },
-  codeInput: {
-    flex: 1,
-    padding: 10,
-    fontFamily: MONO_FONT,
-    fontSize: 15,
-    lineHeight: 22,
-    color: CARTOON_PALETTE.ink,
-    textAlignVertical: 'top',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: CARTOON_SPACING.sm,
-    marginTop: CARTOON_SPACING.sm,
-  },
-  runBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: CARTOON_PALETTE.primary,
-    borderWidth: CARTOON_BORDER_WIDTH,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  stopBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: CARTOON_PALETTE.danger,
-    borderWidth: CARTOON_BORDER_WIDTH,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  whiteBtnText: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.white,
-  },
-  secondaryBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: CARTOON_PALETTE.cardBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-  },
-  confirmResetBar: {
-    marginTop: CARTOON_SPACING.sm,
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.dangerSoft,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.danger,
-    borderRadius: CARTOON_RADIUS.md,
-    gap: CARTOON_SPACING.xs,
-  },
-  confirmResetText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-    lineHeight: 19,
-  },
-  confirmResetActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: CARTOON_SPACING.xs,
-  },
-  confirmDangerBtn: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: CARTOON_PALETTE.danger,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...CARTOON_HARD_SHADOW_SM,
-  },
-  unchangedBanner: {
-    marginBottom: CARTOON_SPACING.sm,
-    paddingHorizontal: CARTOON_SPACING.sm,
-    paddingVertical: 8,
-    backgroundColor: CARTOON_PALETTE.sunSoft,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.accent,
-    borderRadius: CARTOON_RADIUS.sm,
-  },
-  unchangedBannerText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.ink,
-  },
-  consoleBox: {
-    minHeight: 140,
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.ink,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-    gap: 4,
-  },
-  consoleEmpty: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    color: CARTOON_PALETTE.trayBg,
-    lineHeight: 20,
-  },
-  consoleLine: {
-    fontFamily: MONO_FONT,
-    fontSize: 14,
-    color: CARTOON_PALETTE.sun,
-    fontWeight: '700',
-    lineHeight: 21,
-  },
-  diagBox: {
-    marginTop: CARTOON_SPACING.sm,
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.dangerSoft,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.danger,
-    borderRadius: CARTOON_RADIUS.md,
-    gap: 4,
-  },
-  diagCode: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.danger,
-  },
-  diagMsg: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.ink,
-    lineHeight: 19,
-  },
-  syntaxRefBox: {
-    marginTop: CARTOON_SPACING.sm,
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.paperBg,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.sm,
-    gap: 3,
-  },
-  syntaxRefTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: CARTOON_PALETTE.ink,
-  },
-  syntaxRefLine: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.mutedInk,
-  },
-  transpileDisclaimer: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: CARTOON_PALETTE.ink,
-    marginBottom: CARTOON_SPACING.xs,
-  },
-  transpileBox: {
-    padding: CARTOON_SPACING.sm,
-    backgroundColor: CARTOON_PALETTE.ink,
-    borderWidth: 2,
-    borderColor: CARTOON_PALETTE.ink,
-    borderRadius: CARTOON_RADIUS.md,
-  },
-  transpileCode: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: CARTOON_PALETTE.sun,
-  },
-  btnPressed: {
-    transform: [{ translateY: 2 }],
-  },
+  buttonText: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  results: { minWidth: 0 },
+  resultsWide: { width: '37%', minWidth: 300, maxWidth: 400 },
+  sessionFooter: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' },
 });
