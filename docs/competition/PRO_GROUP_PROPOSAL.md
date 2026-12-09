@@ -1,6 +1,6 @@
 # AIY 27 高中专业组立项方案书（Pro Group Proposal）
 
-> **项目名称**：装机小机灵 · PC Coach（`apps/pc-coach-mobile`）
+> **项目名称**：装机小机灵 · PC Coach（`archive/pc-coach-mobile`）
 > **参赛组别**：AIY 27 初级站 · 高中专业组（iPad / Expo Go 跨平台触屏教学原型）
 > **技术栈**：Expo SDK 52 + React Native 0.76 + TypeScript（Node 24 可擦除类型零依赖核）+ Three.js「三渲二」WebView / Canvas2D & SVG 兜底 + DeepSeek V4.1 flash AI 教练
 
@@ -85,6 +85,6 @@
 
 1. **已实证的自动化验证（Node.js `v24.22.3` + `tsc --noEmit`）**：
    - `npm run typecheck`（覆盖 `App.tsx` 与全部 `.tsx` / `.ts`）及 `expo config --type public` 全部通过。
-   - `apps/pc-coach-mobile/tests/*.test.ts`（11 个离线测试套件）：覆盖统一学习平台、硬件初级 4 环节、2D 虚拟发明家、专业兼容/热力学/POST、软件修复模拟（A–F）、伪代码解释器与转译预览、机箱翻转、`3渲2` HTML 安全转义与交互状态、DeepSeek 缓存/限流/兜底、Expo 配置与对抗/静态一致性校验。
+   - `archive/pc-coach-mobile/tests/*.test.ts`（11 个离线测试套件）：覆盖统一学习平台、硬件初级 4 环节、2D 虚拟发明家、专业兼容/热力学/POST、软件修复模拟（A–F）、伪代码解释器与转译预览、机箱翻转、`3渲2` HTML 安全转义与交互状态、DeepSeek 缓存/限流/兜底、Expo 配置与对抗/静态一致性校验。
 2. **明确标注为待实机复验项**：
    - 物理 iPad 真机 Expo Go 扫码手势、横竖屏旋转、软键盘交互、WebView 音效与触觉反馈及 DeepSeek 实网 API 响应延迟（**待真机扫码实测 / 未验证**）。

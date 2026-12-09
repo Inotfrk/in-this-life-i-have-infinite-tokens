@@ -38,7 +38,7 @@
   `qwerty6543210-*`，全仓库只保留这一种写法。
 - 同一台电脑上的其它分支都是基础分支的子分支：`<账号段>-<电脑段>-ui`、`<账号段>-<电脑段>-test`。
 - **归属规则**：分支归它的账号段所有。每个账号**只能推送 `<自己的账号段>-*` 的分支**，
-  不得推送、改写、删除别人的分支；需要动别人的分支时只能发起合并请求，由对方账号处理。
+  不得直接推送、改写、删除别人的分支；需要动别人的分支时只能发起合并请求，由对方账号或第 2.5.1 节列明的豁免账号合并。
 
 电脑段只用来区分「同一个人用的不同机器」，不参与权限判断；换机器就换一段，
 不需要任何人登记或审批。
@@ -134,8 +134,11 @@ GitHub 侧已经把这些规则落成机器的检查，agent 只读不绕。配�
 | `main-pr-only` | `master` | `pull_request` + `non_fast_forward` + `deletion` | 只能通过 PR 合并；禁止强推、禁止删除 |
 | `develop-pr-only` | `develop` | `pull_request` + `non_fast_forward` + `deletion` | 只能通过 PR 合并；禁止强推、禁止删除 |
 | `no-unowned-branches` | 除以下之外的所有分支 | `creation` | 只能新建 `master`、`develop`、`release/*`、`archive/*`、`<账号段>-*` 这几种名字，杜绝乱命名 |
-| `<账号段>-owner-only` | `<账号段>-*` | `creation` + `update` + `deletion` | 只有该账号段本人能建、能推、能删这条前缀的分支 |
+| `<账号段>-owner-only` | `<账号段>-*` | `creation` + `update` + `deletion` | 只有该账号段本人能直接建、推、删这条前缀的分支 |
 | `archive-owner-only` | `archive/*` | `creation` + `update` + `deletion` + `non_fast_forward` | 每周存档分支，所有人可读，只有拥有者能建、能推、能删（见第 9 节） |
+
+`lihaoyuan114-owner-only` 额外允许 `Inotfrk` **仅通过 PR** 合并到 `lihaoyuan114-*`；
+不允许 `Inotfrk` 直接新建、推送、强推或删除这些分支。其他账号段及主线规则不变。
 
 PR 规则设的是 `required_approving_review_count = 0`：**不需要人工批准**，但必须走 PR 这个入口，
 所以合并记录、CI 结果都留在 PR 页面上；`require_extra_approval_for_unattributed_changes` 关掉了，
@@ -189,11 +192,21 @@ gh pr merge --merge
 
 ## 4. 验证
 
-仓库当前以 **`apps/pc-coach-mobile`** 为唯一统一应用（整合 `01` 硬件基础与 3渲2 装机、`02` 软件修复模拟、`03` 交互学习平台、`04` 伪代码运行工具及 DeepSeek V4.1 flash AI 教练），按统一验证脚本 `scripts/build.ps1` / `scripts/build.sh` 调度：
+### 4.1 默认启动
 
-1. **`apps/pc-coach-mobile`**（AIY 27 高中专业组 Expo Go / iPad 一体化应用，Node 24 原生 TS 剥离，**100% 离线可测**）：
-   - 离线单测：`node --no-warnings --test apps/pc-coach-mobile/tests/*.test.ts`
-   - 装机/真机验证（联网安装依赖后）：`cd apps/pc-coach-mobile && npm install && npm run typecheck && npx expo start`（iPad Expo Go 扫码）
+日常运行、预览和回答「怎么打开」时，默认使用 [Godot 4.6 客户端](game/project.godot)，不启动已归档的 Expo 版。在本机 Windows PowerShell 中，从仓库根目录执行：
+
+```powershell
+$env:APPDATA = "$PWD\.sandbox-runs\appdata"
+.\game\.godot\codex-baseline-4574e19\engine\Godot_v4.6-stable_win64.exe --path .\game
+```
+
+保留当前终端的 `APPDATA` 设置，让这次运行的用户数据留在仓库内。该可执行文件是本机准备的引擎，不随仓库分发；若缺失，说明缺少本机引擎，不改用 Expo。
+
+### 4.2 构建与测试
+
+1. **[Expo 归档](archive/pc-coach-mobile/README.md)**保留历史源码及回归验证（Node 24 原生 TS 剥离）：
+   - 离线单测：`node --no-warnings --test archive/pc-coach-mobile/tests/*.test.ts`
 2. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
    - Windows：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `-Task build` / `-Task clean`）
    - macOS / Linux：`bash scripts/build.sh test`（或 `build` / `clean`）
