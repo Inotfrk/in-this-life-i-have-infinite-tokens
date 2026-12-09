@@ -1,0 +1,575 @@
+{
+  "schema_version": 1,
+  "syllabus_info": {
+    "default": "igcse_0478",
+    "supported": ["igcse_0478", "alevel_9618"],
+    "evolution_note": "Cambridge IGCSE 0478（2026–2028）使用官方剑桥伪代码，并将于 2029–2031 考纲起转向 Python 3（2029 IGCSE -> Python）；AS & A Level 9618（2027–2029）继续保留官方剑桥伪代码。"
+  },
+  "chapters": [
+    {
+      "id": "01-基础与变量",
+      "title": "第 1 章：基础与变量",
+      "order": 1,
+      "lessons": [
+        {
+          "file_name": "01_variables.lesson",
+          "path": "01-基础与变量/01_variables.lesson",
+          "title": "变量声明、常量、赋值与输入输出",
+          "syllabus": "igcse_0478",
+          "summary": "学习剑桥 IGCSE 0478 规范的 DECLARE 变量声明、CONSTANT 常量定义、使用键盘输入 <- 进行赋值（兼容粘贴的 ←），以及使用 OUTPUT、INPUT 与 & 字符串拼接进行基础交互。",
+          "syntax_blocks": [
+            {
+              "title": "变量声明与赋值",
+              "code": "DECLARE studentName : STRING\nDECLARE score : INTEGER\nstudentName <- \"小机灵\"\nscore <- 85",
+              "note": "键盘直接输入 <- 即可完成赋值；关键字 DECLARE、INTEGER、STRING 必须全大写。",
+              "narrator_target": "cd.syntax.declare"
+            },
+            {
+              "title": "常量与注释",
+              "code": "// 行注释以双斜杠开头\nCONSTANT PASS_MARK <- 60\nOUTPUT \"及格线：\", PASS_MARK",
+              "note": "0478 使用 CONSTANT 名称 <- 值；9618 使用 CONSTANT 名称 = 值。双引号内出现 // 不会被当作注释截断。",
+              "narrator_target": "cd.syntax.constant"
+            },
+            {
+              "title": "输出与字符串拼接",
+              "code": "OUTPUT \"学生：\" & studentName\nOUTPUT \"总分：\", score",
+              "note": "字符串拼接请使用官方运算符 &，避免使用 + 拼接字符串；多参数可用逗号分隔。",
+              "narrator_target": "cd.syntax.output"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "误用 # 号注释或 = 号赋值",
+              "detail": "剑桥官方伪代码使用 // 表示行注释，使用 <-（或 ←）表示赋值；= 仅用于条件比较。",
+              "narrator_target": "cd.syntax.assign"
+            },
+            {
+              "title": "字符串与数值混用 + 号",
+              "detail": "拼接字符串请使用 &；例如 \"得分：\" & NUM_TO_STRING(score)，或使用 OUTPUT 的逗号分隔参数。",
+              "narrator_target": "cd.error.TYPE_MISMATCH"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中：1) 声明整型变量 bonus : INTEGER 并赋值为 20；2) 计算 totalScore <- baseScore + bonus（baseScore 为 75，结果应为 95）；3) 新增一行使用 OUTPUT 输出包含 Total: 与 95 的结果（例如 OUTPUT \"Total: \", totalScore）。",
+          "starter_file": "01_practice.psc",
+          "starter_code": "// 第 1 课练习：变量、常量与输出\nCONSTANT PASS_MARK <- 60\nDECLARE baseScore : INTEGER\nDECLARE totalScore : INTEGER\nbaseScore <- 75\n// TODO: 在下方声明 bonus : INTEGER 并赋值 20，计算 totalScore 后输出 Total: 95\nOUTPUT \"Pass Mark: \", PASS_MARK\n",
+          "assertions": {
+            "min_output_lines": 2,
+            "contains_lines": ["Total:", "95"],
+            "required_keywords": ["DECLARE", "OUTPUT"]
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.declare", "label": "DECLARE 变量声明"},
+            {"id": "cd.syntax.constant", "label": "CONSTANT 常量"},
+            {"id": "cd.syntax.assign", "label": "<- 赋值符号"},
+            {"id": "cd.syntax.output", "label": "OUTPUT 输出"},
+            {"id": "cd.syntax.input", "label": "INPUT 输入"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "01_vars.example.psc",
+          "path": "01-基础与变量/01_vars.example.psc",
+          "content": "// 示例 01：变量、常量、算术运算与字符串拼接\nCONSTANT BONUS <- 10\nDECLARE userName : STRING\nDECLARE rawScore : INTEGER\nDECLARE finalScore : INTEGER\nDECLARE ratio : REAL\n\nuserName <- \"Ada\"\nrawScore <- 82\nfinalScore <- rawScore + BONUS\nratio <- finalScore / 2\n\nOUTPUT \"学员：\" & userName\nOUTPUT \"最终得分：\", finalScore\nOUTPUT \"平均半值（REAL）：\", ratio\nOUTPUT \"官网示例（引号内 // 保留）：https://example.com\"\n"
+        }
+      ]
+    },
+    {
+      "id": "02-选择结构",
+      "title": "第 2 章：选择结构",
+      "order": 2,
+      "lessons": [
+        {
+          "file_name": "02_selection.lesson",
+          "path": "02-选择结构/02_selection.lesson",
+          "title": "IF 条件分支与 CASE OF 多分支",
+          "syllabus": "igcse_0478",
+          "summary": "掌握 IF...THEN...ELSE...ENDIF、关系运算符（=、<>、<、<=、>、>=）、布尔逻辑（AND、OR、NOT）以及 CASE OF...OTHERWISE...ENDCASE 多分支判断。",
+          "syntax_blocks": [
+            {
+              "title": "IF 条件判断",
+              "code": "IF temp >= 80 THEN\n    OUTPUT \"高温告警\"\nELSE\n    OUTPUT \"温度正常\"\nENDIF",
+              "note": "必须用 ENDIF 结束块体；不等号使用 <>（不可写 !=）。",
+              "narrator_target": "cd.syntax.if"
+            },
+            {
+              "title": "CASE OF 多路分支",
+              "code": "CASE OF grade\n    'A' : OUTPUT \"优秀\"\n    'B' : OUTPUT \"良好\"\n    OTHERWISE : OUTPUT \"继续加油\"\nENDCASE",
+              "note": "0478 支持离散常量标签；9618 额外支持范围标签（如 80 TO 100 : ...）。",
+              "narrator_target": "cd.syntax.case"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "遗漏 ENDIF 或孤立 ELSE",
+              "detail": "每个 IF 都必须有唯一配对的 ENDIF；孤立的 ELSE 或多余的 ENDIF 会触发语法错误。",
+              "narrator_target": "cd.error.UNEXPECTED_TOKEN"
+            },
+            {
+              "title": "用 = 做赋值或写 !=",
+              "detail": "剑桥伪代码中 = 表示相等比较，不等于必须写作 <>。",
+              "narrator_target": "cd.syntax.operators"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中补充完整的 IF...THEN...ELSE...ENDIF 判断：当 temp >= 80 时输出 \"Alert: Overheat\"，否则输出 \"Status: Normal\"。当前 temp <- 82，运行后应准确输出 Alert: Overheat。",
+          "starter_file": "02_practice.psc",
+          "starter_code": "// 第 2 课练习：IF 条件分支\nDECLARE temp : INTEGER\ntemp <- 82\n// TODO: 请补充 IF temp >= 80 THEN ... ELSE ... ENDIF，输出 Alert: Overheat\nOUTPUT \"Current Temp: \", temp\n",
+          "assertions": {
+            "min_output_lines": 2,
+            "contains_lines": ["Alert: Overheat"],
+            "required_keywords": ["IF", "THEN", "ENDIF"]
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.if", "label": "IF...THEN...ENDIF"},
+            {"id": "cd.syntax.case", "label": "CASE OF 多分支"},
+            {"id": "cd.syntax.operators", "label": "关系与逻辑运算符"},
+            {"id": "cd.error.UNEXPECTED_TOKEN", "label": "块结束符配对错误"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "02_branch.example.psc",
+          "path": "02-选择结构/02_branch.example.psc",
+          "content": "// 示例 02：IF 复合条件与 CASE OF 分支\nDECLARE temp : INTEGER\nDECLARE fanOk : BOOLEAN\nDECLARE level : CHAR\n\ntemp <- 76\nfanOk <- TRUE\nIF temp >= 75 AND fanOk = TRUE THEN\n    OUTPUT \"风扇已加速，当前温度：\", temp\nELSE\n    OUTPUT \"散热系统待机\"\nENDIF\n\nlevel <- 'B'\nCASE OF level\n    'A' : OUTPUT \"等级：卓越\"\n    'B' : OUTPUT \"等级：良好\"\n    OTHERWISE : OUTPUT \"等级：待提升\"\nENDCASE\n"
+        }
+      ]
+    },
+    {
+      "id": "03-循环结构",
+      "title": "第 3 章：循环结构",
+      "order": 3,
+      "lessons": [
+        {
+          "file_name": "03_loops.lesson",
+          "path": "03-循环结构/03_loops.lesson",
+          "title": "FOR 计数循环、WHILE 条件循环与 REPEAT...UNTIL",
+          "syllabus": "igcse_0478",
+          "summary": "掌握三种剑桥循环结构：已知次数的 FOR...TO...STEP...NEXT、先判断后执行的 WHILE...DO...ENDWHILE，以及至少执行一次的后测试循环 REPEAT...UNTIL。",
+          "syntax_blocks": [
+            {
+              "title": "FOR 计数循环",
+              "code": "FOR i <- 1 TO 5\n    total <- total + i\nNEXT i",
+              "note": "支持可选 STEP 步长（如 STEP 2 或 STEP -1）；NEXT 后的循环变量名必须与 FOR 一致。",
+              "narrator_target": "cd.syntax.for"
+            },
+            {
+              "title": "WHILE 与 REPEAT 循环",
+              "code": "WHILE count < 3 DO\n    count <- count + 1\nENDWHILE\n\nREPEAT\n    tries <- tries + 1\nUNTIL tries = 3",
+              "note": "0478 在 WHILE 条件后写 DO；REPEAT...UNTIL 会在条件为 TRUE 时退出循环。",
+              "narrator_target": "cd.syntax.while"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "忘记更新循环变量导致死循环",
+              "detail": "WHILE 或 REPEAT 中若未修改条件变量，解释器会在 10000 步安全上限处自动中止并报 STEP_LIMIT。",
+              "narrator_target": "cd.error.STEP_LIMIT"
+            },
+            {
+              "title": "混淆 WHILE 与 REPEAT 的退出条件",
+              "detail": "WHILE 在条件为 TRUE 时继续循环；REPEAT...UNTIL 在条件为 TRUE 时停止循环。",
+              "narrator_target": "cd.syntax.repeat"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中编写 FOR i <- 1 TO 5 ... NEXT i 循环，将 1 到 5 累加到 total，最后输出 \"Sum = 15\"（或 OUTPUT \"Sum = \", total）。",
+          "starter_file": "03_practice.psc",
+          "starter_code": "// 第 3 课练习：FOR 累加循环\nDECLARE i : INTEGER\nDECLARE total : INTEGER\ntotal <- 0\n// TODO: 编写 FOR i <- 1 TO 5 循环把 i 累加进 total\nOUTPUT \"Initial total = \", total\n",
+          "assertions": {
+            "min_output_lines": 1,
+            "contains_lines": ["15"],
+            "required_keywords": ["FOR", "TO", "NEXT"]
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.for", "label": "FOR...TO...NEXT"},
+            {"id": "cd.syntax.while", "label": "WHILE...ENDWHILE"},
+            {"id": "cd.syntax.repeat", "label": "REPEAT...UNTIL"},
+            {"id": "cd.error.STEP_LIMIT", "label": "STEP_LIMIT 防死循环"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "03_loops.example.psc",
+          "path": "03-循环结构/03_loops.example.psc",
+          "content": "// 示例 03：三种循环结构对比\nDECLARE i : INTEGER\nDECLARE sum : INTEGER\nDECLARE n : INTEGER\n\nsum <- 0\nFOR i <- 2 TO 6 STEP 2\n    sum <- sum + i\nNEXT i\nOUTPUT \"偶数和 (2+4+6) = \", sum\n\nn <- 1\nWHILE n <= 3 DO\n    OUTPUT \"WHILE 第 \", n, \" 步\"\n    n <- n + 1\nENDWHILE\n\nn <- 0\nREPEAT\n    n <- n + 1\nUNTIL n = 2\nOUTPUT \"REPEAT 结束时 n = \", n\n"
+        }
+      ]
+    },
+    {
+      "id": "04-数组与字符串",
+      "title": "第 4 章：数组与字符串",
+      "order": 4,
+      "lessons": [
+        {
+          "file_name": "04_arrays_strings.lesson",
+          "path": "04-数组与字符串/04_arrays_strings.lesson",
+          "title": "一维/二维 ARRAY 与字符串内置函数",
+          "syllabus": "igcse_0478",
+          "summary": "学习使用 ARRAY[下界:上界] OF 类型 声明一维和二维数组，并在底部 Array Grid 查看元素；同时掌握 1-based 字符串函数 LENGTH、SUBSTRING、LCASE 与 UCASE。",
+          "syntax_blocks": [
+            {
+              "title": "一维与二维数组声明",
+              "code": "DECLARE scores : ARRAY[1:3] OF INTEGER\nDECLARE grid : ARRAY[1:2, 1:2] OF STRING\nscores[1] <- 80\ngrid[1, 2] <- \"OK\"",
+              "note": "剑桥数组下标常见从 1 开始，也可自定义下界（如 [0:4]）；越界访问会精确报错。",
+              "narrator_target": "cd.syntax.array"
+            },
+            {
+              "title": "字符串函数（1-based 索引）",
+              "code": "OUTPUT LENGTH(\"Cambridge\")\nOUTPUT SUBSTRING(\"Cambridge\", 1, 3)\nOUTPUT UCASE(\"abc\")",
+              "note": "SUBSTRING 与 MID 的起始位置均为 1-based（第 1 个字符索引为 1）。",
+              "narrator_target": "cd.syntax.operators"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "把 SUBSTRING 当作 0-based",
+              "detail": "剑桥规范的 SUBSTRING(s, start, len) 与 MID(s, start, len) 均从第 1 位开始计数，传入 0 会越界报错。",
+              "narrator_target": "cd.syntax.array"
+            },
+            {
+              "title": "数组下标超出 [下界:上界]",
+              "detail": "循环遍历数组时请确保下标严格落在声明的上下界之间。",
+              "narrator_target": "cd.error.UNEXPECTED_TOKEN"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中：1) 用循环或索引累加 scores[1..3]（80 + 90 + 100 = 270）并输出 Sum: 270；2) 使用 LENGTH(\"Cambridge\") 输出字符串长度 9（例如 OUTPUT \"Len: \", LENGTH(\"Cambridge\")）。",
+          "starter_file": "04_practice.psc",
+          "starter_code": "// 第 4 课练习：数组统计与字符串长度\nDECLARE scores : ARRAY[1:3] OF INTEGER\nDECLARE total : INTEGER\nDECLARE i : INTEGER\nscores[1] <- 80\nscores[2] <- 90\nscores[3] <- 100\ntotal <- 0\n// TODO: 计算 scores 三项总和 270 并输出，同时输出 LENGTH(\"Cambridge\") 的结果 9\nOUTPUT \"Ready\"\n",
+          "assertions": {
+            "min_output_lines": 2,
+            "contains_lines": ["270", "9"],
+            "required_keywords": ["ARRAY", "LENGTH"]
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.array", "label": "ARRAY 数组声明与索引"},
+            {"id": "cd.syntax.for", "label": "FOR 遍历数组"},
+            {"id": "cd.syntax.output", "label": "OUTPUT 多输出"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "04_arrays.example.psc",
+          "path": "04-数组与字符串/04_arrays.example.psc",
+          "content": "// 示例 04：二维数组网格与字符串处理\nDECLARE seat : ARRAY[1:2, 1:2] OF STRING\nDECLARE title : STRING\n\nseat[1, 1] <- \"A1\"\nseat[1, 2] <- \"A2\"\nseat[2, 1] <- \"B1\"\nseat[2, 2] <- \"B2\"\ntitle <- \"Computer Science\"\n\nOUTPUT \"座位 [2,1] = \", seat[2, 1]\nOUTPUT \"长度 = \", LENGTH(title)\nOUTPUT \"前 8 字符 = \", SUBSTRING(title, 1, 8)\nOUTPUT \"大写 = \", UCASE(\"igcse\")\n"
+        }
+      ]
+    },
+    {
+      "id": "05-过程与函数",
+      "title": "第 5 章：过程与函数",
+      "order": 5,
+      "lessons": [
+        {
+          "file_name": "05_subroutines.lesson",
+          "path": "05-过程与函数/05_subroutines.lesson",
+          "title": "PROCEDURE 过程与 FUNCTION 函数（含 BYVAL/BYREF）",
+          "syllabus": "igcse_0478",
+          "summary": "理解无返回值的 PROCEDURE（使用 CALL 调用）与有返回值的 FUNCTION（使用 RETURNS 声明返回类型并用 RETURN 返回结果），并了解 9618 的 BYVAL / BYREF 参数传递方式。",
+          "syntax_blocks": [
+            {
+              "title": "PROCEDURE 与 CALL",
+              "code": "PROCEDURE ShowBanner(msg : STRING)\n    OUTPUT \"[Banner] \" & msg\nENDPROCEDURE\n\nCALL ShowBanner(\"Hello\")",
+              "note": "PROCEDURE 不返回值，调用时推荐使用 CALL 过程名(参数)。",
+              "narrator_target": "cd.syntax.procedure"
+            },
+            {
+              "title": "FUNCTION 与 RETURNS",
+              "code": "FUNCTION AddTwo(a : INTEGER, b : INTEGER) RETURNS INTEGER\n    RETURN a + b\nENDFUNCTION\n\nOUTPUT AddTwo(3, 4)",
+              "note": "FUNCTION 必须声明 RETURNS 返回类型，并在函数体内通过 RETURN 返回值。",
+              "narrator_target": "cd.syntax.function"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "在 PROCEDURE 中使用 RETURN 值，或在 FUNCTION 中忘记 RETURN",
+              "detail": "PROCEDURE 只负责执行动作，不返回计算结果；FUNCTION 必须沿执行路径返回与 RETURNS 匹配的值。",
+              "narrator_target": "cd.syntax.function"
+            },
+            {
+              "title": "混淆 BYVAL 与 BYREF（9618）",
+              "detail": "BYVAL 传值不影响外部实参；BYREF 传引用允许子程序直接修改调用方传入的变量。",
+              "narrator_target": "cd.syntax.procedure"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中修复函数 DoubleVal(n : INTEGER) RETURNS INTEGER，使其返回 n * 2（当前错误地返回了 n），并调用 OUTPUT \"Result: \", DoubleVal(21) 输出 Result: 42。",
+          "starter_file": "05_practice.psc",
+          "starter_code": "// 第 5 课练习：修复 FUNCTION 返回值\nFUNCTION DoubleVal(n : INTEGER) RETURNS INTEGER\n    // TODO: 将返回值修改为 n * 2\n    RETURN n\nENDFUNCTION\n\nOUTPUT \"Result: \", DoubleVal(21)\n",
+          "assertions": {
+            "min_output_lines": 1,
+            "contains_lines": ["42"],
+            "required_keywords": ["FUNCTION", "RETURNS", "ENDFUNCTION"]
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.procedure", "label": "PROCEDURE 与 CALL"},
+            {"id": "cd.syntax.function", "label": "FUNCTION 与 RETURNS"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "05_subroutines.example.psc",
+          "path": "05-过程与函数/05_subroutines.example.psc",
+          "content": "// 示例 05：PROCEDURE 过程与 FUNCTION 函数协作\nPROCEDURE PrintLine(label : STRING, val : INTEGER)\n    OUTPUT label & \": \", val\nENDPROCEDURE\n\nFUNCTION Square(x : INTEGER) RETURNS INTEGER\n    RETURN x * x\nENDFUNCTION\n\nDECLARE ans : INTEGER\nans <- Square(6)\nCALL PrintLine(\"6 的平方\", ans)\n"
+        }
+      ]
+    },
+    {
+      "id": "06-文件操作",
+      "title": "第 6 章：文件操作",
+      "order": 6,
+      "lessons": [
+        {
+          "file_name": "06_file_io.lesson",
+          "path": "06-文件操作/06_file_io.lesson",
+          "title": "顺序文件读写：OPENFILE / READFILE / WRITEFILE / EOF",
+          "syllabus": "igcse_0478",
+          "summary": "学习如何在沙盒虚拟文件系统中安全操作顺序文本文件：以 READ、WRITE 或 APPEND 模式打开文件，使用 WRITEFILE 写入、READFILE 与 EOF 循环读取，并用 CLOSEFILE 关闭。",
+          "syntax_blocks": [
+            {
+              "title": "写入顺序文件",
+              "code": "OPENFILE \"log.txt\" FOR WRITE\nWRITEFILE \"log.txt\", \"First Line\"\nCLOSEFILE \"log.txt\"",
+              "note": "FOR WRITE 会覆盖原文件内容；FOR APPEND 会在末尾追加。所有文件均隔离在沙盒虚拟文件区。",
+              "narrator_target": "cd.syntax.file_io"
+            },
+            {
+              "title": "读取文件与 EOF 检测",
+              "code": "OPENFILE \"log.txt\" FOR READ\nWHILE NOT EOF(\"log.txt\") DO\n    READFILE \"log.txt\", line\n    OUTPUT line\nENDWHILE\nCLOSEFILE \"log.txt\"",
+              "note": "读取前先用 NOT EOF(文件名) 判断是否到达文件末尾，读写完毕务必 CLOSEFILE。",
+              "narrator_target": "cd.syntax.file_io"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "忘记 CLOSEFILE 或同一文件未关闭即切换模式",
+              "detail": "从 WRITE 切换为 READ 之前，必须先执行 CLOSEFILE 关闭文件句柄。",
+              "narrator_target": "cd.syntax.file_io"
+            },
+            {
+              "title": "尝试读取真实电脑路径",
+              "detail": "基于安全沙盒原则（CD-01/CD-02），伪代码文件读写仅作用于工作区虚拟 .txt 文件，绝不触碰真实硬盘。",
+              "narrator_target": "cd.overview"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中补充完整的写入与回读流程：1) 向 \"report.txt\" 写入 \"PC Coach OK\" 并关闭；2) 重新以 FOR READ 打开 \"report.txt\"，读取到 line 后 CLOSEFILE 并 OUTPUT line。",
+          "starter_file": "06_practice.psc",
+          "starter_code": "// 第 6 课练习：虚拟文件写入与读取\nDECLARE line : STRING\nOPENFILE \"report.txt\" FOR WRITE\n// TODO: 使用 WRITEFILE 向 \"report.txt\" 写入 \"PC Coach OK\"，关闭后以 READ 模式读回并 OUTPUT\nCLOSEFILE \"report.txt\"\nOUTPUT \"File task pending\"\n",
+          "assertions": {
+            "min_output_lines": 1,
+            "contains_lines": ["PC Coach OK"],
+            "required_keywords": ["OPENFILE", "WRITEFILE", "READFILE", "CLOSEFILE"],
+            "requires_vfs_file": "report.txt"
+          },
+          "narrator_targets": [
+            {"id": "cd.syntax.file_io", "label": "顺序文件 I/O"},
+            {"id": "cd.syntax.while", "label": "WHILE NOT EOF 循环"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "06_files.example.psc",
+          "path": "06-文件操作/06_files.example.psc",
+          "content": "// 示例 06：写入多行数据并循环读取\nDECLARE row : STRING\n\nOPENFILE \"demo_notes.txt\" FOR WRITE\nWRITEFILE \"demo_notes.txt\", \"CPU: OK\"\nWRITEFILE \"demo_notes.txt\", \"RAM: OK\"\nCLOSEFILE \"demo_notes.txt\"\n\nOPENFILE \"demo_notes.txt\" FOR READ\nWHILE NOT EOF(\"demo_notes.txt\") DO\n    READFILE \"demo_notes.txt\", row\n    OUTPUT \"读取到 -> \", row\nENDWHILE\nCLOSEFILE \"demo_notes.txt\"\n"
+        }
+      ]
+    },
+    {
+      "id": "07-规范对比与计算机原理",
+      "title": "第 7 章：规范对比与计算机原理",
+      "order": 7,
+      "lessons": [
+        {
+          "file_name": "07_syllabus_principles.lesson",
+          "path": "07-规范对比与计算机原理/07_syllabus_principles.lesson",
+          "title": "0478 与 9618 规范演进 + CPU FDE / TLS 原理",
+          "syllabus": "igcse_0478",
+          "summary": "对比 IGCSE 0478（2026–2028，2029 起转向 Python 3）与 A-Level 9618（2027–2029，继续保留伪代码）的关键语法差异，并联动体验 CPU 取指-译码-执行（FDE）与 HTTPS TLS 握手原理动画。",
+          "syntax_blocks": [
+            {
+              "title": "0478 vs 9618 核心写法差异",
+              "code": "// 0478: CONSTANT PI <- 3.14 | WHILE x < 5 DO | SUBSTRING(s, 1, 3) | RANDOM()\n// 9618: CONSTANT PI = 3.14  | WHILE x < 5    | MID(s, 1, 3)       | RAND(10)",
+              "note": "在顶栏或状态栏切换课纲模式，可立即查看对应高亮与语法速查卡；2029 IGCSE 将转向 Python 3，而 9618 保留伪代码。",
+              "narrator_target": "cd.overview"
+            },
+            {
+              "title": "CPU FDE 与 TLS 安全原理",
+              "code": "// FDE: Fetch(取指) -> Decode(译码) -> Execute(执行)\n// TLS: ClientHello -> ServerHello+证书校验 -> 会话密钥加密",
+              "note": "打开右侧或 Activity Bar 的「原理动画」面板，点击推进阶段即可对照观察伪代码执行背后的硬件与网络机制。",
+              "narrator_target": "cd.principle.fde"
+            }
+          ],
+          "pitfalls": [
+            {
+              "title": "在 9618 严格模式下混用 0478 专用写法",
+              "detail": "例如 9618 中 CONSTANT 需用 = 号、子串用 MID/RIGHT、随机数用 RAND(x)、过程调用必须加 CALL。",
+              "narrator_target": "cd.syntax.constant"
+            },
+            {
+              "title": "仅观看原理动画不代表掌握编程",
+              "detail": "根据零旁路原则（CD-07 / CD-08），必须亲手修改并运行代码，且在原理槽中逐步交互推进，才可完成对应关卡。",
+              "narrator_target": "cd.principle.tls"
+            }
+          ],
+          "task_prompt": "请在右侧练习文件中：使用 SUBSTRING(\"0478-9618\", 6, 4) 提取字符串 \"9618\" 存入变量 code，并输出 \"Track: 9618 | FDE: Fetch-Decode-Execute\"。",
+          "starter_file": "07_practice.psc",
+          "starter_code": "// 第 7 课练习：课纲标记提取与 FDE 原理输出\nDECLARE syllabusTag : STRING\nDECLARE code : STRING\nsyllabusTag <- \"0478-9618\"\n// TODO: 使用 SUBSTRING(syllabusTag, 6, 4) 提取 \"9618\"，并输出 Track: 9618 | FDE: Fetch-Decode-Execute\ncode <- \"0478\"\nOUTPUT \"Current: \" & code\n",
+          "assertions": {
+            "min_output_lines": 1,
+            "contains_lines": ["9618", "Fetch-Decode-Execute"],
+            "required_keywords": ["OUTPUT"]
+          },
+          "narrator_targets": [
+            {"id": "cd.principle.fde", "label": "CPU 取指-译码-执行 (FDE)"},
+            {"id": "cd.principle.tls", "label": "HTTPS / TLS 安全握手"},
+            {"id": "cd.overview", "label": "0478/9618 规范总览"}
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "file_name": "07_comparison.example.psc",
+          "path": "07-规范对比与计算机原理/07_comparison.example.psc",
+          "content": "// 示例 07：模拟 CPU FDE 三步状态流转（0478 语法）\nDECLARE pc : INTEGER\nDECLARE stage : STRING\n\nFOR pc <- 1 TO 3\n    CASE OF pc\n        1 : stage <- \"Fetch（从内存取指到 IR）\"\n        2 : stage <- \"Decode（CU 解析操作码）\"\n        3 : stage <- \"Execute（ALU 运算并写回）\"\n    ENDCASE\n    OUTPUT \"Step \", pc, \": \", stage\nNEXT pc\n"
+        }
+      ]
+    }
+  ],
+  "reference_cards": {
+    "igcse_0478": [
+      {
+        "id": "0478_evolution",
+        "syllabus": "igcse_0478",
+        "category": "考纲说明",
+        "title": "IGCSE 0478（2026–2028）与 2029 演进说明",
+        "syntax": "2026–2028：官方剑桥伪代码（4 空格缩进）\n2029–2031：2029 IGCSE -> Python 3；9618 继续保留伪代码",
+        "example": "// 键盘直接输入 <-、<>、<=、>=\nscore <- 90",
+        "note": "本 IDE 默认使用 0478（2026–2028）标准；2029 起 IGCSE 转向 Python，A-Level 9618 仍保留伪代码。",
+        "narrator_target": "cd.overview"
+      },
+      {
+        "id": "0478_decl_assign",
+        "syllabus": "igcse_0478",
+        "category": "变量与常量",
+        "title": "DECLARE / CONSTANT / <- 赋值",
+        "syntax": "DECLARE <id> : <TYPE>\nCONSTANT <id> <- <literal>\n<id> <- <expr>",
+        "example": "CONSTANT TAX <- 0.1\nDECLARE price : REAL\nprice <- 100.0",
+        "note": "基础类型：INTEGER、REAL、CHAR、STRING、BOOLEAN。键盘输入 <- 等价于 ←。",
+        "narrator_target": "cd.syntax.declare"
+      },
+      {
+        "id": "0478_io",
+        "syllabus": "igcse_0478",
+        "category": "输入输出",
+        "title": "INPUT 与 OUTPUT",
+        "syntax": "INPUT <var>\nOUTPUT <expr1>, <expr2>",
+        "example": "INPUT age\nOUTPUT \"年龄：\", age",
+        "note": "使用 & 进行字符串拼接；OUTPUT 可用逗号连续输出多个表达式。",
+        "narrator_target": "cd.syntax.output"
+      },
+      {
+        "id": "0478_selection",
+        "syllabus": "igcse_0478",
+        "category": "选择结构",
+        "title": "IF...THEN...ELSE...ENDIF 与 CASE OF",
+        "syntax": "IF <cond> THEN ... [ELSE ...] ENDIF\nCASE OF <expr>\n    <val> : <stmt>\n    OTHERWISE : <stmt>\nENDCASE",
+        "example": "IF x <> 0 THEN\n    OUTPUT x\nENDIF",
+        "note": "不等号为 <>；支持 AND、OR、NOT。",
+        "narrator_target": "cd.syntax.if"
+      },
+      {
+        "id": "0478_loops",
+        "syllabus": "igcse_0478",
+        "category": "循环结构",
+        "title": "FOR / WHILE...DO / REPEAT...UNTIL",
+        "syntax": "FOR i <- 1 TO n [STEP s] ... NEXT i\nWHILE <cond> DO ... ENDWHILE\nREPEAT ... UNTIL <cond>",
+        "example": "WHILE n <= 5 DO\n    n <- n + 1\nENDWHILE",
+        "note": "0478 的 WHILE 需加 DO。",
+        "narrator_target": "cd.syntax.for"
+      },
+      {
+        "id": "0478_builtins",
+        "syllabus": "igcse_0478",
+        "category": "内置函数",
+        "title": "LENGTH / SUBSTRING / ROUND / RANDOM",
+        "syntax": "LENGTH(s)\nSUBSTRING(s, start, len)\nROUND(x, places)\nRANDOM()\nDIV(a, b) / MOD(a, b)",
+        "example": "OUTPUT SUBSTRING(\"hello\", 1, 2)\nOUTPUT ROUND(3.1415, 2)",
+        "note": "SUBSTRING 使用 1-based 起始下标；RANDOM() 返回 [0, 1] 实数。",
+        "narrator_target": "cd.syntax.operators"
+      },
+      {
+        "id": "0478_sub_files",
+        "syllabus": "igcse_0478",
+        "category": "子程序与文件",
+        "title": "PROCEDURE / FUNCTION / OPENFILE",
+        "syntax": "PROCEDURE P(x : T) ... ENDPROCEDURE\nFUNCTION F(x : T) RETURNS R ... ENDFUNCTION\nOPENFILE \"a.txt\" FOR READ|WRITE|APPEND",
+        "example": "CALL ShowMsg(\"Hi\")\nREADFILE \"a.txt\", line\nCLOSEFILE \"a.txt\"",
+        "note": "配合 EOF(filename) 判断顺序文件结尾。",
+        "narrator_target": "cd.syntax.file_io"
+      }
+    ],
+    "alevel_9618": [
+      {
+        "id": "9618_evolution",
+        "syllabus": "alevel_9618",
+        "category": "考纲说明",
+        "title": "AS & A Level 9618（2027–2029）严格模式",
+        "syntax": "2027–2029：继续保留官方剑桥伪代码（3 空格缩进）\n对比：2029 IGCSE -> Python，9618 keeps pseudocode",
+        "example": "// 9618 强制先 DECLARE 后使用变量\nDECLARE count : INTEGER\ncount <- 0",
+        "note": "9618 对类型声明、CONSTANT =、CALL 关键字与 BYVAL/BYREF 有严格要求。",
+        "narrator_target": "cd.overview"
+      },
+      {
+        "id": "9618_decl_const",
+        "syllabus": "alevel_9618",
+        "category": "声明与常量",
+        "title": "强制 DECLARE 与 CONSTANT =",
+        "syntax": "DECLARE <id> : <TYPE>\nCONSTANT <id> = <literal>",
+        "example": "CONSTANT MAX_SIZE = 100\nDECLARE today : DATE",
+        "note": "9618 常量使用 = 而非 <-；额外支持 DATE（dd/mm/yyyy）及 TYPE...ENDTYPE 记录。",
+        "narrator_target": "cd.syntax.constant"
+      },
+      {
+        "id": "9618_control",
+        "syllabus": "alevel_9618",
+        "category": "流程控制",
+        "title": "CASE 范围标签与无 DO 的 WHILE",
+        "syntax": "CASE OF score\n    80 TO 100 : OUTPUT \"A\"\n    OTHERWISE : OUTPUT \"B\"\nENDCASE\nWHILE cond\n    ...\nENDWHILE",
+        "example": "WHILE index <= 10\n    index <- index + 1\nENDWHILE",
+        "note": "9618 的 WHILE 通常省略 DO；CASE OF 支持 v1 TO v2 范围分支。",
+        "narrator_target": "cd.syntax.case"
+      },
+      {
+        "id": "9618_builtins",
+        "syllabus": "alevel_9618",
+        "category": "内置函数",
+        "title": "MID / RIGHT / INT / RAND / IS_NUM",
+        "syntax": "MID(s, start, len)\nRIGHT(s, len)\nINT(x)\nRAND(x)\nNUM_TO_STRING(n) / STRING_TO_NUM(s) / IS_NUM(s)",
+        "example": "OUTPUT MID(\"Cambridge\", 1, 4)\nOUTPUT INT(3.9)",
+        "note": "MID 为 1-based；INT 向零截断取整；RAND(x) 返回 [0, x) 实数；整除用中缀 DIV / MOD。",
+        "narrator_target": "cd.syntax.operators"
+      },
+      {
+        "id": "9618_subroutines",
+        "syllabus": "alevel_9618",
+        "category": "过程与函数",
+        "title": "强制 CALL 与 BYVAL / BYREF",
+        "syntax": "PROCEDURE Swap(BYREF a : INTEGER, BYREF b : INTEGER)\nCALL Swap(x, y)",
+        "example": "PROCEDURE Inc(BYREF v : INTEGER)\n    v <- v + 1\nENDPROCEDURE\nCALL Inc(score)",
+        "note": "9618 要求显式使用 CALL 调用过程，且支持 BYVAL（传值）/ BYREF（传引用）。",
+        "narrator_target": "cd.syntax.procedure"
+      },
+      {
+        "id": "9618_files",
+        "syllabus": "alevel_9618",
+        "category": "文件操作",
+        "title": "顺序文件与随机文件概念",
+        "syntax": "OPENFILE f FOR READ|WRITE|APPEND\nREADFILE f, v / WRITEFILE f, expr\nCLOSEFILE f / EOF(f)",
+        "example": "OPENFILE \"data.txt\" FOR APPEND\nWRITEFILE \"data.txt\", \"Log\"\nCLOSEFILE \"data.txt\"",
+        "note": "9618 理论大纲亦涵盖 RANDOM 随机文件（SEEK/GETRECORD/PUTRECORD）。",
+        "narrator_target": "cd.syntax.file_io"
+      }
+    ]
+  }
+}

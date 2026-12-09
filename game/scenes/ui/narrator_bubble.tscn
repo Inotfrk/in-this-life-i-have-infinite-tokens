@@ -1,0 +1,82 @@
+[gd_scene format=3]
+
+[node name="NarratorBubble" type="PanelContainer"]
+custom_minimum_size = Vector2(320, 112)
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 444.0
+offset_bottom = 172.0
+mouse_filter = 1
+
+[node name="BubbleRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="AvatarFrame" type="PanelContainer" parent="BubbleRow"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+
+[node name="AvatarRect" type="TextureRect" parent="BubbleRow/AvatarFrame"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TextCol" type="VBoxContainer" parent="BubbleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="HeaderRow" type="HBoxContainer" parent="BubbleRow/TextCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="NameLabel" type="Label" parent="BubbleRow/TextCol/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+text = "冯·诺依曼"
+
+[node name="OfflineBadge" type="PanelContainer" parent="BubbleRow/TextCol/HeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="OfflineText" type="Label" parent="BubbleRow/TextCol/HeaderRow/OfflineBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "离线讲解"
+
+[node name="CloseBtn" type="Button" parent="BubbleRow/TextCol/HeaderRow"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="RoleDisclaimerLabel" type="Label" parent="BubbleRow/TextCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "AI 扮演的历史人物，非真实言论"
+
+[node name="BodyLabel" type="Label" parent="BubbleRow/TextCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+text = "点按任意部件或对象，即可查看它的由来、用途与安全注意事项。"
+autowrap_mode = 3
+
+[node name="SafetyLabel" type="Label" parent="BubbleRow/TextCol"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
