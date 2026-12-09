@@ -30,17 +30,9 @@
 
 ---
 
+> Expo 已封存为 [RAR 历史包](archive/README.md)。下文的旧 Expo 源码路径只指向独立解压目录；已完成条目保留历史语境，当前开发客户端为 Godot。
+
 ## 排队中
-
-### T-062 Expo 网页最高压缩 RAR 归档与 Godot 验证解耦
-
-- 状态：in-progress
-- 目标分支：`inotfrk-Fairy-expo-rar`
-- 优先级：P1
-- 依赖：无
-- 涉及文件：`archive/`、`scripts/build.*`、`.github/workflows/release.yml`、`README*.md`、`AGENTS.md`、`docs/handover.md`
-- 验收：RAR 完整性测试与解压逐文件 SHA-256 比对通过；`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 通过；`game/` 跟踪文件无变化。
-- 说明：将完整 Expo 源码、锁文件、配置、测试及历史说明打成最高压缩级别的单个 RAR；Godot 保持展开开发，默认验证与发布不再依赖 Expo。
 
 > 以下 `T-040` ~ `T-055` 对应 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) 第 5 节的 16 个文件互斥工单（`WP-01` ~ `WP-16`），面向 **AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**，采用 **Godot 4.6-stable + 纯 GDScript**（Windows 本机全量开发与测试 → 任意 Mac 拉仓一键导出 Xcode 工程由团队自签装入 iPad，采用 `mobile` + Metal）。每个任务在实现与实测前均处于 `queued`（未实现、未验证），目标分支按 `AGENTS.md` 2.1 填入本机 `<账号段>-<电脑段>-<后缀>`。
 
@@ -269,6 +261,16 @@
 ---
 
 ## 已完成（近期平台与赛事原型）
+
+### T-062 Expo 网页最高压缩 RAR 归档与 Godot 验证解耦
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-expo-rar`
+- 优先级：P1
+- 依赖：无
+- 涉及文件：`archive/`、`scripts/build.*`、`.github/workflows/release.yml`、`README*.md`、`AGENTS.md`、`docs/handover.md`
+- 验收：RAR 完整性及 66 个解压文件 SHA-256 比对通过，49 个 Expo 文件逐字节相同，解压旧版 75 项离线测试通过；`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 的 Godot 资源导入与 6 个无头脚本通过；`game/` 跟踪文件无变化。
+- 说明：将完整 Expo 源码、锁文件、配置、测试及历史说明打成最高压缩级别的单个 RAR；Godot 保持展开开发，默认验证与发布不再依赖 Expo。
 
 ### T-037 四标签一体化外壳、全模块交互深化与 CI 清理同步（12-02 / 12-03）
 

@@ -1,5 +1,7 @@
 # Godot 4.6 详细工程蓝图：装机小机灵 · PC Coach
 
+> Expo 源码已封存于 [RAR 归档](../archive/README.md)。本文中的旧源码路径是解压后包内的参考路径，Godot 开发与验证不需要恢复 Expo。
+
 > **文档性质**：面向实现阶段的详细工程规格书，当前状态为 **规划中，未实现、未运行、未验证**。文中所有测试命令、验收输出与导出清单均为待执行口径，不得视为「已通过」证据。凡涉及 Windows GPU 视觉、真实 iPad（Metal）导出与触屏实机、DeepSeek 在线请求的结果，在拿到实测证据前一律标注 **未验证**（`PR-09`）。
 >
 > **目标读者**：弱一些的编码模型（如 DeepSeek）与多 agent 并发协作。第 5 节的每个开发工单（`WP-01` ~ `WP-16`）拥有互斥的文件边界、明确的函数签名、边界条件与无头测试验收命令，模型仅凭本文档 + 指定输入文件即可独立交付；需求不明或受阻时按 [../TODO.md](../TODO.md) 协议标 `blocked`，禁止猜测扩范围。
@@ -11,7 +13,7 @@
 >
 > **关联文档与一致性基线**：
 > - 产品规格与功能编号：[PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md)（权威 ID：`PR-01..12`、`UI-01..34`、`HW-B1..B4`、`HW-S1..S6`、`HW-01..07`、`HW-30..32`、`SW-01..06`、`CD-01..08`、`AI-01..11`、`VS-01..10`、`OP-01..12`、交付物 `D1..D6`）
-> - 代码复用审计：[REUSE_AUDIT.md](REUSE_AUDIT.md)（参考分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/` 与[归档 Expo 原型](../archive/pc-coach-mobile/README.md)的纯逻辑规格）
+> - 代码复用审计：[REUSE_AUDIT.md](REUSE_AUDIT.md)（参考分支 `github/lihaoyuan114-FedoraChan-godot` 的 `game/` 与[归档 Expo 原型](../archive/README.md)的纯逻辑规格）
 > - 技术栈决议：`git show github/lihaoyuan114-FedoraChan-godot:docs/tech-stack-godot.md`（只读基线）
 > - 任务队列与协作规则：[../TODO.md](../TODO.md)、[../AGENTS.md](../AGENTS.md)
 
