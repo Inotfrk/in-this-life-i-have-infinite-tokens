@@ -11,7 +11,7 @@
 >   - **3渲2 装机工坊 & AI 教练（`01` 专业进阶）**：
 >     1. **Pro Build & Compatibility Studio**：`ATX` / `mATX` / `ITX` 三尺寸机箱档案、8 类硬件目录、兼容/冲突检测（故意允许选错以观察报错）、硅脂涂抹与风道朝向热力学模型、FPS/瓶颈遥测、POST 开机自检沙盘，以及 **`学习模式 / 练习模式`** 与 **`🚨 实时报错`**（红色报警环 + 静音受控 WebAudio 提示音）。
 >     2. **「三渲二」3D 卡通渲染 + 丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置零加载延迟的 3D 投影 Canvas2D / `react-native-svg` 兜底；支持点击机箱 `0 ↔ π` 平滑 Y 轴翻转露出背面 5 大接线热点，并新增 **`🏷️ 标签` 覆盖层**、**`💥 爆炸图` 分步拆解 + 舞台底部进度条 + `💡 提示` 灯泡**、右侧步骤列表折叠及 **2D 虚拟发明家（`InventorDrawer`）** 概念科普。
->     3. **DeepSeek V4.1 flash AI 教练**：内置错误科普、装机建议、发明家概念延伸与场景问答，带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
+>     3. **双内核 AI 教练（DeepSeek V4.1 flash / OpenAI Codex）**：内置错误科普、装机建议、发明家概念延伸与场景问答；教练弹窗可一键切换 `DeepSeek`（`chat/completions`）与 `Codex`（OpenAI `Responses` 协议），带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
 >   - **软件课程与系统修复模拟（`02` 纯内存沙盒，6 大交互案例）**：案例 A（可视化桌面与回收站还原：快捷方式不等于卸载）、案例 B（可视化主机/电源/U盘状态：开机故障拔除干扰 U 盘重启恢复 + 安全求助出口）、案例 C（模拟 WPS 工具栏与触屏插入条：文档保存与未保存跟踪）、案例 D（Windows / Android / iOS 多系统对照）、案例 E（深浅黑白高对比视觉实验）与案例 F（正版官网 vs 盗版下载站甄别）。
 >   - **伪代码运行工具（`04` 试点语法）**：手写词法/语法/纯 AST 解释器（零 `eval`）、最多 10 个内存虚拟文件（支持无碰撞重命名/删除、脏修改重置确认）、单文件 **`代码未变化`** 提示、**纯 AST Python / JavaScript 转译预览**、触屏符号条、中文/EN 错误定位切换、`Ctrl/Cmd+Enter` 运行 / `Esc` 停止快捷键及防旁路通关门控。
 > - [docs/competition/](docs/competition/PRO_GROUP_PROPOSAL.md)：AIY 27 高中专业组立项方案、路演逐字稿、工序卡、iPad Expo Go 上手指南与独立评审标准。
@@ -42,14 +42,14 @@ bash scripts/build.sh test
 
 `test` 任务会自动运行：
 - `apps/pc-coach-mobile` 全部 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
-- `apps/pc-coach-mobile/tests/*.test.ts`（11 个全离线自动化测试套件）
+- `apps/pc-coach-mobile/tests/*.test.ts`（12 个全离线自动化测试套件）
 - 全仓密钥卫生检查（确认无真实 `sk-` 密钥或未忽略的 `.env` 密钥）
 
 ### 2. iPad Expo Go 真机预览（`apps/pc-coach-mobile`）
 
 ```bash
 cd apps/pc-coach-mobile
-cp .env.example .env.local   # 可选：填入 EXPO_PUBLIC_DEEPSEEK_API_KEY（不填则自动走离线教练兜底）
+cp .env.example .env.local   # 可选：填入 EXPO_PUBLIC_DEEPSEEK_API_KEY 与/或 EXPO_PUBLIC_OPENAI_API_KEY（不填则自动走离线教练兜底）
 npm install
 npm run typecheck
 npx expo start               # 使用 iPad 上的 Expo Go App 扫码预览

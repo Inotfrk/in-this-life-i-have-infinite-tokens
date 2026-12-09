@@ -212,6 +212,7 @@ gh pr merge --merge
 - 格式：`<type>: <一句话说明>`，`type` 取 `feat` / `fix` / `docs` / `chore` / `refactor` / `test`。
 - 正文用中文说明「改了什么、为什么改」，涉及任务时附上 `TODO.md` 的任务 ID。
 - 结尾保留 `Co-authored-by` trailer。
+- 类型选择、完整模板与示例见 [Commit 提交信息规范](docs/COMMIT_CONVENTION.md)。
 
 ## 6. 共享信息
 
