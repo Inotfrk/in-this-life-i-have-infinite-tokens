@@ -111,8 +111,11 @@ func _run_all() -> void:
 	_test_keyboard_and_unicode_compat()
 	_test_cambridge_language_coverage()
 	_test_trace_arrays_and_limits()
+	_test_manual_execution()
 	_test_two_root_vfs()
 	await _test_pseudo_ide_ux()
+	await _test_ide_run_session()
+	await _test_ide_file_transactions()
 	await _test_workspace_shell_integration()
 	_test_static_safety_scan()
 
@@ -447,6 +450,30 @@ OUTPUT x, ",", arr2d[2, 1]
 	_check(r_cancel["status"] == "cancelled", "limits: cancel() returns status == cancelled")
 
 
+func _test_manual_execution() -> void:
+	var interp: PseudoInterpreter = InterpScript.new()
+	interp.start_stepped("DECLARE points : INTEGER\npoints <- 2\nINPUT points\nOUTPUT points")
+	var running := interp.tick_budget(1, false)
+	_check(running["status"] == "running" and running["last_line"] == 1 and not running.has("trace"),
+		"debug: continuous execution offers a light running snapshot")
+
+	var paused := interp.pause()
+	_check(paused["status"] == "paused" and interp.tick_budget(50)["steps_used"] == 1,
+		"debug: a budget tick does not advance a paused program")
+	var assigned := interp.step_once()
+	_check(assigned["status"] == "paused" and assigned["last_line"] == 2 and assigned["variables"].get("points") == 2,
+		"debug: single step executes exactly the next statement and snapshots its value")
+	var waiting := interp.step_once()
+	_check(waiting["status"] == "waiting_input" and waiting["last_line"] == 3,
+		"debug: stepping INPUT requests a value")
+	var given := interp.provide_input("17")
+	_check(given["status"] == "paused" and given["steps_used"] == waiting["steps_used"] and given["output"].is_empty(),
+		"debug: submitting input returns to pause without executing OUTPUT")
+	var finished := interp.step_once()
+	_check(finished["status"] == "success" and finished["last_line"] == 4 and finished["output"] == ["17"],
+		"debug: the final statement finishes without a spare step")
+
+
 # ------------------------------------------------------------------ 5a. Two-Root PseudoVfs
 func _test_two_root_vfs() -> void:
 	var vfs: PseudoVfs = VfsScript.new()
@@ -512,6 +539,15 @@ func _test_two_root_vfs() -> void:
 	var c_solved := vfs.check_lesson_completion(lpath, solved, run_solved)
 	_check(bool(c_solved["completed"]) and bool(c_solved["modified"]),
 		"vfs CD-07: modified task-compliant solution passes")
+	var cosmetic := starter.replace("<-", "←") + "\n// A comment and extra spacing only.\n"
+	_check(not bool(vfs.check_lesson_completion(lpath, cosmetic, fake_ok)["modified"]),
+		"vfs CD-07: comments, spacing and equivalent assignment symbols are not a solution")
+	var wrong_total := solved.replace("bonus <- 20", "bonus <- 120")
+	_check(not bool(vfs.check_lesson_completion(lpath, wrong_total, _run_src(wrong_total))["completed"]),
+		"vfs CD-07: output 195 does not satisfy the required value 95")
+	var imitation := "OUTPUT \"DECLARE Pass Mark: 60\"\nOUTPUT \"Total: 95\""
+	_check(not bool(vfs.check_lesson_completion(lpath, imitation, _run_src(imitation))["completed"]),
+		"vfs CD-07: a required keyword inside a string does not satisfy the exercise")
 
 
 # ------------------------------------------------------------------ 5b. PseudoIde Split Learn/Code & UI UX
@@ -649,6 +685,126 @@ func _test_pseudo_ide_ux() -> void:
 	mock.queue_free()
 	pi.queue_free()
 	await process_frame
+
+
+func _test_ide_run_session() -> void:
+	var pi := PseudoScene.instantiate() as Control
+	root.add_child(pi)
+	pi.call("use_vfs_memory_only", true)
+	var ed := pi.find_child("CodeEditor", true, false) as CodeEdit
+	var step := pi.find_child("StepBtn", true, false) as Button
+	var run := pi.find_child("RunBtn", true, false) as Button
+	var clear := pi.find_child("ClearBtn", true, false) as Button
+	var input := pi.find_child("InputLineEdit", true, false) as LineEdit
+	var prompt := pi.find_child("InputPromptBar", true, false) as Control
+	var interp: PseudoInterpreter = pi.get("_interpreter")
+	_check(step != null, "ui debug: single-step action is present")
+	if step == null:
+		pi.queue_free()
+		await process_frame
+		return
+
+	ed.text = "OUTPUT 2\nOUTPUT 3"
+	step.pressed.emit()
+	_check(interp.get_state()["status"] == "paused" and interp.get_state()["output"] == ["2"],
+		"ui debug: Step starts a run and pauses after its first statement")
+	run.pressed.emit()
+	await _await_ide_idle(pi)
+	_check(interp.get_state()["status"] == "success" and interp.get_state()["output"] == ["2", "3"],
+		"ui debug: the primary action continues the paused run")
+
+	var lesson_path := "02-选择结构/02_selection.lesson"
+	pi.call("open_lesson", lesson_path)
+	ed.text = """DECLARE temp : INTEGER
+INPUT temp
+OUTPUT "Current Temp: ", temp
+IF temp >= 80 THEN
+    OUTPUT "Alert: Overheat"
+ELSE
+    OUTPUT "Status: Normal"
+ENDIF"""
+	run.pressed.emit()
+	await _await_ide_idle(pi)
+	_check(interp.get_state()["status"] == "waiting_input", "ui session: lesson waits for its input")
+	pi.call("open_file", "workspace", "playground.psc")
+	pi.call("clear_output")
+	pi.call("run_code")
+	_check(clear.disabled and prompt.is_visible_in_tree() and interp.get_state()["status"] == "waiting_input",
+		"ui session: switching tabs, Clear, and Run cannot strand or restart a waiting session")
+	input.text_submitted.emit("82")
+	await _await_ide_idle(pi)
+	var completion: Dictionary = pi.call("get_lesson_completion", lesson_path)
+	_check(bool(completion.get("completed", false)) and pi.get("_active_tab_key") == "workspace:playground.psc",
+		"ui session: completion belongs to the original exercise without switching the editor")
+
+	ed.text = "DECLARE divisor : INTEGER\nINPUT divisor\nOUTPUT 42 / divisor"
+	run.pressed.emit()
+	await _await_ide_idle(pi)
+	pi.call("open_file", "workspace", "examples/hello.psc")
+	input.text_submitted.emit("0")
+	await _await_ide_idle(pi)
+	pi.call("jump_to_error")
+	_check(pi.get("_active_tab_key") == "workspace:playground.psc" and ed.get_caret_line() == 2,
+		"ui session: a runtime error locates the file and line that actually ran")
+	ed.text = "OUTPUT 42"
+	pi.call("open_file", "workspace", "examples/hello.psc")
+	pi.call("jump_to_error")
+	_check(pi.get("_active_tab_key") == "workspace:examples/hello.psc",
+		"ui session: stale diagnostics do not navigate to a changed source")
+
+	pi.queue_free()
+	await process_frame
+
+
+func _test_ide_file_transactions() -> void:
+	var pi := PseudoScene.instantiate() as Control
+	root.add_child(pi)
+	pi.call("use_vfs_memory_only", true)
+	var vfs: PseudoVfs = pi.call("get_vfs")
+	vfs.create_file("workspace", "", "transaction.txt", "original")
+	var ed := pi.find_child("CodeEditor", true, false) as CodeEdit
+	var input := pi.find_child("InputLineEdit", true, false) as LineEdit
+	ed.text = """OPENFILE "created.txt" FOR WRITE
+WRITEFILE "created.txt", "new"
+CLOSEFILE "created.txt"
+OPENFILE "transaction.txt" FOR WRITE
+WRITEFILE "transaction.txt", "program"
+CLOSEFILE "transaction.txt"
+DECLARE confirmation : STRING
+INPUT confirmation"""
+	pi.call("run_code")
+	await _await_ide_idle(pi)
+	var interp: PseudoInterpreter = pi.get("_interpreter")
+	_check(interp.get_state()["status"] == "waiting_input"
+		and interp.get_state()["file_writes"] == {"created.txt": "new", "transaction.txt": "program"},
+		"virtual files: interpreter reports exactly the files it wrote")
+	pi.call("stop_code")
+	_check(vfs.export_data_files().get("transaction.txt") == "original" and not vfs.export_data_files().has("created.txt"),
+		"virtual files: stopping does not publish pending writes")
+
+	pi.call("run_code")
+	await _await_ide_idle(pi)
+	input.text_submitted.emit("ok")
+	await _await_ide_idle(pi)
+	var data := vfs.export_data_files()
+	_check(data.get("transaction.txt") == "program" and data.get("created.txt") == "new",
+		"virtual files: normal completion publishes the whole successful write set")
+
+	ed.text = ed.text.replace("\"new\"", "\"revised\"").replace("\"program\"", "\"replacement\"")
+	pi.call("run_code")
+	await _await_ide_idle(pi)
+	pi.call("open_file", "workspace", "transaction.txt")
+	ed.text = "student edit"
+	input.text_submitted.emit("ok")
+	await _await_ide_idle(pi)
+	data = vfs.export_data_files()
+	_check(data.get("created.txt") == "new" and data.get("transaction.txt") == "program" and ed.text == "student edit",
+		"virtual files: a conflicting open draft is preserved and no part of the write set is published")
+
+	pi.queue_free()
+	await process_frame
+	_check(vfs.read_file("workspace", "transaction.txt").get("content") == "student edit",
+		"ui workspace: leaving the editor flushes the retained draft")
 
 
 # ------------------------------------------------------------------ 5c. WorkspaceShell + SafeArea + NarratorLayer cd.*

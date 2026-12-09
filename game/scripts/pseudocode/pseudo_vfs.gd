@@ -4,15 +4,18 @@ extends RefCounted
 ## - "workspace"（我的工作区）：user://pseudocode_workspace/manifest.json，自由建目录与 .psc/.txt 文件
 ## - "learn"（伪代码学习）：合并只读 res://data/pseudocode_lessons.json 与课旁自建 .psc（user://pseudocode_learn_notes/manifest.json）
 
+const Lexer := preload("res://scripts/pseudocode/pseudo_lexer.gd")
+const Interpreter := preload("res://scripts/pseudocode/pseudo_interpreter.gd")
+
 const MAX_FILE_BYTES := 65536
 const MAX_WORKSPACE_FILES := 30
 const MAX_LEARN_USER_FILES_PER_CHAPTER := 10
 const MAX_FOLDER_DEPTH := 6
 
 const WORKSPACE_DIR := "user://pseudocode_workspace"
-const WORKSPACE_MANIFEST_PATH := "user://pseudocode_workspace/manifest.json"
+const WORKSPACE_MANIFEST_PATH := WORKSPACE_DIR + "/manifest.json"
 const LEARN_NOTES_DIR := "user://pseudocode_learn_notes"
-const LEARN_NOTES_MANIFEST_PATH := "user://pseudocode_learn_notes/manifest.json"
+const LEARN_NOTES_MANIFEST_PATH := LEARN_NOTES_DIR + "/manifest.json"
 const LESSONS_DATA_PATH := "res://data/pseudocode_lessons.json"
 
 const DEFAULT_WORKSPACE_FOLDERS: Array[String] = ["examples"]
@@ -29,6 +32,8 @@ var _memory_only: bool = false
 var _loaded: bool = false
 var _mem_workspace_json: String = ""
 var _mem_learn_json: String = ""
+var _manifest_revisions: Dictionary = {}
+var _manifest_errors: Dictionary = {}
 
 var _ws_folders: Array[String] = []
 var _ws_files: Dictionary = {}
@@ -58,30 +63,88 @@ func load_all() -> void:
 	_loaded = true
 
 
-func save_all() -> void:
-	var ws_json := JSON.stringify({
+func _commit_workspace(files: Dictionary, folders: Array[String], result: Dictionary) -> Dictionary:
+	var saved := _store_manifest(WORKSPACE_MANIFEST_PATH, {
 		"schema_version": 1,
-		"folders": _ws_folders,
-		"files": _ws_files,
-	}, "\t")
-	var learn_json := JSON.stringify({
+		"folders": folders,
+		"files": files,
+	})
+	if not bool(saved["ok"]):
+		return saved
+	_ws_files = files
+	_ws_folders = folders
+	return result
+
+
+func _commit_learn_notes(files: Dictionary, result: Dictionary) -> Dictionary:
+	var saved := _store_manifest(LEARN_NOTES_MANIFEST_PATH, {
 		"schema_version": 1,
-		"files": _learn_user_files,
-	}, "\t")
+		"files": files,
+	})
+	if not bool(saved["ok"]):
+		return saved
+	_learn_user_files = files
+	return result
+
+
+func _store_manifest(path: String, document: Dictionary) -> Dictionary:
+	var json := JSON.stringify(document, "\t")
 	if _memory_only:
-		_mem_workspace_json = ws_json
-		_mem_learn_json = learn_json
-		return
-	DirAccess.make_dir_recursive_absolute(WORKSPACE_DIR)
-	var wf := FileAccess.open(WORKSPACE_MANIFEST_PATH, FileAccess.WRITE)
-	if wf != null:
-		wf.store_string(ws_json)
-		wf.close()
-	DirAccess.make_dir_recursive_absolute(LEARN_NOTES_DIR)
-	var lf := FileAccess.open(LEARN_NOTES_MANIFEST_PATH, FileAccess.WRITE)
-	if lf != null:
-		lf.store_string(learn_json)
-		lf.close()
+		if path == WORKSPACE_MANIFEST_PATH:
+			_mem_workspace_json = json
+		else:
+			_mem_learn_json = json
+		return {"ok": true}
+
+	if _manifest_errors.has(path):
+		return _manifest_errors[path]
+	var current := _read_manifest_text(path)
+	if not bool(current["ok"]):
+		return current
+	if current["revision"] != _manifest_revisions.get(path, ""):
+		return _err_op(
+			"文件清单被另一工作区修改；请重新打开工作区后再保存。",
+			"The file list changed in another workspace. Reopen this workspace before saving."
+		)
+
+	var err := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if err != OK:
+		return _manifest_io_error(err)
+
+	# Write beside the destination so a failed write never truncates the saved manifest.
+	var temporary := "%s.%d.%d.tmp" % [path, OS.get_process_id(), get_instance_id()]
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return _manifest_io_error(FileAccess.get_open_error())
+	if not file.store_string(json):
+		err = ERR_FILE_CANT_WRITE
+	else:
+		file.flush()
+		err = file.get_error()
+	file.close()
+	if err == OK:
+		err = DirAccess.rename_absolute(temporary, path)
+	if err != OK:
+		DirAccess.remove_absolute(temporary)
+		return _manifest_io_error(err)
+	_manifest_revisions[path] = json.sha256_text()
+	return {"ok": true}
+
+
+func _read_manifest_text(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": true, "text": "", "revision": ""}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return _manifest_io_error(FileAccess.get_open_error())
+	var raw := file.get_as_text()
+	file.close()
+	return {"ok": true, "text": raw, "revision": raw.sha256_text()}
+
+
+func _manifest_io_error(err: Error) -> Dictionary:
+	var detail := error_string(err)
+	return _err_op("无法读写伪代码文件清单：%s" % detail, "Could not read or save the pseudocode file list: %s" % detail)
 
 
 func get_tree(root_id: String) -> Dictionary:
@@ -197,18 +260,14 @@ func write_file(root_id: String, rel_path: String, content: String) -> Dictionar
 	if root_id == "workspace":
 		if not _ws_files.has(clean_path):
 			return _err_op("工作区文件不存在：%s" % clean_path)
-		_ws_files[clean_path] = content
-		save_all()
-		return {"ok": true, "path": clean_path, "error": ""}
+		return _put_file(root_id, clean_path, content)
 
 	# root_id == "learn"
 	if _learn_lessons_by_path.has(clean_path) or _learn_examples_by_path.has(clean_path):
 		return _err_op("只读课程文档与官方示例不可修改：%s" % clean_path)
 	if not _learn_user_files.has(clean_path):
 		return _err_op("学习练习文件不存在：%s" % clean_path)
-	_learn_user_files[clean_path] = content
-	save_all()
-	return {"ok": true, "path": clean_path, "error": ""}
+	return _put_file(root_id, clean_path, content)
 
 
 func create_file(root_id: String, parent_dir: String, file_name: String, content: String = "") -> Dictionary:
@@ -237,9 +296,7 @@ func create_file(root_id: String, parent_dir: String, file_name: String, content
 			return _err_op("工作区文件数已达上限（%d 个）" % MAX_WORKSPACE_FILES)
 		if _ws_files.has(full_path) or _ws_folders.has(full_path):
 			return _err_op("同名文件或文件夹已存在：%s" % full_path)
-		_ws_files[full_path] = content
-		save_all()
-		return {"ok": true, "path": full_path, "error": ""}
+		return _put_file(root_id, full_path, content)
 
 	# root_id == "learn"
 	if clean_dir == "" or not _learn_chapter_ids.has(clean_dir):
@@ -250,9 +307,7 @@ func create_file(root_id: String, parent_dir: String, file_name: String, content
 		return _err_op("当前章节自建练习文件已达上限（%d 个）" % MAX_LEARN_USER_FILES_PER_CHAPTER)
 	if _learn_lessons_by_path.has(full_path) or _learn_examples_by_path.has(full_path) or _learn_user_files.has(full_path):
 		return _err_op("同名课程或练习文件已存在：%s" % full_path)
-	_learn_user_files[full_path] = content
-	save_all()
-	return {"ok": true, "path": full_path, "error": ""}
+	return _put_file(root_id, full_path, content)
 
 
 func create_folder(root_id: String, parent_dir: String, folder_name: String) -> Dictionary:
@@ -274,10 +329,10 @@ func create_folder(root_id: String, parent_dir: String, folder_name: String) -> 
 		return _err_op("文件夹嵌套深度超过上限（%d 层）" % MAX_FOLDER_DEPTH)
 	if _ws_folders.has(full_path) or _ws_files.has(full_path):
 		return _err_op("同名文件夹或文件已存在：%s" % full_path)
-	_ws_folders.append(full_path)
-	_ws_folders.sort()
-	save_all()
-	return {"ok": true, "path": full_path, "error": ""}
+	var folders := _ws_folders.duplicate()
+	folders.append(full_path)
+	folders.sort()
+	return _commit_workspace(_ws_files, folders, {"ok": true, "path": full_path, "error": ""})
 
 
 func rename_node(root_id: String, rel_path: String, new_name: String) -> Dictionary:
@@ -297,6 +352,7 @@ func rename_node(root_id: String, rel_path: String, new_name: String) -> Diction
 
 	if old_path == new_path:
 		return {"ok": true, "path": new_path, "old_path": old_path, "error": ""}
+	var result := {"ok": true, "path": new_path, "old_path": old_path, "error": ""}
 
 	if root_id == "workspace":
 		if _ws_files.has(old_path):
@@ -304,17 +360,14 @@ func rename_node(root_id: String, rel_path: String, new_name: String) -> Diction
 				return _err_op("工作区文件必须保持 .psc 或 .txt 后缀：%s" % clean_name)
 			if _ws_files.has(new_path) or _ws_folders.has(new_path):
 				return _err_op("目标名称已存在：%s" % new_path)
-			var content: String = String(_ws_files[old_path])
-			_ws_files.erase(old_path)
-			_ws_files[new_path] = content
-			save_all()
-			return {"ok": true, "path": new_path, "old_path": old_path, "error": ""}
+			var files := _ws_files.duplicate()
+			files[new_path] = files[old_path]
+			files.erase(old_path)
+			return _commit_workspace(files, _ws_folders, result)
 		if _ws_folders.has(old_path):
 			if _ws_folders.has(new_path) or _ws_files.has(new_path):
 				return _err_op("目标文件夹或文件已存在：%s" % new_path)
-			_rename_workspace_folder(old_path, new_path)
-			save_all()
-			return {"ok": true, "path": new_path, "old_path": old_path, "error": ""}
+			return _rename_workspace_folder(old_path, new_path, result)
 		return _err_op("工作区节点不存在：%s" % old_path)
 
 	# root_id == "learn"
@@ -326,11 +379,10 @@ func rename_node(root_id: String, rel_path: String, new_name: String) -> Diction
 		return _err_op("学习练习文件必须使用 .psc 后缀（且不可为 .example.psc）")
 	if _learn_lessons_by_path.has(new_path) or _learn_examples_by_path.has(new_path) or _learn_user_files.has(new_path):
 		return _err_op("目标文件名已存在：%s" % new_path)
-	var u_content: String = String(_learn_user_files[old_path])
-	_learn_user_files.erase(old_path)
-	_learn_user_files[new_path] = u_content
-	save_all()
-	return {"ok": true, "path": new_path, "old_path": old_path, "error": ""}
+	var files := _learn_user_files.duplicate()
+	files[new_path] = files[old_path]
+	files.erase(old_path)
+	return _commit_learn_notes(files, result)
 
 
 func delete_node(root_id: String, rel_path: String) -> Dictionary:
@@ -341,16 +393,15 @@ func delete_node(root_id: String, rel_path: String) -> Dictionary:
 	if not bool(pcheck["ok"]):
 		return _err_op(String(pcheck["error"]))
 	var clean_path: String = String(pcheck["path"])
+	var result := {"ok": true, "path": clean_path, "error": ""}
 
 	if root_id == "workspace":
 		if _ws_files.has(clean_path):
-			_ws_files.erase(clean_path)
-			save_all()
-			return {"ok": true, "path": clean_path, "error": ""}
+			var files := _ws_files.duplicate()
+			files.erase(clean_path)
+			return _commit_workspace(files, _ws_folders, result)
 		if _ws_folders.has(clean_path):
-			_delete_workspace_folder(clean_path)
-			save_all()
-			return {"ok": true, "path": clean_path, "error": ""}
+			return _delete_workspace_folder(clean_path, result)
 		return _err_op("工作区节点不存在：%s" % clean_path)
 
 	# root_id == "learn"
@@ -358,9 +409,9 @@ func delete_node(root_id: String, rel_path: String) -> Dictionary:
 		return _err_op("只读章节、课程文档与官方示例不可删除：%s" % clean_path)
 	if not _learn_user_files.has(clean_path):
 		return _err_op("学习练习文件不存在：%s" % clean_path)
-	_learn_user_files.erase(clean_path)
-	save_all()
-	return {"ok": true, "path": clean_path, "error": ""}
+	var files := _learn_user_files.duplicate()
+	files.erase(clean_path)
+	return _commit_learn_notes(files, result)
 
 
 func get_lesson(lesson_path: String) -> Dictionary:
@@ -404,8 +455,9 @@ func ensure_companion_file(lesson_path: String) -> Dictionary:
 				"default_source_hash": default_hash,
 				"error": "当前章节自建练习文件已达上限（%d 个）" % MAX_LEARN_USER_FILES_PER_CHAPTER,
 			}
-		_learn_user_files[companion_path] = starter_code
-		save_all()
+		var saved := _put_file("learn", companion_path, starter_code)
+		if not bool(saved["ok"]):
+			return saved
 
 	return {
 		"ok": true,
@@ -444,8 +496,9 @@ func reset_companion_file(lesson_path: String) -> Dictionary:
 			"default_source_hash": default_hash,
 			"error": "当前章节自建练习文件已达上限（%d 个）" % MAX_LEARN_USER_FILES_PER_CHAPTER,
 		}
-	_learn_user_files[companion_path] = starter_code
-	save_all()
+	var saved := _put_file("learn", companion_path, starter_code)
+	if not bool(saved["ok"]):
+		return saved
 	return {
 		"ok": true,
 		"root": "learn",
@@ -456,10 +509,11 @@ func reset_companion_file(lesson_path: String) -> Dictionary:
 	}
 
 
-func reset_workspace() -> void:
+func reset_workspace() -> Dictionary:
 	_ensure_loaded()
-	_reset_workspace_memory()
-	save_all()
+	return _commit_workspace(DEFAULT_WORKSPACE_FILES.duplicate(), DEFAULT_WORKSPACE_FOLDERS.duplicate(), {
+		"ok": true, "error": "",
+	})
 
 
 func export_data_files() -> Dictionary:
@@ -472,27 +526,43 @@ func export_data_files() -> Dictionary:
 	return out
 
 
-func import_data_files(files_map: Dictionary) -> void:
+func commit_run_data_files(baseline: Dictionary, file_writes: Dictionary, pending_paths: Array[String] = []) -> Dictionary:
 	_ensure_loaded()
-	var changed := false
-	for raw_key in files_map.keys():
-		var pcheck: Dictionary = _sanitize_rel_path(String(raw_key), false)
+	var changed: Array[String] = []
+	if file_writes.is_empty():
+		return {"ok": true, "changed": changed, "error": ""}
+	var files := _ws_files.duplicate()
+	for raw_key in file_writes:
+		var raw_path := String(raw_key)
+		var pcheck: Dictionary = _sanitize_rel_path(raw_path, false)
 		if not bool(pcheck["ok"]):
-			continue
-		var clean_path: String = String(pcheck["path"])
-		if not clean_path.ends_with(".txt"):
-			continue
-		var content: String = String(files_map[raw_key])
+			return _err_op(String(pcheck["error"]), "The program wrote an invalid virtual file path.")
+		# The interpreter resolves filenames literally, so do not normalize aliases on save.
+		if raw_path != pcheck["path"] or not raw_path.ends_with(".txt"):
+			return _err_op("程序只能写入有效的 .txt 路径：%s" % raw_path, "Programs can only write valid .txt paths: %s" % raw_path)
+		var content := String(file_writes[raw_key])
 		if content.to_utf8_buffer().size() > MAX_FILE_BYTES:
+			return _err_op("虚拟文件超过 %d 字节：%s" % [MAX_FILE_BYTES, raw_path], "Virtual file exceeds %d bytes: %s" % [MAX_FILE_BYTES, raw_path])
+		if pending_paths.has(raw_path):
+			return _err_op("虚拟文件有未保存的编辑：%s" % raw_path, "This virtual file has unsaved edits: %s" % raw_path)
+		var exists := _ws_files.has(raw_path)
+		if exists and _ws_files[raw_path] == content:
 			continue
-		if not _ws_files.has(clean_path):
-			if _ws_files.size() >= MAX_WORKSPACE_FILES:
-				continue
-			_ensure_workspace_parent_folders(clean_path.get_base_dir())
-		_ws_files[clean_path] = content
-		changed = true
-	if changed:
-		save_all()
+		if exists != baseline.has(raw_path) or (exists and _ws_files[raw_path] != baseline[raw_path]):
+			return _err_op("虚拟文件在运行期间已更改：%s" % raw_path, "This virtual file changed while the program was running: %s" % raw_path)
+		if _ws_folders.has(raw_path):
+			return _err_op("虚拟文件与文件夹同名：%s" % raw_path, "A folder already has this virtual file's name: %s" % raw_path)
+		var parent := raw_path.get_base_dir()
+		if parent != "" and not _ws_folders.has(parent):
+			return _err_op("虚拟文件的父目录不存在：%s" % parent, "The virtual file's parent folder does not exist: %s" % parent)
+		if not exists and files.size() >= MAX_WORKSPACE_FILES:
+			return _err_op("工作区文件数已达上限（%d 个）" % MAX_WORKSPACE_FILES, "The workspace already holds %d files." % MAX_WORKSPACE_FILES)
+		files[raw_path] = content
+		changed.append(raw_path)
+	var result := {"ok": true, "changed": changed, "error": ""}
+	if changed.is_empty():
+		return result
+	return _commit_workspace(files, _ws_folders, result)
 
 
 func get_reference_cards(syllabus: String) -> Array[Dictionary]:
@@ -515,15 +585,19 @@ func check_lesson_completion(lesson_path: String, current_source: String, run_re
 		reasons.append(String(lesson.get("error", "课程不存在")))
 		return {"completed": false, "modified": false, "reasons": reasons}
 
-	var starter_code: String = String(lesson.get("starter_code", ""))
-	var default_hash: String = starter_code.sha256_text()
-	var trimmed: String = current_source.strip_edges()
-	var modified: bool = (trimmed != "") and (current_source.sha256_text() != default_hash)
+	var source_lex := Lexer.tokenize(current_source)
+	var source_tokens: Array[Dictionary] = source_lex["tokens"]
+	var source_signature := _lesson_token_signature(source_tokens)
+	var starter_lex := Lexer.tokenize(String(lesson.get("starter_code", "")))
+	var valid_source := bool(source_lex["ok"])
+	var modified := valid_source and not source_signature.is_empty() and source_signature != _lesson_token_signature(starter_lex["tokens"])
 
-	if trimmed == "":
+	if not valid_source:
+		reasons.append("请先修正练习代码中的语法标记错误")
+	elif source_signature.is_empty():
 		reasons.append("代码为空，请先编写或修改本课练习代码")
 	elif not modified:
-		reasons.append("代码尚未修改：请按任务提示修改默认模板后再运行（不可直接跳过）")
+		reasons.append("代码尚未实际修改：仅更改注释、空白或赋值符号不会完成练习")
 
 	var status: String = String(run_result.get("status", ""))
 	if status != "success":
@@ -543,9 +617,14 @@ func check_lesson_completion(lesson_path: String, current_source: String, run_re
 
 	var contains_raw: Variant = assertions.get("contains_lines", [])
 	if contains_raw is Array:
+		var numeric_fragments := _output_number_fragments(joined_output)
 		for needle_v in (contains_raw as Array):
 			var needle: String = String(needle_v)
-			if needle != "" and joined_output.find(needle) == -1:
+			if needle.is_empty():
+				continue
+			var is_number := needle.is_valid_int() or needle.is_valid_float()
+			var found := numeric_fragments.has(needle.trim_prefix("+")) if is_number else joined_output.contains(needle)
+			if not found:
 				reasons.append("输出未包含要求的内容：%s" % needle)
 
 	var exact_raw: Variant = assertions.get("exact_lines", [])
@@ -560,22 +639,17 @@ func check_lesson_completion(lesson_path: String, current_source: String, run_re
 
 	var req_kw_raw: Variant = assertions.get("required_keywords", [])
 	if req_kw_raw is Array:
-		var upper_src: String = current_source.to_upper()
+		var terms := _lesson_language_terms(source_tokens)
 		for kw_v in (req_kw_raw as Array):
 			var kw: String = String(kw_v).to_upper()
-			if kw != "" and upper_src.find(kw) == -1:
+			if kw != "" and not terms.has(kw):
 				reasons.append("代码未使用本课要求的关键字：%s" % kw)
 
 	var req_vfs_file: String = String(assertions.get("requires_vfs_file", ""))
 	if req_vfs_file != "":
-		var vfs_raw: Variant = run_result.get("vfs_files", {})
-		var vfs_ok := false
-		if vfs_raw is Dictionary:
-			var vfs_dict: Dictionary = vfs_raw as Dictionary
-			if vfs_dict.has(req_vfs_file) and String(vfs_dict[req_vfs_file]).strip_edges() != "":
-				vfs_ok = true
-		if not vfs_ok:
-			reasons.append("虚拟文件 %s 尚未写入非空内容" % req_vfs_file)
+		var writes: Variant = run_result.get("file_writes", {})
+		if not (writes is Dictionary) or String(writes.get(req_vfs_file, "")).strip_edges().is_empty():
+			reasons.append("本次运行未向虚拟文件 %s 写入非空内容" % req_vfs_file)
 
 	var completed: bool = modified and (status == "success") and reasons.is_empty()
 	return {
@@ -585,10 +659,61 @@ func check_lesson_completion(lesson_path: String, current_source: String, run_re
 	}
 
 
+static func _lesson_token_signature(tokens: Array[Dictionary]) -> Array:
+	var signature: Array = []
+	for token in tokens:
+		var kind: String = token["type"]
+		if kind not in ["NEWLINE", "EOF"]:
+			var value: Variant = "<-" if kind == "ASSIGN" else token["value"]
+			signature.append([kind, value])
+	return signature
+
+
+static func _lesson_language_terms(tokens: Array[Dictionary]) -> Dictionary:
+	var terms: Dictionary = {}
+	for i in tokens.size():
+		var token: Dictionary = tokens[i]
+		var kind: String = token["type"]
+		if kind == "KEYWORD":
+			terms[token["value"]] = true
+			continue
+		if kind != "IDENT" or not Interpreter._BUILTINS.has(token["value"]):
+			continue
+		if i + 1 == tokens.size() or tokens[i + 1]["type"] != "LPAREN":
+			continue
+		if i > 0 and tokens[i - 1]["type"] == "KEYWORD" and tokens[i - 1]["value"] in ["FUNCTION", "PROCEDURE", "CALL"]:
+			continue
+		terms[token["value"]] = true
+	return terms
+
+
+static func _output_number_fragments(output: String) -> Dictionary:
+	var numbers: Dictionary = {}
+	var regex := RegEx.new()
+	# A caption may surround a number, but a larger number, decimal, exponent,
+	# or ASCII identifier must not satisfy an assertion with a substring.
+	regex.compile("(?<![A-Za-z0-9_.+-])[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![A-Za-z0-9_]|\\.[0-9])")
+	for hit in regex.search_all(output):
+		numbers[hit.get_string().trim_prefix("+")] = true
+	return numbers
+
+
 # ------------------------------------------------------------------ private helpers
 func _ensure_loaded() -> void:
 	if not _loaded:
 		load_all()
+
+
+func _put_file(root_id: String, path: String, content: String) -> Dictionary:
+	var current := _ws_files if root_id == "workspace" else _learn_user_files
+	var result := {"ok": true, "path": path, "error": ""}
+	if current.has(path) and current[path] == content:
+		return result
+	var files := current.duplicate()
+	files[path] = content
+	if root_id == "workspace":
+		return _commit_workspace(files, _ws_folders, result)
+	return _commit_learn_notes(files, result)
 
 
 func _reset_workspace_memory() -> void:
@@ -660,26 +785,49 @@ func _load_builtin_lessons() -> void:
 		_reference_cards = (raw_cards as Dictionary).duplicate(true)
 
 
-func _load_workspace_manifest() -> void:
-	var raw_text: String = ""
+func _load_manifest(path: String, memory_text: String) -> Variant:
+	var raw := memory_text
 	if _memory_only:
-		raw_text = _mem_workspace_json
-	elif FileAccess.file_exists(WORKSPACE_MANIFEST_PATH):
-		var f := FileAccess.open(WORKSPACE_MANIFEST_PATH, FileAccess.READ)
-		if f != null:
-			raw_text = f.get_as_text()
-			f.close()
+		if raw == "":
+			return {}
+	else:
+		_manifest_errors.erase(path)
+		var snapshot := _read_manifest_text(path)
+		if not bool(snapshot["ok"]):
+			_manifest_errors[path] = snapshot
+			return null
+		var revision := String(snapshot["revision"])
+		_manifest_revisions[path] = revision
+		if revision == "":
+			return {}
+		raw = String(snapshot["text"])
 
-	if raw_text == "":
+	var json := JSON.new()
+	if json.parse(raw) == OK and json.data is Dictionary:
+		var parsed: Dictionary = json.data
+		var supported: bool = parsed.get("schema_version", 1) == 1
+		var valid_folders := path != WORKSPACE_MANIFEST_PATH or parsed.get("folders", []) is Array
+		if supported and valid_folders and parsed.get("files") is Dictionary:
+			return parsed
+	if not _memory_only:
+		# Keep a damaged or unsupported manifest on disk for recovery, rather than
+		# replacing it with defaults on the next edit.
+		_manifest_errors[path] = _err_op(
+			"文件清单损坏或版本不受支持，原始数据已保留，未保存任何改动。",
+			"The file list is damaged or unsupported. The original remains on disk; changes were not saved."
+		)
+	return null
+
+
+func _load_workspace_manifest() -> void:
+	var manifest: Variant = _load_manifest(WORKSPACE_MANIFEST_PATH, _mem_workspace_json)
+	if not (manifest is Dictionary):
+		return
+	var doc: Dictionary = manifest
+	if doc.is_empty():
 		_reset_workspace_memory()
 		return
 
-	var parsed: Variant = JSON.parse_string(raw_text)
-	if not (parsed is Dictionary):
-		_reset_workspace_memory()
-		return
-
-	var doc: Dictionary = parsed as Dictionary
 	var new_folders: Array[String] = []
 	var raw_folders: Variant = doc.get("folders", [])
 	if raw_folders is Array:
@@ -717,22 +865,11 @@ func _load_workspace_manifest() -> void:
 
 
 func _load_learn_notes_manifest() -> void:
+	var manifest: Variant = _load_manifest(LEARN_NOTES_MANIFEST_PATH, _mem_learn_json)
+	if not (manifest is Dictionary):
+		return
 	_learn_user_files = {}
-	var raw_text: String = ""
-	if _memory_only:
-		raw_text = _mem_learn_json
-	elif FileAccess.file_exists(LEARN_NOTES_MANIFEST_PATH):
-		var f := FileAccess.open(LEARN_NOTES_MANIFEST_PATH, FileAccess.READ)
-		if f != null:
-			raw_text = f.get_as_text()
-			f.close()
-
-	if raw_text == "":
-		return
-	var parsed: Variant = JSON.parse_string(raw_text)
-	if not (parsed is Dictionary):
-		return
-	var doc: Dictionary = parsed as Dictionary
+	var doc: Dictionary = manifest
 	var raw_files: Variant = doc.get("files", {})
 	if not (raw_files is Dictionary):
 		return
@@ -951,14 +1088,7 @@ func _add_folder_chain(folders: Array[String], dir_path: String) -> void:
 			folders.append(acc)
 
 
-func _ensure_workspace_parent_folders(dir_path: String) -> void:
-	if dir_path == "":
-		return
-	_add_folder_chain(_ws_folders, dir_path)
-	_ws_folders.sort()
-
-
-func _rename_workspace_folder(old_prefix: String, new_prefix: String) -> void:
+func _rename_workspace_folder(old_prefix: String, new_prefix: String, result: Dictionary) -> Dictionary:
 	var updated_folders: Array[String] = []
 	for fp in _ws_folders:
 		if fp == old_prefix:
@@ -968,7 +1098,6 @@ func _rename_workspace_folder(old_prefix: String, new_prefix: String) -> void:
 		else:
 			updated_folders.append(fp)
 	updated_folders.sort()
-	_ws_folders = updated_folders
 
 	var updated_files: Dictionary = {}
 	for fk in _ws_files.keys():
@@ -978,22 +1107,21 @@ func _rename_workspace_folder(old_prefix: String, new_prefix: String) -> void:
 			updated_files[np] = _ws_files[fk]
 		else:
 			updated_files[fpath] = _ws_files[fk]
-	_ws_files = updated_files
+	return _commit_workspace(updated_files, updated_folders, result)
 
 
-func _delete_workspace_folder(prefix: String) -> void:
+func _delete_workspace_folder(prefix: String, result: Dictionary) -> Dictionary:
 	var kept_folders: Array[String] = []
 	for fp in _ws_folders:
 		if fp != prefix and not fp.begins_with(prefix + "/"):
 			kept_folders.append(fp)
-	_ws_folders = kept_folders
 
 	var kept_files: Dictionary = {}
 	for fk in _ws_files.keys():
 		var fpath: String = String(fk)
 		if not fpath.begins_with(prefix + "/"):
 			kept_files[fpath] = _ws_files[fk]
-	_ws_files = kept_files
+	return _commit_workspace(kept_files, kept_folders, result)
 
 
 func _format_lesson_preview(lesson: Dictionary) -> String:
@@ -1017,9 +1145,12 @@ func _err_read(msg: String) -> Dictionary:
 	}
 
 
-func _err_op(msg: String) -> Dictionary:
-	return {
+func _err_op(msg: String, msg_en: String = "") -> Dictionary:
+	var result := {
 		"ok": false,
 		"path": "",
 		"error": msg,
 	}
+	if msg_en != "":
+		result["error_en"] = msg_en
+	return result
