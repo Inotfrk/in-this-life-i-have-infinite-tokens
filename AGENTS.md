@@ -38,7 +38,7 @@
   `qwerty6543210-*`，全仓库只保留这一种写法。
 - 同一台电脑上的其它分支都是基础分支的子分支：`<账号段>-<电脑段>-ui`、`<账号段>-<电脑段>-test`。
 - **归属规则**：分支归它的账号段所有。每个账号**只能推送 `<自己的账号段>-*` 的分支**，
-  不得推送、改写、删除别人的分支；需要动别人的分支时只能发起合并请求，由对方账号处理。
+  不得直接推送、改写、删除别人的分支；需要动别人的分支时只能发起合并请求，由对方账号或第 2.5.1 节列明的豁免账号合并。
 
 电脑段只用来区分「同一个人用的不同机器」，不参与权限判断；换机器就换一段，
 不需要任何人登记或审批。
@@ -134,8 +134,11 @@ GitHub 侧已经把这些规则落成机器的检查，agent 只读不绕。配�
 | `main-pr-only` | `master` | `pull_request` + `non_fast_forward` + `deletion` | 只能通过 PR 合并；禁止强推、禁止删除 |
 | `develop-pr-only` | `develop` | `pull_request` + `non_fast_forward` + `deletion` | 只能通过 PR 合并；禁止强推、禁止删除 |
 | `no-unowned-branches` | 除以下之外的所有分支 | `creation` | 只能新建 `master`、`develop`、`release/*`、`archive/*`、`<账号段>-*` 这几种名字，杜绝乱命名 |
-| `<账号段>-owner-only` | `<账号段>-*` | `creation` + `update` + `deletion` | 只有该账号段本人能建、能推、能删这条前缀的分支 |
+| `<账号段>-owner-only` | `<账号段>-*` | `creation` + `update` + `deletion` | 只有该账号段本人能直接建、推、删这条前缀的分支 |
 | `archive-owner-only` | `archive/*` | `creation` + `update` + `deletion` + `non_fast_forward` | 每周存档分支，所有人可读，只有拥有者能建、能推、能删（见第 9 节） |
+
+`lihaoyuan114-owner-only` 额外允许 `Inotfrk` **仅通过 PR** 合并到 `lihaoyuan114-*`；
+不允许 `Inotfrk` 直接新建、推送、强推或删除这些分支。其他账号段及主线规则不变。
 
 PR 规则设的是 `required_approving_review_count = 0`：**不需要人工批准**，但必须走 PR 这个入口，
 所以合并记录、CI 结果都留在 PR 页面上；`require_extra_approval_for_unattributed_changes` 关掉了，
