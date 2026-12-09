@@ -1,5 +1,7 @@
 # AIY 27 高中专业组独立评审与质量门禁记录（Evaluation Rubric — Gate 2）
 
+> 历史 Expo 参考材料：源码及本文原始快照已收进 [RAR 归档](../../archive/README.md)。旧源码路径与 Expo 命令仅适用于独立解压目录；当前客户端为 [Godot](../../game/project.godot)，本文保留供赛事内容迁移，不作为当前运行或验证入口。
+
 > **评审对象**：`archive/pc-coach-mobile` 及仓库工程治理产出
 > **评审基线**：Node.js `v24.22.3`、Expo SDK 52 / React Native `0.76.5`（含 `npm install` + 全量 `tsc --noEmit` + `expo config --type public` + 11 个测试套件校验）
 > **评审结论**：**R1–R6 全部 PASS**，精确自动化测试通过数由 `GATE_RESULT.md` 与 `scripts\build.ps1 -Task test` / `bash scripts/build.sh test` 实测输出记录；物理 iPad Expo Go 真机扫码与在线 DeepSeek HTTP API 调用诚实标注为 **「待真机扫码实测 / 未验证」**。

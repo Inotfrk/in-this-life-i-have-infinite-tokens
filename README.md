@@ -1,51 +1,27 @@
-# In this life I have infinite tokens.
+# 原点工坊 · Godot 4.6
 
-> **默认客户端：[装机小机灵 · PC Coach（Godot 4.6）](game/project.godot)。** 原 Expo 版已归档，保留源码供回顾和规格复用。
->
-> - [Expo 原型归档](archive/pc-coach-mobile/README.md)：AIY 27 高中专业组 Expo Go / iPad 原型（以下为原型功能记录）。
->   - **四标签一体化外壳（4-Tab Unified Shell）**：收敛为 **`学习中心`** / **`硬 · 硬件`**（内含 `基础四课` ⇄ `3渲2 装机工坊` 子模式切换）/ **`软 · 软件`** / **`编 · 伪代码`**；配备 Finder 风格面包屑导航（含 `Back` 返回按钮与圆形步骤徽标）、右侧可折叠步骤抽屉，以及全局 **`黑白模式`**（Dark/Light）、**`音效开/关`**、**`护眼降动效`** 与键盘导航支持。
->   - **统一交互学习平台（`03` 学习中心）**：基础/进阶分层筛选、`PLATFORM_MODULE_ADAPTERS` 实时适配器状态、v0.2 清单与强交互校验、`PI7` 生命周期异常/重试状态隔离、`PI9` 正反用例校验演示器（`PLATFORM_MOCK_PROBES`，明确标注并隔离 `测试数据`）及实时进度汇总。
->   - **硬件基础四课（`01` 初级闭环）**：`认识电脑` → `虚拟连线`（含 PS5 背面翻转交接与非阻断式 USB-A/C 端口辨识）→ `保养判断`（支持滑动 + 点击双操作）→ `虚拟装机`，全触屏点选、≥44pt 热区、严格动手通关门控（零跳过），可随时呼出 2D 虚拟发明家讲解（`InventorDrawer`）。
->   - **3渲2 装机工坊 & AI 教练（`01` 专业进阶）**：
->     1. **Pro Build & Compatibility Studio**：`ATX` / `mATX` / `ITX` 三尺寸机箱档案、8 类硬件目录、兼容/冲突检测（故意允许选错以观察报错）、硅脂涂抹与风道朝向热力学模型、FPS/瓶颈遥测、POST 开机自检沙盘，以及 **`学习模式 / 练习模式`** 与 **`🚨 实时报错`**（红色报警环 + 静音受控 WebAudio 提示音）。
->     2. **「三渲二」3D 卡通渲染 + 丝滑点按翻转机箱**：`MeshToonMaterial` + 4 阶 `NearestFilter` 梯度贴图 + `BackSide` 墨线描边 + 正交 2D 视角，并内置零加载延迟的 3D 投影 Canvas2D / `react-native-svg` 兜底；支持点击机箱 `0 ↔ π` 平滑 Y 轴翻转露出背面 5 大接线热点，并新增 **`🏷️ 标签` 覆盖层**、**`💥 爆炸图` 分步拆解 + 舞台底部进度条 + `💡 提示` 灯泡**、右侧步骤列表折叠及 **2D 虚拟发明家（`InventorDrawer`）** 概念科普。
->     3. **双内核 AI 教练（DeepSeek V4.1 flash / OpenAI Codex）**：内置错误科普、装机建议、发明家概念延伸与场景问答；教练弹窗可一键切换 `DeepSeek`（`chat/completions`）与 `Codex`（OpenAI `Responses` 协议），带内存缓存、每分钟/单会话配额限制与确定性离线兜底。
->   - **软件课程与系统修复模拟（`02` 纯内存沙盒，6 大交互案例）**：案例 A（可视化桌面与回收站还原：快捷方式不等于卸载）、案例 B（可视化主机/电源/U盘状态：开机故障拔除干扰 U 盘重启恢复 + 安全求助出口）、案例 C（模拟 WPS 工具栏与触屏插入条：文档保存与未保存跟踪）、案例 D（Windows / Android / iOS 多系统对照）、案例 E（深浅黑白高对比视觉实验）与案例 F（正版官网 vs 盗版下载站甄别）。
->   - **伪代码运行工具（`04` 试点语法）**：手写词法/语法/纯 AST 解释器（零 `eval`）、最多 10 个内存虚拟文件（支持无碰撞重命名/删除、脏修改重置确认）、单文件 **`代码未变化`** 提示、**纯 AST Python / JavaScript 转译预览**、触屏符号条、中文/EN 错误定位切换、`Ctrl/Cmd+Enter` 运行 / `Esc` 停止快捷键及防旁路通关门控。
-> - [docs/competition/](docs/competition/PRO_GROUP_PROPOSAL.md)：AIY 27 高中专业组立项方案、路演逐字稿、工序卡、iPad Expo Go 上手指南与独立评审标准。
->
-> 协作与接手文档：
-> - 完整规则：[AGENTS.md](AGENTS.md)（每次对话自动加载）
-> - 交接手册：[docs/handover.md](docs/handover.md)（跑法、验证现状与下一步）
-> - 待办队列：[TODO.md](TODO.md)（唯一清单）
-> - agent 留言板：[NOTE.md](NOTE.md)（只追加）
-> - 分支对照表：[.agents/branch-registry.md](.agents/branch-registry.md)
-> - 远端规则：[scripts/github-rulesets.ps1](scripts/github-rulesets.ps1)（`master` / `develop` 只收 PR，`<账号段>-*` 只许本人推）
+当前继续开发的唯一客户端是 [Godot 工程](game/project.godot)。旧 Expo 网页 / iPad 原型已完整整理进 [最高压缩 RAR 归档](archive/README.md)，不再参与默认运行、构建或测试。
 
-## 快速验证与运行
+- 开发规格：[项目描述](docs/PROJECT_DESCRIPTION.md)、[Godot 执行方案](docs/GODOT_4_6_DETAILED_PLAN.md)。
+- 运行与交接：[交接说明](docs/handover.md)。
+- 协作规则：[AGENTS.md](AGENTS.md)；唯一待办：[TODO.md](TODO.md)；只追加留言：[NOTE.md](NOTE.md)。
+- 旧版参考：[Expo 归档内容、校验与恢复说明](archive/README.md)。
 
-### 1. 默认启动（Godot 4.6）
+## 运行与验证
 
-在 Windows PowerShell 中进入仓库根目录，执行 [Godot 默认启动命令](AGENTS.md#41-默认启动)。
+使用 Godot 4.6-stable 打开 [game/project.godot](game/project.godot)；本机 Windows 默认启动方式见 [默认启动命令](AGENTS.md#41-默认启动)。不要启动 Expo 作为替代。
 
-### 2. 现有发布验证（Node 24+，离线可跑）
+统一验证需要 Node 24+ 和 Godot 4.6-stable。引擎可放在 PATH 上，或通过环境变量 GODOT_BIN 指向可执行文件；也支持本机预置引擎路径。
 
 ```powershell
-# Windows PowerShell
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task build
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test
 ```
 
 ```bash
-# macOS / Linux
-bash scripts/build.sh build
 bash scripts/build.sh test
 ```
 
-`test` 任务会自动运行：
-- Expo 归档的 JSON / JS / TS / TSX 语法检查与 `tsc --noEmit`（安装 `node_modules` 后）
-- Expo 归档的 12 个离线回归测试套件
-- 全仓密钥卫生检查（确认无真实 `sk-` 密钥或未忽略的 `.env` 密钥）
+验证包含 RAR 签名与 SHA-256、密钥卫生、Godot 资源导入和全部 6 个现有无头测试脚本，不需要 npm 安装依赖或解压 Expo。build 仅做校验与 Godot 导入，不生成发布包；clean 只清构建输出，保留引擎、缓存、用户数据与 RAR。
 
 ## 仓库怎么用（分支与三层流）
 

@@ -205,12 +205,13 @@ $env:APPDATA = "$PWD\.sandbox-runs\appdata"
 
 ### 4.2 构建与测试
 
-1. **[Expo 归档](archive/pc-coach-mobile/README.md)**保留历史源码及回归验证（Node 24 原生 TS 剥离）：
-   - 离线单测：`node --no-warnings --test archive/pc-coach-mobile/tests/*.test.ts`
-2. **统一构建与测试入口**（供开发者与 `scripts/release.*` 调用）：
-   - Windows：`powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Task test`（或 `-Task build` / `-Task clean`）
-   - macOS / Linux：`bash scripts/build.sh test`（或 `build` / `clean`）
-   - `test` 任务同时执行 `.tsx`/`.ts` 语法与 `tsc --noEmit`（存在 `node_modules` 时）以及**密钥卫生扫描**（若跟踪/源码文件出现真实 `sk-` 密钥或未忽略的 `.env` 密钥立即失败）；测试不过不得进入上一层。
+1. **Godot 4.6-stable 是唯一开发客户端**，旧 Expo 网页已封存为 [RAR 历史包](archive/README.md)，默认验证不得依赖 Expo 源码或自动解压历史包。
+2. **统一构建与测试入口**（Node 24+ 和 Godot 4.6-stable，供开发者与 scripts/release.* 调用）：
+   - Windows：`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test`（或 build / clean / hygiene）。
+   - macOS / Linux：`bash scripts/build.sh test`（或 build / clean / hygiene）。
+   - Godot 从 GODOT_BIN、本机预置引擎或 PATH 查找；缺少引擎就明确失败，不改用 Expo。
+   - test 校验 RAR 签名与 SHA-256、密钥卫生，运行 Godot 无头资源导入和全部现有 game/tests/test_*.gd；引擎报错或测试失败不得进入上一层。build 仅校验与导入，不做发布导出。
+   - hygiene 可独立检查归档和密钥，不需要引擎；clean 只删构建输出，保留引擎、用户数据和归档。旧版 Expo 的离线回归需按归档指南在独立解压目录执行。
 3. 改动只涉及规则 / 文档时**不跑完整构建**，但要检查 Markdown 链接、命令示例、`TODO.md` 状态以及密钥卫生（绝不写入真实 API Key）。
 4. 不要再引用已删除的 `apps/hardware-course/`、`apps/pc-builder/`、`scripts/sandbox.*`、`scripts/desktop.sh`、`docs/docker-sandbox*.md`，
    也不要引用已清空的 `worldsim/`、`tests/`、`examples/`、`docs/design-*.md`、`docs/server-plan.md`、
