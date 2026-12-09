@@ -22,6 +22,7 @@ const LESSON_ID := "cd-pseudo-run"
 const DEFAULT_WORKSPACE_FILE := "playground.psc"
 const DEFAULT_LESSON_PATH := "01-基础与变量/01_variables.lesson"
 const STEP_BUDGET_PER_FRAME := 250
+const AUTOSAVE_DELAY := 0.8
 
 const KEYWORDS_COMMON := [
 	"DECLARE", "CONSTANT", "ARRAY", "OF", "INPUT", "OUTPUT",
@@ -99,18 +100,29 @@ var _selected_node_meta: Dictionary = {}
 var _expanded_tree_keys: Dictionary = {"workspace:": true, "learn:": true}
 var _pending_inline_op: String = ""  # "new_ws_file", "new_ws_folder", "new_learn_psc", "rename"
 
-var _running: bool = false
-var _waiting_input: bool = false
+var _run_status := "idle"
+var _running: bool:
+	get: return _run_status == "running"
+var _run_source: Dictionary = {}
+var _run_data_baseline: Dictionary = {}
+var _last_run_line := 0
+var _last_run_steps := 0
+var _shown_output_count := 0
+var _marked_line := -1
 var _error_line: int = -1
 var _error_col: int = 1
 var _has_ran_ok: bool = false
 var _last_problems: Array = []
 var _last_trace: Array = []
+var _last_variables: Dictionary = {}
 var _last_arrays: Dictionary = {}
 var _selected_data_file: String = ""
 var _last_kb_height: int = -1
 var _last_status_kind: String = "ready"
 var _last_status_arg: Variant = 0
+var _autosave: Timer
+var _confirm_dialog: ConfirmationDialog
+var _confirm_action: Callable
 
 # UI nodes
 var _backdrop: ColorRect
@@ -142,6 +154,7 @@ var _active_tab_button: Button
 var _split_toggle_btn: Button
 var _breadcrumb_lbl: Label
 var _run_btn: Button
+var _step_btn: Button
 var _stop_btn: Button
 var _clear_btn: Button
 var _reset_btn: Button
@@ -163,10 +176,11 @@ var _tab_trace_btn: Button
 var _tab_files_btn: Button
 var _tab_arrays_btn: Button
 var _error_jump_btn: Button
+var _run_summary: Label
 
 var _output_pane: VBoxContainer
 var _output_view: RichTextLabel
-var _input_prompt_bar: HBoxContainer
+var _input_prompt_bar: VBoxContainer
 var _input_prompt_lbl: Label
 var _input_line_edit: LineEdit
 var _input_submit_btn: Button
@@ -176,11 +190,10 @@ var _problems_list: VBoxContainer
 var _trace_scroll: ScrollContainer
 var _trace_box: VBoxContainer
 var _files_pane: VBoxContainer
-var _files_list_row: HFlowContainer
+var _files_list_row: HBoxContainer
 var _new_txt_edit: LineEdit
 var _create_txt_btn: Button
-var _save_txt_btn: Button
-var _reset_txt_btn: Button
+var _open_txt_btn: Button
 var _txt_preview_edit: TextEdit
 var _arrays_scroll: ScrollContainer
 var _arrays_box: VBoxContainer
@@ -204,6 +217,21 @@ func _ready() -> void:
 		func(s: Dictionary) -> bool: return bool(s.get("ran", false))
 	)
 	_contract.lesson_completed.connect(_on_lesson_completed)
+	var store := _autoload("AppStore")
+	if store != null:
+		_has_ran_ok = bool(store.call("is_completed", "pseudocode", LESSON_ID))
+	_autosave = Timer.new()
+	_autosave.one_shot = true
+	_autosave.wait_time = AUTOSAVE_DELAY
+	_autosave.timeout.connect(_save_active_buffer_to_vfs)
+	add_child(_autosave)
+
+	_confirm_dialog = ConfirmationDialog.new()
+	_confirm_dialog.name = "WorkspaceConfirm"
+	_confirm_dialog.get_ok_button().custom_minimum_size = Vector2(92, 44)
+	_confirm_dialog.get_cancel_button().custom_minimum_size = Vector2(92, 44)
+	_confirm_dialog.confirmed.connect(_confirm_workspace_action)
+	add_child(_confirm_dialog)
 
 	var tm: Node = _tm()
 	if tm != null:
@@ -219,7 +247,12 @@ func _ready() -> void:
 	_refresh_locale_texts()
 	_rebuild_explorer_tree()
 	# Clean startup: open playground.psc directly without overwriting buffer!
-	open_file("workspace", DEFAULT_WORKSPACE_FILE)
+	if bool(_vfs.read_file("workspace", DEFAULT_WORKSPACE_FILE).get("ok", false)):
+		open_file("workspace", DEFAULT_WORKSPACE_FILE)
+	else:
+		_code_editor.editable = false
+		_update_breadcrumb()
+	_refresh_execution_controls()
 	_refresh_files_pane()
 	_refresh_problems_pane()
 	_refresh_trace_pane()
@@ -237,12 +270,15 @@ func _process(_delta: float) -> void:
 
 	if not _running or _interpreter == null:
 		return
-	var st: Dictionary = _interpreter.tick_budget(STEP_BUDGET_PER_FRAME)
-	var status: String = String(st.get("status", ""))
-	if status == "running":
-		_render_live_output(st)
+	_apply_execution_state(_interpreter.tick_budget(STEP_BUDGET_PER_FRAME, false))
+
+
+func _exit_tree() -> void:
+	if _vfs == null:
 		return
-	_finish_or_pause_execution(st)
+	_capture_active_buffer()
+	for tab in _tabs.values():
+		_save_buffer(tab as Dictionary)
 
 
 # ------------------------------------------------------------------ autoload helpers
@@ -285,8 +321,7 @@ func _on_theme_changed(_id: String) -> void:
 func _on_locale_changed(locale: String) -> void:
 	var next_en := (locale == "en")
 	if next_en != _lang_en:
-		_lang_en = next_en
-		_refresh_locale_texts()
+		toggle_language()
 
 
 # ------------------------------------------------------------------ build UI
@@ -419,11 +454,11 @@ func _build_sidebar(tk: Dictionary) -> void:
 	_delete_btn = UI.make_button("删除", Vector2(64, 44), "danger", tk)
 	_delete_btn.name = "DeleteBtn"
 	_delete_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_delete_btn.pressed.connect(delete_selected_node)
+	_delete_btn.pressed.connect(_request_delete_selected_node)
 	_reset_explorer_btn = UI.make_button("重置", Vector2(64, 44), "ghost", tk)
 	_reset_explorer_btn.name = "ResetExplorerBtn"
 	_reset_explorer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_reset_explorer_btn.pressed.connect(reset_selected_node)
+	_reset_explorer_btn.pressed.connect(_request_workspace_reset)
 	for b2 in [_rename_btn, _delete_btn, _reset_explorer_btn]:
 		b2.add_theme_font_size_override("font_size", 13)
 		action_row2.add_child(b2)
@@ -505,22 +540,26 @@ func _build_center_column(tk: Dictionary) -> void:
 	_split_toggle_btn.pressed.connect(toggle_learn_split)
 	tab_row.add_child(_split_toggle_btn)
 
-	# Single unified toolbar
-	var toolbar := HBoxContainer.new()
+	var toolbar := HFlowContainer.new()
 	toolbar.name = "IdeToolbar"
 	toolbar.custom_minimum_size = Vector2(0, 48)
-	toolbar.add_theme_constant_override("separation", 6)
+	toolbar.add_theme_constant_override("h_separation", 6)
+	toolbar.add_theme_constant_override("v_separation", 4)
 	header.add_child(toolbar)
 
 	_breadcrumb_lbl = UI.make_label("", "caption", tk)
 	_breadcrumb_lbl.name = "BreadcrumbLabel"
 	_breadcrumb_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_breadcrumb_lbl.clip_text = true
-	toolbar.add_child(_breadcrumb_lbl)
+	_breadcrumb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	header.add_child(_breadcrumb_lbl)
 
 	_run_btn = UI.make_button("▶ 运行", Vector2(88, 44), "primary", tk)
 	_run_btn.name = "RunBtn"
 	_run_btn.pressed.connect(run_code)
+	_step_btn = UI.make_button("单步", Vector2(84, 44), "secondary", tk)
+	_step_btn.name = "StepBtn"
+	_step_btn.pressed.connect(_on_step_pressed)
 	_stop_btn = UI.make_button("■ 停止", Vector2(84, 44), "secondary", tk)
 	_stop_btn.name = "StopBtn"
 	_stop_btn.disabled = true
@@ -537,7 +576,12 @@ func _build_center_column(tk: Dictionary) -> void:
 	_lang_btn = UI.make_button("中 / EN", Vector2(84, 44), "secondary", tk)
 	_lang_btn.name = "LangBtn"
 	_lang_btn.pressed.connect(toggle_language)
-	for tb in [_run_btn, _stop_btn, _clear_btn, _reset_btn, _syllabus_btn, _lang_btn]:
+	var execution := HBoxContainer.new()
+	execution.add_theme_constant_override("separation", 4)
+	toolbar.add_child(execution)
+	for tb in [_run_btn, _step_btn, _stop_btn]:
+		execution.add_child(tb)
+	for tb in [_clear_btn, _reset_btn, _syllabus_btn, _lang_btn]:
 		toolbar.add_child(tb)
 
 	# EditorSplit: LeftAuxPane (Lesson / Reference / PrincipleSlot) | EditorAndConsole
@@ -550,7 +594,7 @@ func _build_center_column(tk: Dictionary) -> void:
 	_left_aux_pane = PanelContainer.new()
 	_left_aux_pane.name = "LeftAuxPane"
 	_left_aux_pane.visible = false
-	_left_aux_pane.custom_minimum_size = Vector2(310, 0)
+	_left_aux_pane.custom_minimum_size = Vector2(248, 0)
 	_left_aux_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_editor_split.add_child(_left_aux_pane)
 
@@ -592,7 +636,8 @@ func _build_center_column(tk: Dictionary) -> void:
 	_code_editor = CodeEdit.new()
 	_code_editor.name = "CodeEditor"
 	_code_editor.gutters_draw_line_numbers = true
-	_code_editor.custom_minimum_size = Vector2(0, 210)
+	_code_editor.gutters_draw_executing_lines = true
+	_code_editor.custom_minimum_size = Vector2(184, 210)
 	_code_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_editor.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_code_editor.indent_automatic = true
@@ -604,7 +649,6 @@ func _build_center_column(tk: Dictionary) -> void:
 	_code_editor.auto_brace_completion_enabled = true
 	_code_editor.text_changed.connect(_on_code_text_changed)
 	_code_editor.caret_changed.connect(_on_caret_changed)
-	_code_editor.gui_input.connect(_on_code_editor_gui_input)
 	_editor_console.add_child(_code_editor)
 
 	_build_bottom_panel(tk)
@@ -668,6 +712,13 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	_error_jump_btn.pressed.connect(func() -> void: jump_to_error())
 	tab_bar.add_child(_error_jump_btn)
 
+	_run_summary = UI.make_label("", "caption", tk)
+	_run_summary.name = "RunSummary"
+	_run_summary.visible = false
+	_run_summary.clip_text = true
+	_run_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cv.add_child(_run_summary)
+
 	var stack := Control.new()
 	stack.name = "BottomPanelStack"
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -691,23 +742,28 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	_output_view.text = "点击「运行」查看纯文本输出预览。"
 	_output_pane.add_child(_output_view)
 
-	_input_prompt_bar = HBoxContainer.new()
+	_input_prompt_bar = VBoxContainer.new()
 	_input_prompt_bar.name = "InputPromptBar"
 	_input_prompt_bar.visible = false
-	_input_prompt_bar.add_theme_constant_override("separation", 8)
+	_input_prompt_bar.add_theme_constant_override("separation", 4)
 	_input_prompt_lbl = UI.make_label("INPUT >", "body", tk)
 	_input_prompt_lbl.name = "InputPromptLabel"
+	_input_prompt_lbl.clip_text = true
+	var input_row := HBoxContainer.new()
+	input_row.add_theme_constant_override("separation", 6)
 	_input_line_edit = LineEdit.new()
 	_input_line_edit.name = "InputLineEdit"
 	_input_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_input_line_edit.custom_minimum_size = Vector2(140, 44)
+	_input_line_edit.custom_minimum_size = Vector2(72, 44)
+	_input_line_edit.max_length = VfsScript.MAX_FILE_BYTES
 	_input_line_edit.text_submitted.connect(_on_input_submitted)
 	_input_submit_btn = UI.make_button("提交", Vector2(88, 44), "primary", tk)
 	_input_submit_btn.name = "InputSubmitBtn"
 	_input_submit_btn.pressed.connect(func() -> void: _on_input_submitted(_input_line_edit.text))
 	_input_prompt_bar.add_child(_input_prompt_lbl)
-	_input_prompt_bar.add_child(_input_line_edit)
-	_input_prompt_bar.add_child(_input_submit_btn)
+	input_row.add_child(_input_line_edit)
+	input_row.add_child(_input_submit_btn)
+	_input_prompt_bar.add_child(input_row)
 	_output_pane.add_child(_input_prompt_bar)
 
 	# 2. ProblemsPane
@@ -732,6 +788,7 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	_trace_box = VBoxContainer.new()
 	_trace_box.name = "TraceBox"
 	_trace_box.add_theme_constant_override("separation", 6)
+	_trace_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_trace_scroll.add_child(_trace_box)
 
 	# 4. FilesPane (Virtual .txt Files)
@@ -742,9 +799,10 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	_files_pane.add_theme_constant_override("separation", 6)
 	stack.add_child(_files_pane)
 
-	var f_top := HBoxContainer.new()
+	var f_top := HFlowContainer.new()
 	f_top.name = "FilesToolbar"
-	f_top.add_theme_constant_override("separation", 6)
+	f_top.add_theme_constant_override("h_separation", 6)
+	f_top.add_theme_constant_override("v_separation", 4)
 	_new_txt_edit = LineEdit.new()
 	_new_txt_edit.name = "NewTxtNameEdit"
 	_new_txt_edit.placeholder_text = "data.txt"
@@ -752,24 +810,27 @@ func _build_bottom_panel(tk: Dictionary) -> void:
 	_create_txt_btn = UI.make_button("+ 新建 .txt", Vector2(104, 44), "secondary", tk)
 	_create_txt_btn.name = "CreateTxtBtn"
 	_create_txt_btn.pressed.connect(_on_create_txt_pressed)
-	_save_txt_btn = UI.make_button("保存文件", Vector2(92, 44), "primary", tk)
-	_save_txt_btn.name = "SaveTxtBtn"
-	_save_txt_btn.pressed.connect(_on_save_txt_pressed)
-	_reset_txt_btn = UI.make_button("重置工作区", Vector2(104, 44), "ghost", tk)
-	_reset_txt_btn.name = "ResetTxtBtn"
-	_reset_txt_btn.pressed.connect(_on_reset_txt_pressed)
-	for fn in [_new_txt_edit, _create_txt_btn, _save_txt_btn, _reset_txt_btn]:
+	_open_txt_btn = UI.make_button("打开编辑", Vector2(104, 44), "primary", tk)
+	_open_txt_btn.name = "OpenTxtBtn"
+	_open_txt_btn.pressed.connect(_on_open_txt_pressed)
+	for fn in [_new_txt_edit, _create_txt_btn, _open_txt_btn]:
 		f_top.add_child(fn)
 	_files_pane.add_child(f_top)
 
-	_files_list_row = HFlowContainer.new()
+	var files_scroll := ScrollContainer.new()
+	files_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	files_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	files_scroll.custom_minimum_size.y = 48
+	files_scroll.follow_focus = true
+	_files_pane.add_child(files_scroll)
+	_files_list_row = HBoxContainer.new()
 	_files_list_row.name = "FilesListRow"
-	_files_list_row.add_theme_constant_override("h_separation", 6)
-	_files_list_row.add_theme_constant_override("v_separation", 6)
-	_files_pane.add_child(_files_list_row)
+	_files_list_row.add_theme_constant_override("separation", 6)
+	files_scroll.add_child(_files_list_row)
 
 	_txt_preview_edit = TextEdit.new()
 	_txt_preview_edit.name = "TxtPreviewEdit"
+	_txt_preview_edit.editable = false
 	_txt_preview_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_txt_preview_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_files_pane.add_child(_txt_preview_edit)
@@ -809,6 +870,8 @@ func _build_status_bar(main_vbox: VBoxContainer, tk: Dictionary) -> void:
 	_status_badge.name = "StatusBadge"
 	_status_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_badge.clip_text = true
+	_status_badge.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 	for sl in [_status_syllabus_lbl, _status_caret_lbl, _status_spaces_lbl, _status_lang_lbl, _status_badge]:
 		sl.add_theme_font_size_override("font_size", 13)
@@ -869,13 +932,13 @@ func _apply_theme() -> void:
 		_explorer_tree.add_theme_stylebox_override("selected", selected_style)
 		_explorer_tree.add_theme_stylebox_override("selected_focus", selected_style)
 
-	for lbl in [_sidebar_title, _breadcrumb_lbl, _status_syllabus_lbl, _status_caret_lbl, _status_spaces_lbl, _status_lang_lbl]:
+	for lbl in [_sidebar_title, _breadcrumb_lbl, _run_summary, _status_syllabus_lbl, _status_caret_lbl, _status_spaces_lbl, _status_lang_lbl]:
 		if lbl != null:
 			lbl.add_theme_color_override("font_color", tk["ink_muted"] as Color)
 	_update_status_badge_color()
 
-	UI.style_button(_run_btn, "primary", tk)
-	UI.style_button(_stop_btn, "danger" if (_running or _waiting_input) else "secondary", tk)
+	_refresh_execution_controls()
+	_refresh_execution_marker()
 	UI.style_button(_clear_btn, "secondary", tk)
 	UI.style_button(_reset_btn, "ghost", tk)
 	UI.style_button(_syllabus_btn, "secondary", tk)
@@ -893,8 +956,7 @@ func _apply_theme() -> void:
 	UI.style_button(_error_jump_btn, "ghost", tk)
 	UI.style_button(_input_submit_btn, "primary", tk)
 	UI.style_button(_create_txt_btn, "secondary", tk)
-	UI.style_button(_save_txt_btn, "primary", tk)
-	UI.style_button(_reset_txt_btn, "ghost", tk)
+	UI.style_button(_open_txt_btn, "primary", tk)
 
 	_refresh_activity_buttons()
 	_refresh_bottom_tab_buttons()
@@ -1137,21 +1199,17 @@ func open_lesson(lesson_path: String) -> bool:
 func _switch_to_tab(tab_key: String) -> void:
 	if not _tabs.has(tab_key):
 		return
-	if _active_tab_key != "" and _active_tab_key != tab_key:
+	if _active_tab_key == tab_key:
+		return
+	if _tabs.has(_active_tab_key):
+		var previous := _tabs[_active_tab_key] as Dictionary
+		previous["caret"] = Vector2i(_code_editor.get_caret_column(), _code_editor.get_caret_line())
 		_save_active_buffer_to_vfs()
 
 	_active_tab_key = tab_key
 	var tab := _tabs[tab_key] as Dictionary
 	_selected_node_meta = {"root": tab["root"], "path": tab["path"]}
-	_loading_editor = true
-	if _code_editor != null:
-		_code_editor.text = String(tab.get("text", ""))
-		_code_editor.editable = not bool(tab.get("readonly", false))
-		_refresh_editor_highlighting(_tk())
-		_code_editor.set_caret_line(0)
-		_code_editor.set_caret_column(0)
-		_clear_error_highlight()
-	_loading_editor = false
+	_load_editor_buffer(tab)
 
 	var lpath := String(tab.get("lesson_path", ""))
 	if lpath != "":
@@ -1163,13 +1221,33 @@ func _switch_to_tab(tab_key: String) -> void:
 	_reveal_active_tab()
 	_rebuild_explorer_tree()
 	_refresh_left_aux_views()
+	_refresh_execution_controls()
 
 
-func _close_tab(tab_key: String) -> void:
+func _load_editor_buffer(tab: Dictionary) -> void:
+	_clear_execution_marker()
+	_loading_editor = true
+	_code_editor.text = String(tab.get("text", ""))
+	_code_editor.editable = not tab.is_empty() and not bool(tab.get("readonly", false))
+	var caret: Vector2i = tab.get("caret", Vector2i.ZERO)
+	_code_editor.set_caret_line(clampi(caret.y, 0, _code_editor.get_line_count() - 1))
+	_code_editor.set_caret_column(caret.x)
+	_loading_editor = false
+	_refresh_editor_highlighting(_tk())
+	_refresh_execution_marker()
+
+
+func _close_tab(tab_key: String, save: bool = true) -> void:
 	if not _tabs.has(tab_key):
 		return
-	if tab_key == _active_tab_key:
-		_save_active_buffer_to_vfs()
+	if save:
+		var tab := _tabs[tab_key] as Dictionary
+		if tab_key == _active_tab_key:
+			_capture_active_buffer()
+		var result := _save_buffer(tab)
+		if not bool(result.get("ok", false)):
+			_set_status("error_msg", _vfs_error(result))
+			return
 	_tabs.erase(tab_key)
 	var idx := _tab_order.find(tab_key)
 	if idx >= 0:
@@ -1181,42 +1259,59 @@ func _close_tab(tab_key: String) -> void:
 			var next_idx := clampi(idx, 0, _tab_order.size() - 1)
 			_switch_to_tab(_tab_order[next_idx])
 		else:
-			_loading_editor = true
-			if _code_editor != null:
-				_code_editor.text = ""
-				_code_editor.editable = false
-			_loading_editor = false
+			_load_editor_buffer({})
 			_update_breadcrumb()
 	_rebuild_tab_bar()
+	_refresh_execution_controls()
 
 
-func _save_active_buffer_to_vfs() -> void:
-	if _loading_editor or _active_tab_key == "" or not _tabs.has(_active_tab_key):
-		return
-	var tab := _tabs[_active_tab_key] as Dictionary
-	if bool(tab.get("readonly", false)):
-		return
-	if _code_editor != null:
+func _capture_active_buffer() -> Dictionary:
+	var tab: Dictionary = _tabs.get(_active_tab_key, {})
+	if is_instance_valid(_code_editor) and not _loading_editor and not tab.is_empty() and not bool(tab["readonly"]):
 		tab["text"] = _code_editor.text
+		tab["dirty"] = tab["text"] != tab["saved_text"]
+	return tab
+
+
+func _save_buffer(tab: Dictionary) -> Dictionary:
+	if not bool(tab.get("dirty", false)):
+		return {"ok": true}
 	var content := String(tab.get("text", ""))
-	var wres: Dictionary = _vfs.write_file(String(tab["root"]), String(tab["path"]), content)
-	if bool(wres.get("ok", false)):
+	var result := _vfs.write_file(String(tab["root"]), String(tab["path"]), content)
+	if bool(result.get("ok", false)):
 		tab["saved_text"] = content
 		tab["dirty"] = false
-		if String(tab["path"]).ends_with(".txt"):
-			_refresh_files_pane()
+	return result
+
+
+func _save_active_buffer_to_vfs(show_status: bool = false) -> bool:
+	var tab := _capture_active_buffer()
+	if not bool(tab.get("dirty", false)):
+		return true
+	_autosave.stop()
+	var result := _save_buffer(tab)
+	if not bool(result.get("ok", false)):
+		_set_status("error_msg", _vfs_error(result))
+		return false
+	if tab.get("kind") == "data":
+		_refresh_txt_preview()
+	if show_status and not _execution_active():
+		_set_status("saved_file", tab["path"])
 	_rebuild_tab_bar()
+	return true
 
 
 func _on_code_text_changed() -> void:
 	if _loading_editor or _active_tab_key == "" or not _tabs.has(_active_tab_key):
 		return
 	var tab := _tabs[_active_tab_key] as Dictionary
-	if bool(tab.get("readonly", false)):
-		return
 	var was_dirty := bool(tab.get("dirty", false))
-	tab["text"] = _code_editor.text
-	tab["dirty"] = (String(tab["text"]) != String(tab["saved_text"]))
+	_capture_active_buffer()
+	if tab["dirty"]:
+		_autosave.start()
+	_refresh_execution_marker()
+	if tab.get("kind") == "data":
+		_refresh_txt_preview()
 	if tab["dirty"] != was_dirty:
 		_rebuild_tab_bar()
 
@@ -1247,6 +1342,8 @@ func _rebuild_tab_bar() -> void:
 		var tbtn := UI.make_button(label_txt, Vector2(96, 44), "primary" if is_active else "secondary", tk)
 		tbtn.name = "Tab_" + String(tab["name"]).replace(".", "_")
 		tbtn.add_theme_font_size_override("font_size", 14)
+		tbtn.clip_text = true
+		tbtn.tooltip_text = String(tab["path"])
 		tbtn.pressed.connect(_switch_to_tab.bind(tkey))
 		if is_active:
 			_active_tab_button = tbtn
@@ -1276,6 +1373,7 @@ func _update_breadcrumb() -> void:
 	var root_name := _t("我的工作区", "My Workspace") if String(tab["root"]) == "workspace" else _t("伪代码学习", "Learn Pseudocode")
 	var rel_parts := String(tab["path"]).split("/")
 	_breadcrumb_lbl.text = "%s > %s" % [root_name, " > ".join(rel_parts)]
+	_breadcrumb_lbl.tooltip_text = _breadcrumb_lbl.text
 
 
 # ------------------------------------------------------------------ Explorer CRUD (touch-friendly + programmatic)
@@ -1428,14 +1526,24 @@ func rename_selected_node(new_name: String) -> Dictionary:
 		return res
 
 	var new_path := String(res.get("path", ""))
-	var old_key := "%s:%s" % [root_id, old_path]
-	if _tabs.has(old_key):
+	if new_path == old_path:
+		return res
+	_capture_active_buffer()
+	for old_key in _tab_order.duplicate():
 		var tab := _tabs[old_key] as Dictionary
+		var tab_path := String(tab["path"])
+		if tab["root"] != root_id or not _is_same_or_child_path(tab_path, old_path):
+			continue
 		_tabs.erase(old_key)
-		var new_key := "%s:%s" % [root_id, new_path]
+		var moved_path := new_path + tab_path.substr(old_path.length())
+		var new_key := "%s:%s" % [root_id, moved_path]
 		tab["key"] = new_key
-		tab["path"] = new_path
-		tab["name"] = new_path.get_file()
+		tab["path"] = moved_path
+		tab["name"] = moved_path.get_file()
+		var meta: Dictionary = _vfs.read_file(root_id, moved_path).get("meta", {})
+		tab["kind"] = meta.get("kind", tab["kind"])
+		tab["lesson_path"] = meta.get("lesson_path", "")
+		tab["default_source_hash"] = meta.get("default_source_hash", "")
 		_tabs[new_key] = tab
 		var tidx := _tab_order.find(old_key)
 		if tidx >= 0:
@@ -1443,11 +1551,21 @@ func rename_selected_node(new_name: String) -> Dictionary:
 		if _active_tab_key == old_key:
 			_active_tab_key = new_key
 			_refresh_editor_highlighting(_tk())
+	if root_id == "workspace" and _is_same_or_child_path(_selected_data_file, old_path):
+		_selected_data_file = new_path + _selected_data_file.substr(old_path.length())
+	var old_tree_key := root_id + ":" + old_path
+	var new_tree_key := root_id + ":" + new_path
+	for key in _expanded_tree_keys.keys():
+		if _is_same_or_child_path(String(key), old_tree_key):
+			_expanded_tree_keys[new_tree_key + String(key).substr(old_tree_key.length())] = _expanded_tree_keys[key]
+			_expanded_tree_keys.erase(key)
 	_selected_node_meta["path"] = new_path
 	_rebuild_tab_bar()
 	_update_breadcrumb()
 	_rebuild_explorer_tree()
 	_refresh_files_pane()
+	_refresh_execution_controls()
+	_refresh_execution_marker()
 	return res
 
 
@@ -1457,25 +1575,33 @@ func delete_selected_node() -> Dictionary:
 		return {"ok": false, "error": "No selection"}
 	var root_id := String(_selected_node_meta.get("root", ""))
 	var path := String(_selected_node_meta.get("path", ""))
+	return _delete_node(root_id, path)
+
+
+func _delete_node(root_id: String, path: String) -> Dictionary:
 	var res: Dictionary = _vfs.delete_node(root_id, path)
 	if not bool(res.get("ok", false)):
 		_set_status("error_msg", String(res.get("error", "")))
 		return res
-	var tkey := "%s:%s" % [root_id, path]
-	if _tabs.has(tkey):
-		_close_tab(tkey)
-	_selected_node_meta.clear()
+	for tab_key in _tab_order.duplicate():
+		var tab := _tabs[tab_key] as Dictionary
+		if tab["root"] == root_id and _is_same_or_child_path(String(tab["path"]), path):
+			_close_tab(tab_key, false)
+	if _selected_node_meta.get("root") == root_id and _is_same_or_child_path(String(_selected_node_meta.get("path", "")), path):
+		_selected_node_meta.clear()
 	_rebuild_explorer_tree()
 	_refresh_files_pane()
 	return res
 
 
 func reset_selected_node() -> void:
-	if String(_selected_node_meta.get("root", "")) == "learn" and _active_lesson_path != "":
-		_on_reset_companion_requested(_active_lesson_path)
+	var result := _vfs.reset_workspace()
+	if not bool(result.get("ok", false)):
+		_set_status("error_msg", _vfs_error(result))
 		return
-	_vfs.reset_workspace()
-	# Reload any open workspace tabs that still exist
+	_autosave.stop()
+	# Update surviving buffers first, so closing a removed tab cannot reload old content.
+	var removed: Array[String] = []
 	for tkey in _tab_order.duplicate():
 		if not _tabs.has(tkey):
 			continue
@@ -1489,15 +1615,58 @@ func reset_selected_node() -> void:
 			tab["saved_text"] = txt
 			tab["dirty"] = false
 			if tkey == _active_tab_key and _code_editor != null:
-				_loading_editor = true
-				_code_editor.text = txt
-				_loading_editor = false
+				_load_editor_buffer(tab)
 		else:
-			_close_tab(tkey)
+			removed.append(tkey)
+	for tkey in removed:
+		_close_tab(tkey, false)
 	_rebuild_tab_bar()
 	_rebuild_explorer_tree()
 	_refresh_files_pane()
 	_set_status("reset", 0)
+
+
+func _request_delete_selected_node() -> void:
+	var root_id := String(_selected_node_meta.get("root", ""))
+	var path := String(_selected_node_meta.get("path", ""))
+	if path.is_empty() or bool(_selected_node_meta.get("readonly", false)):
+		return
+	var is_folder := String(_selected_node_meta.get("kind", "")) == "folder"
+	var message := _t("所有子文件也会被删除。", "All files in this folder will also be deleted.") if is_folder else _t("此文件及其未保存的修改会被删除。", "This file and any unsaved edits will be deleted.")
+	_confirm_workspace_change(_t("删除 %s？", "Delete %s?") % path.get_file(), message,
+		_t("删除", "Delete"), _delete_node.bind(root_id, path))
+
+
+func _request_workspace_reset() -> void:
+	_confirm_workspace_change(_t("恢复默认工作区？", "Restore default workspace?"),
+		_t("将删除自建文件并恢复自带示例。课程练习不受影响。", "Custom files will be removed and built-in examples restored. Lesson practice files are not affected."),
+		_t("恢复工作区", "Restore workspace"), reset_selected_node)
+
+
+func _confirm_workspace_change(title: String, message: String, action_label: String, action: Callable) -> void:
+	_confirm_action = action
+	_confirm_dialog.title = title
+	_confirm_dialog.dialog_text = message
+	_confirm_dialog.ok_button_text = action_label
+	_confirm_dialog.cancel_button_text = _t("取消", "Cancel")
+	_confirm_dialog.popup_centered()
+	_confirm_dialog.get_cancel_button().grab_focus()
+
+
+func _confirm_workspace_action() -> void:
+	var action := _confirm_action
+	_confirm_action = Callable()
+	if action.is_valid():
+		action.call()
+
+
+static func _is_same_or_child_path(path: String, parent_path: String) -> bool:
+	return path == parent_path or path.begins_with(parent_path + "/")
+
+
+func _vfs_error(result: Dictionary) -> String:
+	var fallback := String(result.get("error", ""))
+	return String(result.get("error_en", fallback)) if _lang_en else fallback
 
 
 # ------------------------------------------------------------------ Split / Aux / Activity Bar
@@ -1565,13 +1734,22 @@ func _refresh_activity_buttons() -> void:
 	var tk := _tk()
 	if _act_explorer_btn != null:
 		_refresh_explorer_button_text()
-		UI.style_button(_act_explorer_btn, "primary" if _sidebar_open else "ghost", tk)
+		_style_activity_button(_act_explorer_btn, _sidebar_open, tk)
 	if _act_learn_btn != null:
-		UI.style_button(_act_learn_btn, "primary" if _left_aux_mode == "learn" else "ghost", tk)
+		_style_activity_button(_act_learn_btn, _left_aux_mode == "learn", tk)
 	if _act_ref_btn != null:
-		UI.style_button(_act_ref_btn, "primary" if _left_aux_mode == "reference" else "ghost", tk)
+		_style_activity_button(_act_ref_btn, _left_aux_mode == "reference", tk)
 	if _act_principle_btn != null:
-		UI.style_button(_act_principle_btn, "primary" if _left_aux_mode == "principle" else "ghost", tk)
+		_style_activity_button(_act_principle_btn, _left_aux_mode == "principle", tk)
+
+
+func _style_activity_button(button: Button, active: bool, tk: Dictionary) -> void:
+	UI.style_button(button, "primary" if active else "ghost", tk)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var box := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		box.content_margin_left = 6
+		box.content_margin_right = 6
+		button.add_theme_stylebox_override(state, box)
 
 
 func _refresh_left_aux_views() -> void:
@@ -1581,7 +1759,7 @@ func _refresh_left_aux_views() -> void:
 		var lesson: Dictionary = _vfs.get_lesson(_active_lesson_path) if _active_lesson_path != "" else {}
 		if not bool(lesson.get("ok", false)):
 			lesson = {}
-		var comp: Dictionary = _lesson_completions.get(_active_lesson_path, {}) as Dictionary
+		var comp := get_lesson_completion(_active_lesson_path)
 		_lesson_pane.update_view(lesson, comp, _syllabus, _lang_en, tk, mono)
 	if _reference_pane != null and _vfs != null:
 		var cards: Array[Dictionary] = _vfs.get_reference_cards(_syllabus)
@@ -1595,9 +1773,15 @@ func _on_open_companion_requested(lesson_path: String) -> void:
 
 
 func _on_reset_companion_requested(lesson_path: String) -> void:
+	_confirm_workspace_change(_t("恢复课程模板？", "Restore lesson template?"),
+		_t("当前练习代码会被模板替换。已获得的课程完成记录会保留。", "The practice code will be replaced by the starter. Earned lesson completion will be kept."),
+		_t("恢复模板", "Restore template"), _reset_companion.bind(lesson_path))
+
+
+func _reset_companion(lesson_path: String) -> void:
 	var res: Dictionary = _vfs.reset_companion_file(lesson_path)
 	if not bool(res.get("ok", false)):
-		_set_status("error_msg", String(res.get("error", "")))
+		_set_status("error_msg", _vfs_error(res))
 		return
 	var comp_path := String(res.get("path", ""))
 	var tkey := "learn:%s" % comp_path
@@ -1608,10 +1792,8 @@ func _on_reset_companion_requested(lesson_path: String) -> void:
 		tab["saved_text"] = content
 		tab["dirty"] = false
 	open_file("learn", comp_path)
-	if tkey == _active_tab_key and _code_editor != null:
-		_loading_editor = true
-		_code_editor.text = content
-		_loading_editor = false
+	if tkey == _active_tab_key:
+		_load_editor_buffer(_tabs[tkey])
 	_lesson_completions.erase(lesson_path)
 	_rebuild_tab_bar()
 	_refresh_left_aux_views()
@@ -1638,6 +1820,10 @@ func select_bottom_tab(tab_id: String) -> void:
 	if _arrays_scroll != null:
 		_arrays_scroll.visible = (tab_id == "arrays")
 	_refresh_bottom_tab_buttons()
+	if tab_id == "trace":
+		_refresh_trace_pane()
+	elif tab_id == "arrays":
+		_refresh_arrays_pane()
 
 
 func _refresh_bottom_tab_buttons() -> void:
@@ -1671,7 +1857,7 @@ func _refresh_problems_pane() -> void:
 func _refresh_trace_pane() -> void:
 	if _trace_box == null:
 		return
-	PanelsScript.populate_trace(_trace_box, _last_trace, _lang_en, _tk(), _font_mono())
+	PanelsScript.populate_trace(_trace_box, _last_trace, _lang_en, _tk(), _font_mono(), _last_variables)
 
 
 func _refresh_arrays_pane() -> void:
@@ -1706,13 +1892,20 @@ func _refresh_files_pane() -> void:
 		)
 		_files_list_row.add_child(b)
 
-	if _txt_preview_edit != null:
-		if _selected_data_file != "" and data_files.has(_selected_data_file):
-			_txt_preview_edit.editable = true
-			_txt_preview_edit.text = String(data_files[_selected_data_file])
-		else:
-			_txt_preview_edit.editable = false
-			_txt_preview_edit.text = ""
+	_refresh_txt_preview()
+
+
+func _refresh_txt_preview() -> void:
+	if _txt_preview_edit == null:
+		return
+	_open_txt_btn.disabled = _selected_data_file.is_empty()
+	var tab: Dictionary = _tabs.get("workspace:" + _selected_data_file, {})
+	if not tab.is_empty():
+		_txt_preview_edit.text = String(tab["text"])
+	elif not _selected_data_file.is_empty():
+		_txt_preview_edit.text = String(_vfs.read_file("workspace", _selected_data_file).get("content", ""))
+	else:
+		_txt_preview_edit.text = ""
 
 
 func _on_create_txt_pressed() -> void:
@@ -1723,42 +1916,38 @@ func _on_create_txt_pressed() -> void:
 		fname = "data.txt"
 	elif not fname.ends_with(".txt"):
 		fname += ".txt"
-	var res: Dictionary = _vfs.create_file("workspace", "", fname, "")
+	var res := create_workspace_file("", fname, "")
 	if not bool(res.get("ok", false)):
-		_set_status("error_msg", String(res.get("error", "")))
 		return
 	_selected_data_file = String(res.get("path", fname))
 	_new_txt_edit.text = ""
-	_rebuild_explorer_tree()
 	_refresh_files_pane()
 
 
-func _on_save_txt_pressed() -> void:
-	if _vfs == null or _selected_data_file == "" or _txt_preview_edit == null:
-		return
-	var res: Dictionary = _vfs.write_file("workspace", _selected_data_file, _txt_preview_edit.text)
-	if not bool(res.get("ok", false)):
-		_set_status("error_msg", String(res.get("error", "")))
-		return
-	_set_status("saved_file", _selected_data_file)
-
-
-func _on_reset_txt_pressed() -> void:
-	_vfs.reset_workspace()
-	_rebuild_explorer_tree()
-	_refresh_files_pane()
-	_set_status("reset", 0)
+func _on_open_txt_pressed() -> void:
+	if not _selected_data_file.is_empty() and open_file("workspace", _selected_data_file):
+		_code_editor.grab_focus()
 
 
 # ------------------------------------------------------------------ CodeEdit caret / shortcuts / Narrator
-func _on_code_editor_gui_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo:
-			var is_run := (ke.keycode == KEY_F5) or ((ke.ctrl_pressed or ke.meta_pressed) and (ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER))
-			if is_run:
-				run_code()
-				get_viewport().set_input_as_handled()
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or _code_editor == null or not is_visible_in_tree() or _confirm_dialog.visible:
+		return
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return
+	var modifier := key.ctrl_pressed or key.meta_pressed
+	if key.keycode == KEY_ESCAPE and _execution_active():
+		stop_code()
+	elif key.keycode == KEY_F10:
+		_on_step_pressed()
+	elif key.keycode == KEY_F5 or (modifier and key.keycode in [KEY_ENTER, KEY_KP_ENTER]):
+		run_code()
+	elif modifier and key.keycode == KEY_S:
+		_save_active_buffer_to_vfs(true)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _on_caret_changed() -> void:
@@ -1818,295 +2007,352 @@ func _update_narrator_if_open(target_id: String) -> void:
 
 # ------------------------------------------------------------------ Execution (Stepped + Interactive INPUT + CD-07)
 func run_code() -> void:
-	if _code_editor == null or _interpreter == null:
-		return
-	if _running or _waiting_input:
-		_interpreter.cancel()
-		_running = false
-		_waiting_input = false
+	if _run_status == "paused":
+		_apply_execution_state(_interpreter.resume())
+	elif not _execution_active():
+		_start_execution(false)
 
-	_save_active_buffer_to_vfs()
 
-	if _active_tab_key != "" and _tabs.has(_active_tab_key):
-		var tab := _tabs[_active_tab_key] as Dictionary
-		if String(tab.get("kind", "")) == "data":
-			_set_status("error_msg", _t("当前打开的是 .txt 数据文件，请切换到 .psc 程序文件运行", "Cannot run a .txt data file; switch to a .psc file"))
+func _on_step_pressed() -> void:
+	match _run_status:
+		"running":
+			_apply_execution_state(_interpreter.pause())
+		"paused":
+			_apply_execution_state(_interpreter.step_once())
+		"waiting_input":
 			return
+		_:
+			_start_execution(true)
 
-	_clear_error_highlight()
-	_last_problems.clear()
-	_last_trace.clear()
-	_last_arrays.clear()
-	_error_line = -1
-	_error_col = 1
-	if _error_jump_btn != null:
-		_error_jump_btn.disabled = true
-	if _input_prompt_bar != null:
-		_input_prompt_bar.visible = false
-	if _output_view != null:
-		_output_view.text = ""
 
-	var opts := {
-		"syllabus": _syllabus,
+func _start_execution(single_step: bool) -> void:
+	var tab := _capture_active_buffer()
+	if tab.get("kind") != "code":
+		_set_status("error_msg", _t("请打开 .psc 程序文件再运行", "Open a .psc program to run it"))
+		return
+	if not _save_active_buffer_to_vfs():
+		return
+
+	_reset_run_views()
+	_run_source = tab.duplicate()
+	_run_source["syllabus"] = _syllabus
+	_run_data_baseline = _vfs.export_data_files()
+	select_bottom_tab("output")
+	var state := _interpreter.start_stepped(String(_run_source["text"]), {
+		"syllabus": _run_source["syllabus"],
 		"locale": "en" if _lang_en else "zh",
-		"vfs_files": _vfs.export_data_files() if _vfs != null else {},
-	}
-	var st: Dictionary = _interpreter.start_stepped(_code_editor.text, opts)
-	var status := String(st.get("status", ""))
-	if status == "running":
-		_running = true
-		_waiting_input = false
-		_run_btn.disabled = true
-		_stop_btn.disabled = false
-		UI.style_button(_stop_btn, "danger", _tk())
-		_set_status("running", 0)
-	else:
-		_finish_or_pause_execution(st)
+		"vfs_files": _run_data_baseline,
+	})
+	if single_step and state.get("status") == "running":
+		_interpreter.pause()
+		state = _interpreter.step_once()
+	_apply_execution_state(state)
+	if single_step and _run_status == "success":
+		select_bottom_tab("trace")
 
 
 func stop_code() -> void:
-	if _interpreter != null and (_running or _waiting_input):
-		var st: Dictionary = _interpreter.cancel()
-		_finish_or_pause_execution(st)
-		return
-	_running = false
-	_waiting_input = false
-	if _input_prompt_bar != null:
-		_input_prompt_bar.visible = false
-	_run_btn.disabled = false
-	_stop_btn.disabled = true
-	UI.style_button(_stop_btn, "secondary", _tk())
-	_set_status("stopped", 0)
+	if _execution_active():
+		_apply_execution_state(_interpreter.cancel())
 
 
 func _on_input_submitted(raw_text: String) -> void:
-	if not _waiting_input or _interpreter == null:
+	if _run_status != "waiting_input":
 		return
-	_waiting_input = false
-	if _input_prompt_bar != null:
-		_input_prompt_bar.visible = false
-	if _input_line_edit != null:
-		_input_line_edit.text = ""
-
-	var st: Dictionary = _interpreter.provide_input(raw_text)
-	var status := String(st.get("status", ""))
-	if status == "running":
-		_running = true
-		_run_btn.disabled = true
-		_stop_btn.disabled = false
-		UI.style_button(_stop_btn, "danger", _tk())
-		_set_status("running", 0)
-	else:
-		_finish_or_pause_execution(st)
+	_input_line_edit.text = ""
+	_apply_execution_state(_interpreter.provide_input(raw_text))
 
 
-func _render_live_output(st: Dictionary) -> void:
-	if _output_view == null:
+func _execution_active() -> bool:
+	return _run_status in ["running", "paused", "waiting_input"]
+
+
+func _refresh_execution_controls() -> void:
+	if _run_btn == null:
 		return
-	var out_raw: Variant = st.get("output", [])
-	if out_raw is Array:
-		var lines: Array[String] = []
-		for item in (out_raw as Array):
-			lines.append(String(item))
-		_output_view.text = "\n".join(lines)
+	var tk := _tk()
+	var has_program: bool = (_tabs.get(_active_tab_key, {}) as Dictionary).get("kind") == "code"
+	_run_btn.disabled = _running or _run_status == "waiting_input" or (_run_status != "paused" and not has_program)
+	_run_btn.text = _t("继续", "Continue") if _run_status == "paused" else _t("▶ 运行", "▶ Run")
+	_run_btn.tooltip_text = _t("运行或继续 · F5 / Ctrl(⌘)+Enter", "Run or continue · F5 / Ctrl(⌘)+Enter")
+	_step_btn.disabled = _run_status == "waiting_input" or (not _execution_active() and not has_program)
+	_step_btn.text = _t("暂停", "Pause") if _running else _t("单步", "Step")
+	_step_btn.tooltip_text = _t("暂停或执行下一步 · F10", "Pause or execute one step · F10")
+	_stop_btn.disabled = not _execution_active()
+	_stop_btn.tooltip_text = _t("停止本次运行 · Esc", "Stop this run · Esc")
+	_clear_btn.disabled = _execution_active()
+	_reset_btn.disabled = _active_tab_key.is_empty()
+	UI.style_button(_run_btn, "primary", tk)
+	UI.style_button(_step_btn, "secondary", tk)
+	UI.style_button(_stop_btn, "danger" if _execution_active() else "secondary", tk)
 
 
-func _finish_or_pause_execution(st: Dictionary) -> void:
-	var status := String(st.get("status", ""))
-	_last_trace = st.get("trace", []) as Array if st.get("trace", []) is Array else []
-	_last_arrays = st.get("arrays", {}) as Dictionary if st.get("arrays", {}) is Dictionary else {}
-	_refresh_trace_pane()
-	_refresh_arrays_pane()
+func _apply_execution_state(state: Dictionary) -> void:
+	var previous := _run_status
+	_run_status = String(state["status"])
+	_last_run_line = int(state.get("last_line", 0))
+	_last_run_steps = int(state.get("steps_used", 0))
+	var output: Array = state.get("output", [])
+	if output.size() != _shown_output_count:
+		_shown_output_count = output.size()
+		_output_view.text = "\n".join(output)
+	_refresh_run_summary()
+	if previous != _run_status:
+		_refresh_execution_controls()
+	if _running:
+		if previous != "running":
+			_input_prompt_bar.hide()
+			_refresh_execution_marker()
+			_set_status("running")
+		return
 
-	if status == "waiting_input":
-		_running = false
-		_waiting_input = true
-		_run_btn.disabled = true
-		_stop_btn.disabled = false
-		UI.style_button(_stop_btn, "danger", _tk())
-		_render_live_output(st)
-		select_bottom_tab("output")
-		var pname := String(st.get("input_prompt", "value"))
-		if _input_prompt_lbl != null:
-			_input_prompt_lbl.text = "INPUT %s >" % pname
-		if _input_prompt_bar != null:
-			_input_prompt_bar.visible = true
-		if _input_line_edit != null:
-			_input_line_edit.text = ""
+	_last_trace = state.get("trace", [])
+	_last_variables = state.get("variables", {})
+	_last_arrays = state.get("arrays", {})
+	_input_prompt_bar.visible = _run_status == "waiting_input"
+	match _run_status:
+		"paused":
+			select_bottom_tab("trace")
+			_set_status("paused", _last_run_line)
+		"waiting_input":
+			select_bottom_tab("output")
+			var prompt := String(state.get("input_prompt", ""))
+			_input_prompt_lbl.text = "INPUT %s >" % prompt
+			_input_prompt_lbl.tooltip_text = _input_prompt_lbl.text
 			_input_line_edit.grab_focus()
-		_set_status("waiting_input", pname)
-		return
-
-	_running = false
-	_waiting_input = false
-	_run_btn.disabled = false
-	_stop_btn.disabled = true
-	UI.style_button(_stop_btn, "secondary", _tk())
-	if _input_prompt_bar != null:
-		_input_prompt_bar.visible = false
-
-	# Sync virtual .txt files produced/modified during execution
-	if _vfs != null:
-		var vfs_out: Variant = st.get("vfs_files", {})
-		if vfs_out is Dictionary:
-			_vfs.import_data_files(vfs_out as Dictionary)
-			_rebuild_explorer_tree()
-			_refresh_files_pane()
-
-	if status == "cancelled":
-		_render_live_output(st)
-		_set_status("stopped", 0)
-		return
-
-	if status == "success":
-		var out_lines: Array[String] = []
-		var out_raw: Variant = st.get("output", [])
-		if out_raw is Array:
-			for item in (out_raw as Array):
-				out_lines.append(String(item))
-		var joined := "\n".join(out_lines)
-		if _output_view != null:
-			_output_view.text = joined if not out_lines.is_empty() else _t("(无输出)", "(no output)")
-		_last_problems.clear()
-		_refresh_problems_pane()
-		_set_status("ok", out_lines.size())
-		_evaluate_lesson_completion(st, out_lines.size())
-		program_ran.emit(true, joined)
-		_push_shell()
-		return
-
-	# status == "error"
-	var err_dict: Dictionary = st.get("error", {}) as Dictionary
-	var probs_raw: Variant = st.get("problems", [])
-	_last_problems = (probs_raw as Array).duplicate(true) if (probs_raw is Array and not (probs_raw as Array).is_empty()) else ([err_dict] if not err_dict.is_empty() else [])
-	_error_line = maxi(1, int(err_dict.get("line", 1)))
-	_error_col = maxi(1, int(err_dict.get("column", err_dict.get("col", 1))))
-	if _error_jump_btn != null:
-		_error_jump_btn.disabled = false
-	_highlight_error_line(_error_line - 1)
-
-	var err_short: String = InterpScript._Errors.format_short(err_dict, "en" if _lang_en else "zh")
-	var hint_str: String = String(err_dict.get("hint", ""))
-	var full_msg := err_short if hint_str == "" else "%s\n%s%s" % [err_short, _t("提示：", "Hint: "), hint_str]
-	if _output_view != null:
-		var prev := _render_output_lines_str(st)
-		_output_view.text = (prev + "\n" + full_msg) if prev != "" else full_msg
+			_set_status("waiting_input", prompt)
+		"cancelled":
+			_run_data_baseline.clear()
+			_set_status("stopped")
+		"success":
+			var commit_result := _commit_run_files(state.get("file_writes", {}))
+			var written := bool(commit_result.get("ok", false))
+			if output.is_empty():
+				_output_view.text = _t("(无输出)", "(no output)")
+			if written:
+				_set_status("ok", output.size())
+			else:
+				var message := _t("虚拟文件未保存：", "Virtual files were not saved: ") + _vfs_error(commit_result)
+				_output_view.text += "\n" + message
+				_set_status("error_msg", message)
+			_evaluate_lesson_completion(state, output.size(), written)
+			program_ran.emit(true, "\n".join(output))
+		"error":
+			_run_data_baseline.clear()
+			var err: Dictionary = state.get("error", {})
+			_last_problems = state.get("problems", [])
+			_error_line = maxi(1, int(err.get("line", 1)))
+			_error_col = maxi(1, int(err.get("column", err.get("col", 1))))
+			_error_jump_btn.disabled = false
+			var message := InterpScript._Errors.format_short(err, "en" if _lang_en else "zh")
+			var hint := String(err.get("hint", ""))
+			_output_view.text += ("\n" if not output.is_empty() else "") + message
+			if not hint.is_empty():
+				_output_view.text += "\n" + _t("提示：", "Hint: ") + hint
+			select_bottom_tab("problems" if output.is_empty() else "output")
+			_set_status("err_line", [_error_line, _error_col])
+			_evaluate_lesson_completion(state, 0, false)
+			program_ran.emit(false, message)
+	_refresh_execution_marker()
 	_refresh_problems_pane()
-	_set_status("err_line", [_error_line, _error_col])
-	_evaluate_lesson_completion(st, 0)
-	program_ran.emit(false, full_msg)
+	if _active_bottom_tab == "trace" and _run_status != "paused":
+		_refresh_trace_pane()
+	if _active_bottom_tab == "arrays":
+		_refresh_arrays_pane()
+
+
+func _refresh_run_summary() -> void:
+	if _run_summary == null:
+		return
+	_run_summary.visible = not _run_source.is_empty()
+	if _run_source.is_empty():
+		return
+	var level := "9618" if _run_source.get("syllabus") == "alevel_9618" else "0478"
+	_run_summary.text = _t("%s · %s · %d 步", "%s · %s · %d steps") % [String(_run_source["name"]), level, _last_run_steps]
+	if _last_run_line > 0:
+		_run_summary.text += _t(" · 最近执行第 %d 行", " · Last step on line %d") % _last_run_line
+	_run_summary.tooltip_text = String(_run_source["path"]) + "\n" + _run_summary.text
+
+
+func _commit_run_files(writes: Dictionary) -> Dictionary:
+	_capture_active_buffer()
+	var pending_paths: Array[String] = []
+	for tab: Dictionary in _tabs.values():
+		if tab["root"] == "workspace" and tab["kind"] == "data" and tab["dirty"]:
+			pending_paths.append(String(tab["path"]))
+	var result := _vfs.commit_run_data_files(_run_data_baseline, writes, pending_paths)
+	_run_data_baseline.clear()
+	var changed: Array = result.get("changed", [])
+	for path in changed:
+		var key := "workspace:" + String(path)
+		if _tabs.has(key):
+			var tab := _tabs[key] as Dictionary
+			var content := String(_vfs.read_file("workspace", path).get("content", ""))
+			tab["text"] = content
+			tab["saved_text"] = content
+			tab["dirty"] = false
+			if key == _active_tab_key:
+				_load_editor_buffer(tab)
+	if not changed.is_empty():
+		_rebuild_explorer_tree()
+		_refresh_files_pane()
+	return result
+
+
+func _evaluate_lesson_completion(run_result: Dictionary, out_count: int, files_committed: bool) -> void:
+	var lesson_path := String(_run_source.get("lesson_path", ""))
+	if lesson_path.is_empty():
+		return
+	var src := String(_run_source["text"])
+	var check_result := run_result
+	if not files_committed:
+		# The lesson must not receive credit for uncommitted virtual writes.
+		check_result = run_result.duplicate()
+		check_result["file_writes"] = {}
+	var chk: Dictionary = _vfs.check_lesson_completion(lesson_path, src, check_result)
+	_lesson_completions[lesson_path] = chk
+	_refresh_left_aux_views()
+	if not bool(chk.get("completed", false)):
+		return
+
+	if not _lesson_contracts.has(lesson_path):
+		var lesson_contract := ContractScript.new(
+			"pseudocode", lesson_path, {"completed": false},
+			func(state: Dictionary) -> bool: return bool(state.get("completed", false))
+		)
+		lesson_contract.lesson_completed.connect(_on_lesson_completed)
+		_lesson_contracts[lesson_path] = lesson_contract
+	var lcon := _lesson_contracts[lesson_path] as RefCounted
+	var digest := src.sha256_text()
+	lcon.call("record_simulated_action", &"run_lesson",
+		{"completed": false, "hash": String(_run_source.get("default_source_hash", ""))},
+		{"completed": true, "hash": digest, "lesson": lesson_path}
+	)
+	_has_ran_ok = true
+	_contract.record_simulated_action(&"run_code", {"ran": false}, {
+		"ran": true, "lines": out_count, "lesson": lesson_path, "hash": digest
+	})
 	_push_shell()
 
 
-func _render_output_lines_str(st: Dictionary) -> String:
-	var out_raw: Variant = st.get("output", [])
-	if not (out_raw is Array):
-		return ""
-	var lines: Array[String] = []
-	for item in (out_raw as Array):
-		lines.append(String(item))
-	return "\n".join(lines)
-
-
-func _evaluate_lesson_completion(run_result: Dictionary, out_count: int) -> void:
-	if _vfs == null or _active_tab_key == "" or not _tabs.has(_active_tab_key):
-		return
-	var tab := _tabs[_active_tab_key] as Dictionary
-	var lesson_path := String(tab.get("lesson_path", ""))
-	if lesson_path == "":
-		return
-	var src := _code_editor.text if _code_editor != null else String(tab.get("text", ""))
-	var chk: Dictionary = _vfs.check_lesson_completion(lesson_path, src, run_result)
-	_lesson_completions[lesson_path] = chk
-	_refresh_left_aux_views()
-
-	if bool(chk.get("completed", false)):
-		if not _lesson_contracts.has(lesson_path):
-			_lesson_contracts[lesson_path] = ContractScript.new(
-				"pseudocode", lesson_path, {"completed": false},
-				func(s: Dictionary) -> bool: return bool(s.get("completed", false))
-			)
-		var lcon := _lesson_contracts[lesson_path] as RefCounted
-		lcon.call("record_simulated_action", &"run_lesson",
-			{"completed": false, "hash": String(tab.get("default_source_hash", ""))},
-			{"completed": true, "hash": src.sha256_text(), "lesson": lesson_path}
-		)
-		_has_ran_ok = true
-		_contract.record_simulated_action(&"run_code", {"ran": false}, {
-			"ran": true, "lines": out_count, "lesson": lesson_path, "hash": src.sha256_text()
-		})
-
-
 func clear_output() -> void:
+	if _execution_active():
+		return
+	_reset_run_views()
+	_set_status("cleared")
+
+
+func _reset_run_views() -> void:
+	_run_status = "idle"
+	_run_source = {}
+	_last_run_steps = 0
+	_last_run_line = 0
+	_shown_output_count = 0
 	_error_line = -1
 	_error_col = 1
-	_clear_error_highlight()
-	_last_problems.clear()
-	_last_trace.clear()
-	_last_arrays.clear()
-	if _error_jump_btn != null:
-		_error_jump_btn.disabled = true
-	if _output_view != null:
-		_output_view.text = ""
-	if _input_prompt_bar != null:
-		_input_prompt_bar.visible = false
+	_clear_execution_marker()
+	_last_problems = []
+	_last_trace = []
+	_last_variables = {}
+	_last_arrays = {}
+	_error_jump_btn.disabled = true
+	_output_view.text = ""
+	_input_prompt_bar.hide()
+	_refresh_run_summary()
 	_refresh_problems_pane()
 	_refresh_trace_pane()
 	_refresh_arrays_pane()
-	_set_status("cleared", 0)
 
 
 func reset_code() -> void:
-	if _active_tab_key != "" and _tabs.has(_active_tab_key):
-		var tab := _tabs[_active_tab_key] as Dictionary
-		var lpath := String(tab.get("lesson_path", ""))
-		if lpath != "":
-			_on_reset_companion_requested(lpath)
-			clear_output()
-			_set_status("reset", 0)
-			return
-		var saved := String(tab.get("saved_text", ""))
-		if String(tab.get("root", "")) == "workspace" and VfsScript.DEFAULT_WORKSPACE_FILES.has(String(tab.get("path", ""))):
-			saved = String(VfsScript.DEFAULT_WORKSPACE_FILES[String(tab["path"])])
-			_vfs.write_file("workspace", String(tab["path"]), saved)
-		tab["text"] = saved
-		tab["saved_text"] = saved
+	var tab := _capture_active_buffer()
+	if tab.is_empty() or bool(tab["readonly"]):
+		return
+	var lesson := String(tab["lesson_path"])
+	if not lesson.is_empty():
+		_on_reset_companion_requested(lesson)
+		return
+	var path := String(tab["path"])
+	if tab["root"] == "workspace" and VfsScript.DEFAULT_WORKSPACE_FILES.has(path):
+		_confirm_workspace_change(_t("恢复示例？", "Restore example?"),
+			_t("此文件的内容会替换为初始示例。", "This file will be replaced with the original example."),
+			_t("恢复示例", "Restore example"), _restore_example.bind(path))
+	elif tab["dirty"]:
+		tab["text"] = tab["saved_text"]
 		tab["dirty"] = false
-		if _code_editor != null:
-			_loading_editor = true
-			_code_editor.text = saved
-			_loading_editor = false
+		_load_editor_buffer(tab)
 		_rebuild_tab_bar()
-	clear_output()
-	_set_status("reset", 0)
+		_refresh_txt_preview()
+		_set_status("reset")
+
+
+func _restore_example(path: String) -> void:
+	var content := String(VfsScript.DEFAULT_WORKSPACE_FILES[path])
+	var result := _vfs.write_file("workspace", path, content)
+	if not bool(result.get("ok", false)):
+		_set_status("error_msg", _vfs_error(result))
+		return
+	var key := "workspace:" + path
+	var tab: Dictionary = _tabs.get(key, {})
+	if not tab.is_empty():
+		tab["text"] = content
+		tab["saved_text"] = content
+		tab["dirty"] = false
+		if key == _active_tab_key:
+			_load_editor_buffer(tab)
+	_rebuild_tab_bar()
+	_refresh_txt_preview()
+	_set_status("reset")
 
 
 func jump_to_error(line_1based: int = -1, col_1based: int = -1) -> void:
 	var target_line := line_1based if line_1based > 0 else _error_line
 	var target_col := col_1based if col_1based > 0 else _error_col
-	if target_line <= 0 or _code_editor == null:
+	if target_line <= 0 or _run_source.is_empty():
 		return
-	var line_idx := clampi(target_line - 1, 0, maxi(0, _code_editor.get_line_count() - 1))
-	var col_idx := maxi(0, target_col - 1)
-	_code_editor.set_caret_line(line_idx)
-	_code_editor.set_caret_column(col_idx)
+	_capture_active_buffer()
+	var key := String(_run_source["key"])
+	var source: Dictionary = _tabs.get(key, {})
+	if source.is_empty():
+		var from_disk := _vfs.read_file(String(_run_source["root"]), String(_run_source["path"]))
+		if not bool(from_disk.get("ok", false)):
+			_set_status("source_missing")
+			return
+		source = {"text": from_disk["content"]}
+	if source["text"] != _run_source["text"]:
+		_set_status("source_changed")
+		return
+	if not open_file(String(_run_source["root"]), String(_run_source["path"])):
+		return
+	_code_editor.set_caret_line(clampi(target_line - 1, 0, _code_editor.get_line_count() - 1))
+	_code_editor.set_caret_column(maxi(0, target_col - 1))
 	_code_editor.center_viewport_to_caret()
 	_code_editor.grab_focus()
 	_update_caret_status()
 
 
-func _highlight_error_line(line_0: int) -> void:
-	if _code_editor == null or line_0 < 0 or line_0 >= _code_editor.get_line_count():
+func _refresh_execution_marker() -> void:
+	_clear_execution_marker()
+	if _run_source.is_empty() or _active_tab_key != _run_source["key"] or _code_editor.text != _run_source["text"]:
 		return
-	var tk := _tk()
-	_code_editor.set_line_background_color(line_0, tk["danger_soft"] as Color)
+	if _run_status == "error":
+		_marked_line = _error_line - 1
+		if _marked_line >= 0 and _marked_line < _code_editor.get_line_count():
+			_code_editor.set_line_background_color(_marked_line, _tk()["danger_soft"])
+	elif _run_status in ["paused", "waiting_input"] and _last_run_line > 0:
+		_marked_line = _last_run_line - 1
+		if _marked_line < _code_editor.get_line_count():
+			_code_editor.set_line_as_executing(_marked_line, true)
 
 
-func _clear_error_highlight() -> void:
-	if _code_editor == null:
+func _clear_execution_marker() -> void:
+	if _marked_line < 0:
 		return
-	for i in range(_code_editor.get_line_count()):
-		_code_editor.set_line_background_color(i, Color(0, 0, 0, 0))
+	_code_editor.clear_executing_lines()
+	# TextEdit can move a decorated line when preceding lines are inserted.
+	for line in range(_code_editor.get_line_count()):
+		_code_editor.set_line_background_color(line, Color.TRANSPARENT)
+	_marked_line = -1
 
 
 # ------------------------------------------------------------------ Language & Syllabus Switching
@@ -2174,14 +2420,15 @@ func _refresh_locale_texts() -> void:
 		_inline_cancel_btn.text = _t("取消", "Cancel")
 
 	_refresh_split_toggle_text()
-	if _run_btn != null:
-		_run_btn.text = _t("▶ 运行", "▶ Run")
+	_refresh_execution_controls()
+	_refresh_run_summary()
 	if _stop_btn != null:
 		_stop_btn.text = _t("■ 停止", "■ Stop")
 	if _clear_btn != null:
 		_clear_btn.text = _t("清空", "Clear")
 	if _reset_btn != null:
-		_reset_btn.text = _t("重置", "Reset")
+		_reset_btn.text = _t("还原", "Restore")
+		_reset_btn.tooltip_text = _t("恢复当前文件的示例或模板", "Restore the current example or lesson starter")
 	if _syllabus_btn != null:
 		_syllabus_btn.text = "0478" if _syllabus == "igcse_0478" else "9618"
 	if _lang_btn != null:
@@ -2204,10 +2451,8 @@ func _refresh_locale_texts() -> void:
 		_input_submit_btn.text = _t("提交", "Submit")
 	if _create_txt_btn != null:
 		_create_txt_btn.text = _t("+ 新建 .txt", "+ New .txt")
-	if _save_txt_btn != null:
-		_save_txt_btn.text = _t("保存文件", "Save")
-	if _reset_txt_btn != null:
-		_reset_txt_btn.text = _t("重置工作区", "Reset WS")
+	if _open_txt_btn != null:
+		_open_txt_btn.text = _t("打开编辑", "Edit File")
 
 	if _status_syllabus_lbl != null:
 		_status_syllabus_lbl.text = "IGCSE 0478" if _syllabus == "igcse_0478" else "A-Level 9618"
@@ -2232,7 +2477,9 @@ func _render_status_text() -> void:
 		"ready":
 			_status_badge.text = _t("就绪", "Ready")
 		"running":
-			_status_badge.text = _t("运行中...", "Running...")
+			_status_badge.text = _t("运行中", "Running")
+		"paused":
+			_status_badge.text = _t("已暂停", "Paused")
 		"waiting_input":
 			_status_badge.text = _t("等待输入：%s" % String(_last_status_arg), "Waiting INPUT: %s" % String(_last_status_arg))
 		"stopped":
@@ -2250,8 +2497,13 @@ func _render_status_text() -> void:
 			var lnum := int(pair[0]) if pair.size() > 0 else 1
 			var cnum := int(pair[1]) if pair.size() > 1 else 1
 			_status_badge.text = (_t("第 %d 行第 %d 列错误", "Error Ln %d, Col %d")) % [lnum, cnum]
+		"source_changed":
+			_status_badge.text = _t("源码已更改，请重新运行后定位", "Source changed. Run again to locate the error.")
+		"source_missing":
+			_status_badge.text = _t("原文件已移动或删除", "The run's source file was moved or deleted.")
 		"error_msg":
 			_status_badge.text = String(_last_status_arg)
+	_status_badge.tooltip_text = _status_badge.text
 
 
 func _update_status_badge_color() -> void:
@@ -2261,9 +2513,9 @@ func _update_status_badge_color() -> void:
 	var col: Color = tk["ink_muted"] as Color
 	if _last_status_kind == "ok":
 		col = tk["success"] as Color
-	elif _last_status_kind in ["err_line", "error_msg"]:
+	elif _last_status_kind in ["err_line", "error_msg", "source_changed", "source_missing"]:
 		col = tk["danger"] as Color
-	elif _last_status_kind in ["running", "waiting_input"]:
+	elif _last_status_kind in ["running", "paused", "waiting_input"]:
 		col = tk["accent"] as Color
 	_status_badge.add_theme_color_override("font_color", col)
 
@@ -2283,14 +2535,24 @@ func get_contract() -> RefCounted:
 
 
 func get_lesson_completion(lesson_path: String) -> Dictionary:
-	return (_lesson_completions.get(lesson_path, {}) as Dictionary).duplicate(true)
+	var latest := (_lesson_completions.get(lesson_path, {}) as Dictionary).duplicate(true)
+	if lesson_path.is_empty():
+		return latest
+	var store := _autoload("AppStore")
+	if store != null and bool(store.call("is_completed", "pseudocode", lesson_path)):
+		latest["earned"] = true
+		if not latest.has("completed"):
+			latest["completed"] = true
+			latest["modified"] = true
+	return latest
 
 
 func _on_lesson_completed(lesson_id: String, evidence: Dictionary) -> void:
 	var store := _autoload("AppStore")
 	if store != null and store.has_method("record_completion"):
 		store.call("record_completion", "pseudocode", lesson_id, evidence)
-	progress_changed.emit(1.0)
+	if lesson_id == LESSON_ID:
+		progress_changed.emit(1.0)
 
 
 # ------------------------------------------------------------------ Shell Binding (Deduplicated Rail)
