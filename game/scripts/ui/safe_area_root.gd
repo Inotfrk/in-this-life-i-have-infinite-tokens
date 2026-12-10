@@ -43,6 +43,9 @@ func _read_keyboard_height() -> int:
 func refresh() -> Dictionary:
 	var safe: Rect2i = DisplayServer.get_display_safe_area()
 	var win: Vector2i = DisplayServer.window_get_size()
+	# 桌面窗口的原点不等于整块屏幕原点，不能把任务栏/窗口坐标当成刘海。
+	if DisplayServer.get_name() in ["Windows", "macOS", "X11", "Wayland"] and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		safe = Rect2i(Vector2i.ZERO, win)
 	var kb: int = _read_keyboard_height() if avoid_virtual_keyboard else 0
 	_last_kb = kb
 	return apply_insets(safe, win, kb)

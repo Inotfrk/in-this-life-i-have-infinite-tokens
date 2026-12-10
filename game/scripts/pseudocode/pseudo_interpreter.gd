@@ -14,15 +14,19 @@ const MAX_ARRAY_ELEMENTS := 4096
 const MAX_OUTPUT_LINES := 1000
 const MAX_OUTPUT_BYTES := 65536
 const MAX_TRACE_ROWS := 500
+const MAX_TEXT_BYTES := 65536
+const MAX_VIRTUAL_FILES := 30
 
 var _status: String = "success"
 var _syllabus: String = "igcse_0478"
 var _locale: String = "zh"
 var _step_limit: int = MAX_STEPS
 var _steps_used: int = 0
+var _last_line: int = 0
 var _start_wall_ms: int = 0
 var _paused_wall_ms: int = 0
-var _pause_started_ms: int = 0
+var _pause_started_ms: int = -1
+var _pause_after_input: bool = false
 var _cancelled: bool = false
 var _sync_mode: bool = false
 var _last_tick_budget: int = 250
@@ -50,6 +54,7 @@ var _pending_input_target: Dictionary = {}
 var _input_prompt: String = ""
 
 var _vfs_files: Dictionary = {}
+var _file_writes: Dictionary = {}
 var _open_files: Dictionary = {}
 
 
@@ -114,32 +119,56 @@ func start_stepped(source: String, opts: Dictionary = {}) -> Dictionary:
 	return get_state()
 
 
-func tick_budget(max_steps: int = 250) -> Dictionary:
-	_last_tick_budget = maxi(1, max_steps)
-	if _cancelled:
-		_status = "cancelled"
-		return get_state()
-	if _status != "running":
-		return get_state()
+func tick_budget(max_steps: int = 250, include_running_details: bool = true) -> Dictionary:
+	if _status == "running":
+		_last_tick_budget = maxi(1, max_steps)
+		_execute_budget(_last_tick_budget)
+	return get_state(include_running_details)
 
-	var budget: int = maxi(1, max_steps)
+
+func pause() -> Dictionary:
+	if _status == "running":
+		_suspend_execution("paused")
+	return get_state()
+
+
+## Resuming changes the state only; the caller schedules the next tick.
+func resume() -> Dictionary:
+	if _status == "paused":
+		_resume_execution()
+	return get_state()
+
+
+## Advances one VM step. Synchronous function expressions execute as one unit.
+func step_once() -> Dictionary:
+	if _status == "paused":
+		_resume_execution()
+		_execute_budget(1)
+		_pause_after_input = _status == "waiting_input"
+		if _status == "running":
+			_suspend_execution("paused")
+	return get_state()
+
+
+func _suspend_execution(status: String) -> void:
+	_status = status
+	_pause_started_ms = Time.get_ticks_msec()
+
+
+func _resume_execution() -> void:
+	if _pause_started_ms >= 0:
+		_paused_wall_ms += Time.get_ticks_msec() - _pause_started_ms
+		_pause_started_ms = -1
+	_status = "running"
+
+
+func _execute_budget(budget: int) -> void:
 	var ticks_done: int = 0
-
-	while ticks_done < budget:
-		if _cancelled:
-			_status = "cancelled"
+	while ticks_done < budget and _status == "running":
+		if not _check_time_budget():
 			break
-		if _status != "running":
-			break
-
-		var elapsed_ms: int = Time.get_ticks_msec() - _start_wall_ms - _paused_wall_ms
-		if elapsed_ms > MAX_WALL_MS:
-			var cur_pos: Array[int] = _current_line_col()
-			_set_error("TIME_LIMIT", cur_pos[0], cur_pos[1], str(MAX_WALL_MS))
-			break
-
-		if _frames.is_empty():
-			_status = "success"
+		_finish_completed_frames()
+		if _status == "success":
 			break
 
 		var top_idx: int = _frames.size() - 1
@@ -150,15 +179,10 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			var stmts_var: Variant = frame.get("stmts", [])
 			var stmts: Array = stmts_var if stmts_var is Array else []
 			var pc: int = int(frame.get("pc", 0))
-			if pc >= stmts.size():
-				_frames.pop_back()
-				if fkind == "proc":
-					_pop_call_scope()
-				continue
 			var stmt_var: Variant = stmts[pc]
 			var stmt: Dictionary = stmt_var if stmt_var is Dictionary else {}
 			frame["pc"] = pc + 1
-			if not _consume_step(int(stmt.get("line", 1)), int(stmt.get("col", 1))):
+			if not _consume_vm_step(int(stmt.get("line", 1)), int(stmt.get("col", 1))):
 				break
 			ticks_done += 1
 			_exec_stmt(stmt)
@@ -171,7 +195,7 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			if pc == -1 or pc >= body.size():
 				var cond_var: Variant = frame.get("cond", {})
 				var cond: Dictionary = cond_var if cond_var is Dictionary else {}
-				if not _consume_step(int(cond.get("line", 1)), int(cond.get("col", 1))):
+				if not _consume_vm_step(int(cond.get("line", 1)), int(cond.get("col", 1))):
 					break
 				ticks_done += 1
 				var cond_res: Dictionary = _eval_expr(cond)
@@ -188,7 +212,7 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			var wstmt_var: Variant = body[pc]
 			var wstmt: Dictionary = wstmt_var if wstmt_var is Dictionary else {}
 			frame["pc"] = pc + 1
-			if not _consume_step(int(wstmt.get("line", 1)), int(wstmt.get("col", 1))):
+			if not _consume_vm_step(int(wstmt.get("line", 1)), int(wstmt.get("col", 1))):
 				break
 			ticks_done += 1
 			_exec_stmt(wstmt)
@@ -201,7 +225,7 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			if pc >= body.size():
 				var cond_var: Variant = frame.get("cond", {})
 				var cond: Dictionary = cond_var if cond_var is Dictionary else {}
-				if not _consume_step(int(cond.get("line", 1)), int(cond.get("col", 1))):
+				if not _consume_vm_step(int(cond.get("line", 1)), int(cond.get("col", 1))):
 					break
 				ticks_done += 1
 				var cond_res: Dictionary = _eval_expr(cond)
@@ -218,7 +242,7 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			var rstmt_var: Variant = body[pc]
 			var rstmt: Dictionary = rstmt_var if rstmt_var is Dictionary else {}
 			frame["pc"] = pc + 1
-			if not _consume_step(int(rstmt.get("line", 1)), int(rstmt.get("col", 1))):
+			if not _consume_vm_step(int(rstmt.get("line", 1)), int(rstmt.get("col", 1))):
 				break
 			ticks_done += 1
 			_exec_stmt(rstmt)
@@ -246,7 +270,7 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 				pc = -1
 
 			if pc == -1:
-				if not _consume_step(for_line, for_col):
+				if not _consume_vm_step(for_line, for_col):
 					break
 				ticks_done += 1
 				var cur_res: Dictionary = _read_var(var_name, for_line, for_col)
@@ -265,33 +289,62 @@ func tick_budget(max_steps: int = 250) -> Dictionary:
 			var fstmt_var: Variant = body[pc]
 			var fstmt: Dictionary = fstmt_var if fstmt_var is Dictionary else {}
 			frame["pc"] = pc + 1
-			if not _consume_step(int(fstmt.get("line", 1)), int(fstmt.get("col", 1))):
+			if not _consume_vm_step(int(fstmt.get("line", 1)), int(fstmt.get("col", 1))):
 				break
 			ticks_done += 1
 			_exec_stmt(fstmt)
 			continue
 
-	if _status == "running" and _frames.is_empty():
-		_status = "success"
+	if _status == "running" and _check_time_budget():
+		_finish_completed_frames()
 
-	return get_state()
+
+func _check_time_budget() -> bool:
+	var elapsed_ms: int = Time.get_ticks_msec() - _start_wall_ms - _paused_wall_ms
+	if elapsed_ms <= MAX_WALL_MS:
+		return true
+	var cur_pos: Array[int] = _current_line_col()
+	_set_error("TIME_LIMIT", cur_pos[0], cur_pos[1], str(MAX_WALL_MS))
+	return false
+
+
+func _finish_completed_frames() -> void:
+	# Retire exhausted blocks without spending a step (including after the last
+	# instruction in a single-step tick). Loop checks still run as real steps.
+	while not _frames.is_empty():
+		var frame: Dictionary = _frames.back()
+		var kind: String = str(frame.get("kind", ""))
+		if kind != "block" and kind != "proc":
+			return
+		var stmts: Array = frame.get("stmts", [])
+		if int(frame.get("pc", 0)) < stmts.size():
+			return
+		_frames.pop_back()
+		if kind == "proc":
+			_pop_call_scope()
+	_status = "success"
 
 
 func provide_input(raw_text: String) -> Dictionary:
 	if _status != "waiting_input":
 		return get_state()
-	if _pause_started_ms > 0:
-		_paused_wall_ms += maxi(0, Time.get_ticks_msec() - _pause_started_ms)
-		_pause_started_ms = 0
 
-	var target: Dictionary = _pending_input_target.duplicate()
+	var target: Dictionary = _pending_input_target
+	var pause_after_input: bool = _pause_after_input
 	_pending_input_target = {}
 	_input_prompt = ""
-	_status = "running"
+	_pause_after_input = false
+	_resume_execution()
 
 	if not _assign_input_to_target(target, raw_text):
 		return get_state()
 
+	if pause_after_input:
+		if _check_time_budget():
+			_finish_completed_frames()
+			if _status == "running":
+				_suspend_execution("paused")
+		return get_state()
 	if _sync_mode:
 		return tick_budget(maxi(1, _step_limit - _steps_used + 1))
 	return tick_budget(_last_tick_budget)
@@ -302,32 +355,29 @@ func cancel() -> Dictionary:
 	_status = "cancelled"
 	_pending_input_target = {}
 	_input_prompt = ""
+	_pause_started_ms = -1
+	_pause_after_input = false
 	return get_state()
 
 
-func get_state() -> Dictionary:
-	var out_copy: Array[String] = []
-	for line_str in _output:
-		out_copy.append(line_str)
-	var prob_copy: Array[Dictionary] = []
-	for p_item in _problems:
-		prob_copy.append(p_item.duplicate())
-	var trace_copy: Array[Dictionary] = []
-	for tr_item in _trace:
-		trace_copy.append(tr_item.duplicate())
-
-	return {
+func get_state(include_running_details: bool = true) -> Dictionary:
+	var state := {
 		"status": _status,
-		"output": out_copy,
+		"output": _output.duplicate(),
 		"steps_used": _steps_used,
-		"error": _error.duplicate(),
-		"problems": prob_copy,
-		"trace": trace_copy,
-		"variables": _snapshot_variables(),
-		"arrays": _snapshot_arrays(),
-		"vfs_files": _vfs_files.duplicate(true),
-		"input_prompt": _input_prompt
+		"last_line": _last_line,
 	}
+	if _status == "running" and not include_running_details:
+		return state
+	state["error"] = _error.duplicate()
+	state["problems"] = _problems.duplicate(true)
+	state["trace"] = _trace.duplicate(true)
+	state["variables"] = _snapshot_variables()
+	state["arrays"] = _snapshot_arrays()
+	state["vfs_files"] = _vfs_files.duplicate()
+	state["file_writes"] = _file_writes.duplicate()
+	state["input_prompt"] = _input_prompt
+	return state
 
 
 func _reset_state(opts: Dictionary) -> void:
@@ -338,9 +388,11 @@ func _reset_state(opts: Dictionary) -> void:
 	var req_limit: int = int(opts.get("step_limit", MAX_STEPS))
 	_step_limit = clampi(req_limit, 1, MAX_STEPS)
 	_steps_used = 0
+	_last_line = 0
 	_start_wall_ms = Time.get_ticks_msec()
 	_paused_wall_ms = 0
-	_pause_started_ms = 0
+	_pause_started_ms = -1
+	_pause_after_input = false
 	_cancelled = false
 	_sync_mode = false
 	_last_tick_budget = 250
@@ -372,6 +424,7 @@ func _reset_state(opts: Dictionary) -> void:
 	_input_prompt = ""
 
 	_vfs_files.clear()
+	_file_writes.clear()
 	var vfs_var: Variant = opts.get("vfs_files", {})
 	if vfs_var is Dictionary:
 		for k in vfs_var.keys():
@@ -389,6 +442,13 @@ func _set_error_dict(err: Dictionary) -> void:
 	_problems.clear()
 	if not _error.is_empty():
 		_problems.append(_error.duplicate())
+
+
+func _consume_vm_step(line: int, col: int) -> bool:
+	if not _consume_step(line, col):
+		return false
+	_last_line = line
+	return true
 
 
 func _consume_step(line: int, col: int) -> bool:
@@ -635,8 +695,7 @@ func _exec_input(stmt: Dictionary) -> void:
 
 	_pending_input_target = target.duplicate(true)
 	_input_prompt = _format_target_name(target)
-	_pause_started_ms = Time.get_ticks_msec()
-	_status = "waiting_input"
+	_suspend_execution("waiting_input")
 
 
 func _exec_output(stmt: Dictionary) -> void:
@@ -959,6 +1018,9 @@ func _exec_openfile(stmt: Dictionary) -> void:
 	if _open_files.has(fname):
 		_set_error("FILE_ALREADY_OPEN", line, col, fname)
 		return
+	if _open_files.size() >= MAX_VIRTUAL_FILES:
+		_set_error("FILE_COUNT_LIMIT", line, col, str(MAX_VIRTUAL_FILES))
+		return
 
 	if mode == "READ":
 		if not _vfs_files.has(fname):
@@ -968,12 +1030,17 @@ func _exec_openfile(stmt: Dictionary) -> void:
 		var lines: Array[String] = _split_file_lines(raw)
 		_open_files[fname] = {"mode": "READ", "lines": lines, "cursor": 0}
 	elif mode == "WRITE":
-		_vfs_files[fname] = ""
-		_open_files[fname] = {"mode": "WRITE", "lines": [] as Array[String], "cursor": 0}
+		if not _check_virtual_file_capacity(fname, line, col):
+			return
+		_write_virtual_file(fname, "")
+		_open_files[fname] = {"mode": "WRITE", "content": "", "bytes": 0, "has_line": false}
 	elif mode == "APPEND":
 		var existing: String = str(_vfs_files.get(fname, "")).replace("\r\n", "\n").replace("\r", "\n")
-		var lines: Array[String] = _split_file_lines(existing) if existing != "" else ([] as Array[String])
-		_open_files[fname] = {"mode": "APPEND", "lines": lines, "cursor": lines.size()}
+		var content: String = existing.substr(0, existing.length() - 1) if existing.ends_with("\n") else existing
+		_open_files[fname] = {
+			"mode": "APPEND", "content": content,
+			"bytes": _bounded_text_size(content), "has_line": not content.is_empty(),
+		}
 
 
 func _exec_readfile(stmt: Dictionary) -> void:
@@ -1031,15 +1098,32 @@ func _exec_writefile(stmt: Dictionary) -> void:
 	var val_res: Dictionary = _eval_expr(stmt.get("expr", {}))
 	if not bool(val_res.get("ok", false)):
 		return
+	if not _check_virtual_file_capacity(fname, line, col):
+		return
 	var text: String = _format_value(val_res.get("val"))
-	var lines_var: Variant = handle.get("lines", [])
-	var lines: Array = lines_var if lines_var is Array else []
-	lines.append(text)
-	var str_lines: PackedStringArray = PackedStringArray()
-	for l_item in lines:
-		str_lines.append(str(l_item))
-	_vfs_files[fname] = "\n".join(str_lines)
+	var separator: String = "\n" if bool(handle["has_line"]) else ""
+	var bytes_after: int = int(handle["bytes"]) + separator.length() + _bounded_text_size(text)
+	if bytes_after > MAX_TEXT_BYTES:
+		_set_error("FILE_SIZE_LIMIT", line, col, fname)
+		return
+	var content: String = str(handle["content"]) + separator + text
+	handle["content"] = content
+	handle["bytes"] = bytes_after
+	handle["has_line"] = true
+	_write_virtual_file(fname, content)
 	_record_trace(line, "writefile", {fname: text}, "")
+
+
+func _check_virtual_file_capacity(path: String, line: int, col: int) -> bool:
+	if _vfs_files.has(path) or _vfs_files.size() < MAX_VIRTUAL_FILES:
+		return true
+	_set_error("FILE_COUNT_LIMIT", line, col, str(MAX_VIRTUAL_FILES))
+	return false
+
+
+func _write_virtual_file(path: String, content: String) -> void:
+	_vfs_files[path] = content
+	_file_writes[path] = content
 
 
 func _exec_closefile(stmt: Dictionary) -> void:
@@ -1176,12 +1260,19 @@ func _eval_binary(node: Dictionary, line: int, col: int) -> Dictionary:
 	var rtype: String = str(right_res.get("type", ""))
 
 	if op == "&":
-		if (ltype == "STRING" or ltype == "CHAR") and (rtype == "STRING" or rtype == "CHAR"):
-			return {"ok": true, "val": str(lval) + str(rval), "type": "STRING"}
-		if _syllabus == "igcse_0478" and (ltype == "STRING" or ltype == "CHAR" or rtype == "STRING" or rtype == "CHAR"):
-			return {"ok": true, "val": _format_value(lval) + _format_value(rval), "type": "STRING"}
-		_set_error("TYPE_MISMATCH", line, col, "'&' requires STRING or CHAR operands")
-		return {"ok": false}
+		var left_is_text: bool = ltype == "STRING" or ltype == "CHAR"
+		var right_is_text: bool = rtype == "STRING" or rtype == "CHAR"
+		var both_text: bool = left_is_text and right_is_text
+		var implicit_conversion: bool = _syllabus == "igcse_0478" and (left_is_text or right_is_text)
+		if not (both_text or implicit_conversion):
+			_set_error("TYPE_MISMATCH", line, col, "'&' requires STRING or CHAR operands")
+			return {"ok": false}
+		var left_text: String = _format_value(lval)
+		var right_text: String = _format_value(rval)
+		if _bounded_text_size(left_text) + _bounded_text_size(right_text) > MAX_TEXT_BYTES:
+			_set_error("STRING_SIZE_LIMIT", line, col)
+			return {"ok": false}
+		return {"ok": true, "val": left_text + right_text, "type": "STRING"}
 
 	if op == "+" and (ltype == "STRING" or ltype == "CHAR" or rtype == "STRING" or rtype == "CHAR"):
 		_set_error("STRING_PLUS_HINT", line, col, "%s + %s" % [ltype, rtype])
@@ -2257,6 +2348,13 @@ func _format_value(val: Variant) -> String:
 	if typeof(val) == TYPE_BOOL:
 		return "TRUE" if bool(val) else "FALSE"
 	return str(val)
+
+
+func _bounded_text_size(value: String) -> int:
+	# A codepoint takes at least one UTF-8 byte; don't encode an already oversize buffer.
+	if value.length() > MAX_TEXT_BYTES:
+		return MAX_TEXT_BYTES + 1
+	return value.to_utf8_buffer().size()
 
 
 func _snapshot_variables() -> Dictionary:

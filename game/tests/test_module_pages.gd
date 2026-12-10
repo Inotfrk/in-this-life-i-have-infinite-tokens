@@ -250,7 +250,12 @@ func _run_tests() -> void:
 			_check(ed.get_caret_line() == 1, "ProblemItem_0 jumps caret to error line 1")
 		var reset_btn := pi.find_child("ResetBtn", true, false) as Button
 		if reset_btn != null:
+			var before_reset := ed.text
 			reset_btn.pressed.emit()
+			var confirmation := pi.find_child("WorkspaceConfirm", true, false) as ConfirmationDialog
+			_check(confirmation.visible and ed.text == before_reset, "PseudoIde requests confirmation before replacing a lesson buffer")
+			confirmation.get_cancel_button().pressed.emit()
+			_check(ed.text == before_reset, "Canceling lesson restore preserves the buffer")
 
 	var mock_pi := MockShell.new()
 	root.add_child(mock_pi)
@@ -289,6 +294,27 @@ func _run_tests() -> void:
 	var selected_meta: Dictionary = tree.get_selected().get_metadata(0) if tree.get_selected() != null else {}
 	_check(selected_meta.get("path") == "highlight_demo.psc" and ed.syntax_highlighter is CodeHighlighter,
 		"switching tabs restores the selected explorer file and pseudocode highlighting")
+
+	var compact_frame := Control.new()
+	compact_frame.size = Vector2(800, 700)
+	root.add_child(compact_frame)
+	pi.reparent(compact_frame, false)
+	pi.call("open_lesson", "01-基础与变量/01_variables.lesson")
+	explorer_button.pressed.emit()
+	var original_ide_locale: String = tm.call("get_locale")
+	for locale in ["zh", "en"]:
+		tm.call("set_locale", locale)
+		await process_frame
+		await process_frame
+		var frame := compact_frame.get_global_rect()
+		var step := pi.find_child("StepBtn", true, false) as Button
+		var stop := pi.find_child("StopBtn", true, false) as Button
+		_check(frame.encloses(run_btn.get_global_rect()) and frame.encloses(step.get_global_rect())
+			and frame.encloses(stop.get_global_rect()) and frame.encloses(split_btn.get_global_rect()),
+			"PseudoIde keeps execution and split controls in 800px %s layout" % locale)
+		_check(sidebar.visible and lesson_pane.visible and ed.size.x >= 180 and frame.encloses(ed.get_global_rect()),
+			"PseudoIde keeps the %spx editor inside the compact %s layout" % [ed.size.x, locale])
+	tm.call("set_locale", original_ide_locale)
 
 	# 5. Theme switching resilience across all 4 scenes
 	if tm != null:

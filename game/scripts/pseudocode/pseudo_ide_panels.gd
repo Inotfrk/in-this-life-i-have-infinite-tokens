@@ -169,8 +169,9 @@ class LessonPaneView extends PanelContainer:
 		var syl_text := "IGCSE 0478 (2026-2028)" if _syllabus == "igcse_0478" else "A-Level 9618 (2027-2029)"
 		badge_row.add_child(UI.make_pill(syl_text, "accent", _tk))
 		var is_done: bool = bool(_completion.get("completed", false))
-		var status_text := PseudoIdePanels._t(_is_en, "任务已完成" if is_done else "待动手完成", "Completed" if is_done else "Task Pending")
-		badge_row.add_child(UI.make_pill(status_text, "success" if is_done else "warning", _tk))
+		var earned := is_done or bool(_completion.get("earned", false))
+		var status_text := PseudoIdePanels._t(_is_en, "已获得完成记录" if earned else "待动手完成", "Completion earned" if earned else "Task pending")
+		badge_row.add_child(UI.make_pill(status_text, "success" if earned else "warning", _tk))
 		_vbox.add_child(badge_row)
 
 		var summary_lbl := UI.make_label(String(_lesson.get("summary", "")), "body", _tk)
@@ -211,7 +212,7 @@ class LessonPaneView extends PanelContainer:
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", 6)
 		task_card.add_child(tv)
-		var task_head := UI.make_label(PseudoIdePanels._t(_is_en, "动手任务（CD-07 真实运行验证）", "Hands-On Task (CD-07 Verified)"), "section", _tk)
+		var task_head := UI.make_label(PseudoIdePanels._t(_is_en, "动手任务", "Practice task"), "section", _tk)
 		tv.add_child(task_head)
 		var task_body := UI.make_label(String(_lesson.get("task_prompt", "")), "body", _tk)
 		tv.add_child(task_body)
@@ -625,16 +626,28 @@ static func populate_problems(container: VBoxContainer, problems: Array, is_en: 
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", soft_panel(tk, tk["surface"] as Color, 8, 8))
 		var vbox := VBoxContainer.new()
-		vbox.add_theme_constant_override("separation", 4)
+		vbox.add_theme_constant_override("separation", 6)
 		card.add_child(vbox)
 
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var jump_label := ("Ln %d, Col %d [%s] %s" % [line_num, col_num, code_str, msg_str]) if is_en else ("第 %d 行第 %d 列 [%s] %s" % [line_num, col_num, code_str, msg_str])
-		var jump_btn := UI.make_button(jump_label, Vector2(220, 44), "danger", tk)
+		var heading := UI.make_label(code_str, "caption", tk)
+		heading.add_theme_color_override("font_color", tk["danger"] as Color)
+		vbox.add_child(heading)
+		if not msg_str.is_empty():
+			var message := UI.make_label(msg_str, "body", tk)
+			message.name = "ProblemMessage_%d" % i
+			vbox.add_child(message)
+		if not hint_str.is_empty():
+			var hint := UI.make_label(_t(is_en, "建议：", "Hint: ") + hint_str, "caption", tk)
+			hint.name = "ProblemHint_%d" % i
+			vbox.add_child(hint)
+
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 6)
+		row.add_theme_constant_override("v_separation", 4)
+		var jump_label := _t(is_en, "定位 %d:%d", "Go to %d:%d") % [line_num, col_num]
+		var jump_btn := UI.make_button(jump_label, Vector2(96, 44), "secondary", tk)
 		jump_btn.name = "ProblemItem_%d" % i
-		jump_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		jump_btn.tooltip_text = _t(is_en, "前往第 %d 行、第 %d 列", "Go to line %d, column %d") % [line_num, col_num]
 		jump_btn.pressed.connect(on_jump.bind(line_num, col_num))
 		row.add_child(jump_btn)
 
@@ -643,65 +656,163 @@ static func populate_problems(container: VBoxContainer, problems: Array, is_en: 
 		exp_btn.pressed.connect(on_explain.bind("cd.error." + code_str))
 		row.add_child(exp_btn)
 		vbox.add_child(row)
-
-		if hint_str != "":
-			var h_lbl := UI.make_label(_t(is_en, "建议：", "Hint: ") + hint_str, "caption", tk)
-			vbox.add_child(h_lbl)
 		container.add_child(card)
 
 
-static func populate_trace(container: VBoxContainer, trace_rows: Array, is_en: bool, tk: Dictionary, mono: Font) -> void:
+static func populate_trace(container: VBoxContainer, trace_rows: Array, is_en: bool, tk: Dictionary, mono: Font, variables: Dictionary = {}) -> void:
 	_clear_children(container)
-	if trace_rows.is_empty():
+	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if variables.is_empty() and trace_rows.is_empty():
 		container.add_child(UI.make_label(
-			_t(is_en, "运行程序后此处将显示变量追踪表（Trace Table）。", "Run a program to inspect the step-by-step Trace Table."),
+			_t(is_en, "运行或单步后，可在这里查看全局变量和执行记录。", "Run or step through a program to inspect globals and execution history."),
 			"caption", tk
 		))
 		return
 
-	var grid := GridContainer.new()
-	grid.name = "TraceGrid"
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 4)
-	container.add_child(grid)
+	if not variables.is_empty():
+		var snapshot := PanelContainer.new()
+		snapshot.name = "VariablesSnapshot"
+		snapshot.add_theme_stylebox_override("panel", soft_panel(tk, tk["surface"] as Color, 8, 8))
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 4)
+		snapshot.add_child(body)
+		body.add_child(UI.make_label(_t(is_en, "全局变量（%d）", "Globals (%d)") % variables.size(), "caption", tk))
+		var names := variables.keys()
+		names.sort()
+		var values: Array[String] = []
+		for variable in names:
+			var value: Variant = variables[variable]
+			var display: String = str(value)
+			if value is String:
+				display = JSON.stringify(value)
+			elif value is bool:
+				display = "TRUE" if value else "FALSE"
+			values.append("%s = %s" % [variable, _value_preview(display)])
+		var global_values := UI.make_label("\n".join(values), "code", tk)
+		global_values.name = "GlobalValues"
+		global_values.add_theme_font_size_override("font_size", 14)
+		body.add_child(global_values)
+		container.add_child(snapshot)
 
-	var headers := ["Step", "Line", "Event", "Changed", "Output"] if is_en else ["步数", "行号", "事件", "变量变化", "输出"]
-	for h in headers:
-		var hc := _make_grid_cell(h, tk["surface_alt"] as Color, tk["accent"] as Color, tk, mono, 84)
-		grid.add_child(hc)
+	if not trace_rows.is_empty():
+		container.add_child(TraceHistoryView.new(trace_rows, is_en, tk, mono))
 
-	for row_v in trace_rows:
-		if not (row_v is Dictionary):
-			continue
-		var r := row_v as Dictionary
-		var changed_parts: Array[String] = []
-		var ch_v: Variant = r.get("changed", {})
-		if ch_v is Dictionary:
-			var ch_d := ch_v as Dictionary
-			for k in ch_d.keys():
-				changed_parts.append("%s=%s" % [str(k), str(ch_d[k])])
-		var changed_str := ", ".join(changed_parts) if not changed_parts.is_empty() else "-"
-		var out_str := str(r.get("output", ""))
-		if out_str == "":
-			out_str = "-"
-		var vals := [
-			str(r.get("step", "")),
-			str(r.get("line", "")),
-			str(r.get("event", "")),
-			changed_str,
-			out_str,
-		]
-		var widths := [64, 60, 110, 220, 200]
-		for ci in range(vals.size()):
-			grid.add_child(_make_grid_cell(vals[ci], tk["surface"] as Color, tk["ink"] as Color, tk, mono, widths[ci]))
+
+## Pages keep a paused run responsive even when its trace has hundreds of events.
+class TraceHistoryView extends VBoxContainer:
+	const PAGE_SIZE := 16
+	const EVENT_LABELS := {
+		"declare": ["声明", "Declare"],
+		"declare_array": ["声明数组", "Array declaration"],
+		"constant": ["定义常量", "Constant"],
+		"assign": ["赋值", "Assign"],
+		"assign_array": ["写入数组", "Array write"],
+		"output": ["输出", "Output"],
+		"for_init": ["进入循环", "Loop start"],
+		"for_step": ["循环递进", "Loop advance"],
+		"writefile": ["写入文件", "File write"],
+	}
+
+	var _rows: Array
+	var _is_en: bool
+	var _tk: Dictionary
+	var _mono: Font
+	var _first: int
+	var _page_range: Label
+	var _previous: Button
+	var _next: Button
+	var _grid: GridContainer
+
+	func _init(rows: Array, is_en: bool, tk: Dictionary, mono: Font) -> void:
+		name = "TraceHistory"
+		_rows = rows.duplicate()
+		_is_en = is_en
+		_tk = tk
+		_mono = mono
+		_first = floori(float(rows.size() - 1) / PAGE_SIZE) * PAGE_SIZE
+		add_theme_constant_override("separation", 6)
+		var navigation := HFlowContainer.new()
+		navigation.add_theme_constant_override("h_separation", 6)
+		_page_range = UI.make_label("", "caption", tk)
+		_page_range.name = "TracePageRange"
+		_page_range.custom_minimum_size.x = 118
+		navigation.add_child(_page_range)
+		if _rows.size() > PAGE_SIZE:
+			_previous = UI.make_button("‹", Vector2(44, 44), "secondary", tk)
+			_previous.name = "TracePreviousPage"
+			_previous.tooltip_text = PseudoIdePanels._t(is_en, "较早的记录", "Older events")
+			_previous.pressed.connect(_change_page.bind(-PAGE_SIZE))
+			navigation.add_child(_previous)
+			_next = UI.make_button("›", Vector2(44, 44), "secondary", tk)
+			_next.name = "TraceNextPage"
+			_next.tooltip_text = PseudoIdePanels._t(is_en, "较新的记录", "Newer events")
+			_next.pressed.connect(_change_page.bind(PAGE_SIZE))
+			navigation.add_child(_next)
+		add_child(navigation)
+
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", PseudoIdePanels.soft_panel(tk, tk["surface"] as Color, 8, 8))
+		_grid = GridContainer.new()
+		_grid.name = "TraceGrid"
+		_grid.columns = 2
+		_grid.add_theme_constant_override("h_separation", 12)
+		_grid.add_theme_constant_override("v_separation", 8)
+		card.add_child(_grid)
+		add_child(card)
+		_render_page()
+
+	func _change_page(delta: int) -> void:
+		var first := _first + delta
+		if first >= 0 and first < _rows.size():
+			_first = first
+			_render_page()
+
+	func _render_page() -> void:
+		PseudoIdePanels._clear_children(_grid)
+		var end := mini(_first + PAGE_SIZE, _rows.size())
+		_page_range.text = PseudoIdePanels._t(_is_en, "记录 %d–%d / %d", "Events %d–%d of %d") % [_first + 1, end, _rows.size()]
+		if _previous != null:
+			_previous.disabled = _first == 0
+			_next.disabled = end == _rows.size()
+		for index in range(_first, end):
+			if not (_rows[index] is Dictionary):
+				continue
+			var entry: Dictionary = _rows[index]
+			var event := String(entry.get("event", ""))
+			var event_names: Array = EVENT_LABELS.get(event, [event, event])
+			var location := PseudoIdePanels._t(_is_en, "步 %d · 行 %d", "Step %d · Ln %d") % [entry.get("step", 0), entry.get("line", 0)]
+			var marker := UI.make_label(location + "\n" + str(event_names[1 if _is_en else 0]), "caption", _tk)
+			marker.custom_minimum_size.x = 88
+			marker.add_theme_font_size_override("font_size", 13)
+			_grid.add_child(marker)
+
+			var changes: Dictionary = entry.get("changed", {})
+			var details: Array[String] = []
+			for variable in changes:
+				details.append("%s = %s" % [variable, PseudoIdePanels._value_preview(str(changes[variable]))])
+			if event == "output":
+				var output := str(entry.get("output", ""))
+				details.append("OUTPUT %s" % PseudoIdePanels._value_preview(JSON.stringify(output)))
+			var value := UI.make_label("\n".join(details), "code", _tk)
+			value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			value.add_theme_font_size_override("font_size", 14)
+			if _mono != null:
+				value.add_theme_font_override("font", _mono)
+			_grid.add_child(value)
+
+
+static func _value_preview(value: String) -> String:
+	const PREVIEW_LENGTH := 240
+	var preview := value.left(PREVIEW_LENGTH).replace("\n", "\\n").replace("\r", "\\r")
+	return preview + "…" if value.length() > PREVIEW_LENGTH else preview
 
 
 static func populate_arrays(container: VBoxContainer, arrays_map: Dictionary, is_en: bool, tk: Dictionary, mono: Font) -> void:
 	_clear_children(container)
+	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if arrays_map.is_empty():
 		container.add_child(UI.make_label(
-			_t(is_en, "运行包含 ARRAY 声明的程序后，此处将显示 1D/2D 数组网格。", "Run a program with ARRAY declarations to inspect 1D/2D Array Grids."),
+			_t(is_en, "声明 ARRAY 并运行后，可查看元素和最后一次写入的位置。", "Declare an ARRAY and run to inspect its elements and the last write."),
 			"caption", tk
 		))
 		return
@@ -738,6 +849,8 @@ static func populate_arrays(container: VBoxContainer, arrays_map: Dictionary, is
 			var b0 := bounds[0] as Array
 			var lo0 := int(b0[0])
 			var cols := mini(values.size(), 64)
+			if cols < values.size():
+				cv.add_child(UI.make_label(_t(is_en, "预览前 %d 项，共 %d 项。", "Previewing the first %d of %d elements.") % [cols, values.size()], "caption", tk))
 			var grid := GridContainer.new()
 			grid.columns = maxi(1, cols)
 			grid.add_theme_constant_override("h_separation", 4)
@@ -750,16 +863,19 @@ static func populate_arrays(container: VBoxContainer, arrays_map: Dictionary, is
 				var bg: Color = tk["accent_soft"] if is_hot else tk["surface"]
 				var fg: Color = tk["accent"] if is_hot else tk["ink"]
 				grid.add_child(_make_grid_cell(str(values[i]), bg, fg, tk, mono, 68))
-			cv.add_child(grid)
+			_add_array_grid(cv, grid)
 		elif dims == 2 and bounds.size() == 2:
 			var b0 := bounds[0] as Array
 			var b1 := bounds[1] as Array
 			var lo0 := int(b0[0])
 			var lo1 := int(b1[0])
 			var rows := mini(values.size(), 32)
-			var cols := 0
+			var total_cols := 0
 			if rows > 0 and values[0] is Array:
-				cols = mini((values[0] as Array).size(), 32)
+				total_cols = (values[0] as Array).size()
+			var cols := mini(total_cols, 32)
+			if rows < values.size() or cols < total_cols:
+				cv.add_child(UI.make_label(_t(is_en, "预览 %d × %d，完整尺寸 %d × %d。", "Previewing %d × %d of %d × %d.") % [rows, cols, values.size(), total_cols], "caption", tk))
 			var grid := GridContainer.new()
 			grid.columns = cols + 1
 			grid.add_theme_constant_override("h_separation", 4)
@@ -778,8 +894,17 @@ static func populate_arrays(container: VBoxContainer, arrays_map: Dictionary, is
 					var fg: Color = tk["accent"] if is_hot else tk["ink"]
 					var cell_val := str(row_arr[c_i]) if c_i < row_arr.size() else ""
 					grid.add_child(_make_grid_cell(cell_val, bg, fg, tk, mono, 64))
-			cv.add_child(grid)
+			_add_array_grid(cv, grid)
 		container.add_child(card)
+
+
+static func _add_array_grid(container: VBoxContainer, grid: GridContainer) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.name = "ArrayGridScroll"
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.add_child(grid)
+	container.add_child(scroll)
 
 
 static func _tk_or_default(tk: Dictionary) -> Dictionary:
