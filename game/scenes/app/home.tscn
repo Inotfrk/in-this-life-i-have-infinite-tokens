@@ -18,135 +18,179 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.980392, 0.960784, 0.909804, 1)
+mouse_filter = 2
+color = Color(0.965, 0.973, 0.961, 1)
 
 [node name="SafeAreaRoot" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 script = ExtResource("2")
+min_pad = Vector4(0, 0, 0, 0)
 
-[node name="WindowCard" type="PanelContainer" parent="SafeAreaRoot"]
+[node name="Layout" type="BoxContainer" parent="SafeAreaRoot"]
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
+theme_override_constants/separation = 0
 
-[node name="Column" type="VBoxContainer" parent="SafeAreaRoot/WindowCard"]
+[node name="Sidebar" type="PanelContainer" parent="SafeAreaRoot/Layout"]
+custom_minimum_size = Vector2(244, 0)
 layout_mode = 2
-theme_override_constants/separation = 18
 
-[node name="WindowHeader" type="HBoxContainer" parent="SafeAreaRoot/WindowCard/Column"]
-custom_minimum_size = Vector2(0, 52)
+[node name="SidebarContent" type="Control" parent="SafeAreaRoot/Layout/Sidebar"]
+layout_mode = 2
+
+[node name="Brand" type="HBoxContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent"]
+offset_left = 23.0
+offset_top = 35.0
+offset_right = 221.0
+offset_bottom = 76.0
+theme_override_constants/separation = 13
+
+[node name="BrandBadge" type="PanelContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Brand"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="BrandCol" type="VBoxContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Brand"]
+layout_mode = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="BrandTitle" type="Label" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Brand/BrandCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "原点工坊"
+
+[node name="BrandSubtitle" type="Label" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Brand/BrandCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "计算机通识实践平台"
+
+[node name="Quote" type="PanelContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent"]
+layout_mode = 0
+offset_left = 30.0
+offset_top = 320.0
+offset_right = 220.0
+offset_bottom = 403.0
+
+[node name="QuoteColumn" type="VBoxContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Quote"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="BrandBadge" type="PanelContainer" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
-custom_minimum_size = Vector2(44, 44)
+[node name="Verse" type="Label" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Quote/QuoteColumn"]
 layout_mode = 2
-size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+theme_override_constants/line_spacing = 8
+text = "纸上得来终觉浅，\n绝知此事要躬行。"
 
-[node name="BrandCol" type="VBoxContainer" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
+[node name="Attribution" type="Label" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Quote/QuoteColumn"]
 layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
+theme_override_font_sizes/font_size = 12
+text = "陆游《冬夜读书示子聿》"
 
-[node name="BrandTitle" type="Label" parent="SafeAreaRoot/WindowCard/Column/WindowHeader/BrandCol"]
+[node name="Footer" type="BoxContainer" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent"]
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 23.0
+offset_top = -123.0
+offset_right = 220.0
+offset_bottom = -22.0
+theme_override_constants/separation = 0
+vertical = true
+
+[node name="Divider" type="ColorRect" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Footer"]
+custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "装机小机灵 · PC Coach"
+mouse_filter = 2
 
-[node name="BrandSubtitle" type="Label" parent="SafeAreaRoot/WindowCard/Column/WindowHeader/BrandCol"]
+[node name="FooterGap" type="Control" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Footer"]
+custom_minimum_size = Vector2(0, 12)
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "交互式电脑科普客户端 · 软 / 硬 / 编"
+mouse_filter = 2
 
-[node name="Spacer" type="Control" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="AiStatusChip" type="Button" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
+[node name="SettingsBtn" type="Button" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Footer"]
 custom_minimum_size = Vector2(120, 44)
 layout_mode = 2
-size_flags_vertical = 4
 focus_mode = 2
 mouse_default_cursor_shape = 2
-text = "AI：离线就绪"
 
-[node name="ThemeBtn" type="Button" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
+[node name="AboutBtn" type="Button" parent="SafeAreaRoot/Layout/Sidebar/SidebarContent/Footer"]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+
+[node name="ContentScroll" type="ScrollContainer" parent="SafeAreaRoot/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ContentMargin" type="MarginContainer" parent="SafeAreaRoot/Layout/ContentScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_top = 90
+theme_override_constants/margin_bottom = 40
+
+[node name="ContentColumn" type="VBoxContainer" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="Header" type="HBoxContainer" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+
+[node name="PageTitle" type="Label" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "课程"
+
+[node name="AiStatusChip" type="Button" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/Header"]
 custom_minimum_size = Vector2(84, 44)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
 mouse_default_cursor_shape = 2
-text = "夜间"
 
-[node name="SettingsBtn" type="Button" parent="SafeAreaRoot/WindowCard/Column/WindowHeader"]
-custom_minimum_size = Vector2(72, 44)
+[node name="CoursePanel" type="PanelContainer" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn"]
 layout_mode = 2
-size_flags_vertical = 4
+
+[node name="Courses" type="VBoxContainer" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="CardSoft" type="Button" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel/Courses"]
+custom_minimum_size = Vector2(120, 124)
+layout_mode = 2
 focus_mode = 2
 mouse_default_cursor_shape = 2
-text = "设置"
 
-[node name="HeaderDivider" type="ColorRect" parent="SafeAreaRoot/WindowCard/Column"]
+[node name="SoftwareDivider" type="ColorRect" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel/Courses"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="CardsCenter" type="CenterContainer" parent="SafeAreaRoot/WindowCard/Column"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="CardsRow" type="HBoxContainer" parent="SafeAreaRoot/WindowCard/Column/CardsCenter"]
-layout_mode = 2
-theme_override_constants/separation = 24
-alignment = 1
-
-[node name="CardSoft" type="Button" parent="SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow"]
-custom_minimum_size = Vector2(256, 310)
+[node name="CardHard" type="Button" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel/Courses"]
+custom_minimum_size = Vector2(120, 124)
 layout_mode = 2
 focus_mode = 2
 mouse_default_cursor_shape = 2
 
-[node name="CardHard" type="Button" parent="SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow"]
-custom_minimum_size = Vector2(256, 310)
-layout_mode = 2
-focus_mode = 2
-mouse_default_cursor_shape = 2
-
-[node name="CardCode" type="Button" parent="SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow"]
-custom_minimum_size = Vector2(256, 310)
-layout_mode = 2
-focus_mode = 2
-mouse_default_cursor_shape = 2
-
-[node name="FooterDivider" type="ColorRect" parent="SafeAreaRoot/WindowCard/Column"]
+[node name="HardwareDivider" type="ColorRect" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel/Courses"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="DisclaimerBar" type="HBoxContainer" parent="SafeAreaRoot/WindowCard/Column"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-theme_override_constants/separation = 12
-alignment = 1
-
-[node name="DisclaimerText" type="Label" parent="SafeAreaRoot/WindowCard/Column/DisclaimerBar"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "教学模拟，不代表真实硬件兼容或操作指导"
-
-[node name="AboutBtn" type="Button" parent="SafeAreaRoot/WindowCard/Column/DisclaimerBar"]
-custom_minimum_size = Vector2(136, 44)
+[node name="CardCode" type="Button" parent="SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/CoursePanel/Courses"]
+custom_minimum_size = Vector2(120, 124)
 layout_mode = 2
 focus_mode = 2
 mouse_default_cursor_shape = 2
-text = "安全与免责声明"
 
 [node name="SettingsModal" parent="." instance=ExtResource("3")]
 visible = false
