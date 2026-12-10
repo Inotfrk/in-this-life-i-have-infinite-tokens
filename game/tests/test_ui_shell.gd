@@ -49,26 +49,69 @@ func _test_home(router: Node, tm: Node) -> void:
 	var home: Control = home_scene.instantiate() as Control
 	root.add_child(home)
 	await process_frame
+	await process_frame
+	await process_frame
 	_check_buttons_accessible(home, "Home")
 
-	var soft := home.get_node("SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow/CardSoft") as Button
-	var hard := home.get_node("SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow/CardHard") as Button
-	var code := home.get_node("SafeAreaRoot/WindowCard/Column/CardsCenter/CardsRow/CardCode") as Button
+	var content := "SafeAreaRoot/Layout/ContentScroll/ContentMargin/ContentColumn/"
+	var sidebar := "SafeAreaRoot/Layout/Sidebar/SidebarContent/"
+	var soft := home.get_node(content + "CoursePanel/Courses/CardSoft") as Button
+	var hard := home.get_node(content + "CoursePanel/Courses/CardHard") as Button
+	var code := home.get_node(content + "CoursePanel/Courses/CardCode") as Button
 	_check(soft != null and hard != null and code != null, "3 module cards exist")
-	_check(soft.custom_minimum_size.x >= 120.0 and soft.custom_minimum_size.y >= 120.0, "card min size >= 120x120")
-	_check(is_equal_approx(soft.custom_minimum_size.x, hard.custom_minimum_size.x), "cards equal width")
+	_check(soft.size.x >= 120.0 and soft.size.y >= 104.0, "course row preserves accessible touch area")
+	_check(is_equal_approx(soft.size.x, hard.size.x), "course rows equal width")
+	_check(soft.get_global_rect().end.y <= hard.global_position.y, "software above hardware")
+	_check(hard.get_global_rect().end.y <= code.global_position.y, "hardware above programming")
+	_check(code.get_global_rect().end.x <= home.size.x, "course rows fit viewport")
+	_check((home.get_node(sidebar + "Brand/BrandCol/BrandTitle") as Label).text == "原点工坊", "reference brand displayed")
 
-	var about_btn := home.get_node("SafeAreaRoot/WindowCard/Column/DisclaimerBar/AboutBtn") as Button
+	var about_btn := home.get_node(sidebar + "Footer/AboutBtn") as Button
 	var about_modal := home.get_node("DisclaimerModal") as Control
 	_check(not about_modal.visible, "disclaimer modal initially hidden")
 	about_btn.pressed.emit()
 	_check(about_modal.visible, "disclaimer modal opens without gating (PR-11)")
+	(about_modal.get_node("Center/AboutCard/AboutVBox/OkBtn") as Button).pressed.emit()
+	_check(not about_modal.visible, "about dialog closes")
 
-	var theme_btn := home.get_node("SafeAreaRoot/WindowCard/Column/WindowHeader/ThemeBtn") as Button
-	theme_btn.pressed.emit()
-	_check(tm.get_theme_id() == "night", "theme toggled to night")
-	theme_btn.pressed.emit()
-	_check(tm.get_theme_id() == "day", "theme toggled back to day")
+	var settings := home.get_node("SettingsModal")
+	(home.get_node(sidebar + "Footer/SettingsBtn") as Button).pressed.emit()
+	_check(settings.visible, "sidebar settings opens")
+	(settings.get_node("Center/ModalCard/CardVBox/Scroll/Sections/ThemeRow/NightBtn") as Button).pressed.emit()
+	_check(tm.get_theme_id() == "night", "settings switches home to night")
+	_check((home.get_node("Background") as ColorRect).color == tm.color("home_bg"), "home follows theme tokens")
+	tm.set_theme_id("day")
+	settings.close_modal()
+	var store: Node = root.get_node("AppStore")
+	var chip := home.get_node(content + "Header/AiStatusChip") as Button
+	var status := chip.get_node("Pad/Row/Caption") as Label
+	_check(status.text == "离线就绪", "offline status matches reference")
+	_check(status.size.x >= status.get_minimum_size().x, "status caption does not wrap")
+	var settings_caption := home.get_node(sidebar + "Footer/SettingsBtn/Pad/Row/Caption") as Label
+	_check(settings_caption.size.x >= settings_caption.get_minimum_size().x, "sidebar caption does not wrap")
+	if DisplayServer.get_name() in ["Windows", "macOS", "X11", "Wayland"] and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		_check(is_zero_approx((home.get_node("SafeAreaRoot/Layout/Sidebar") as Control).global_position.x), "desktop sidebar flush with window edge")
+	store.set_setting("ai_mode", "online")
+	_check(status.text == "在线可用", "online setting updates status")
+	store.set_setting("ai_enabled", false)
+	_check(status.text == "助教已关闭", "disabled setting updates status")
+	store.set_setting("ai_enabled", true)
+	store.set_setting("ai_mode", "offline_only")
+	chip.pressed.emit()
+	_check(settings.visible, "status chip still opens settings")
+	settings.close_modal()
+	# 窄屏转为顶部品牌栏，课程与底部导航不得水平溢出。
+	home.size = Vector2(390, 844)
+	for i in range(4):
+		await process_frame
+	_check((home.get_node("SafeAreaRoot/Layout") as BoxContainer).vertical, "narrow layout stacks sidebar above content")
+	_check(code.get_global_rect().end.x <= home.size.x, "narrow course row stays in viewport")
+	_check(about_btn.get_global_rect().end.x <= home.size.x, "narrow about button stays in viewport")
+	_check(code.get_global_rect().end.y <= home.size.y, "narrow three courses remain visible")
+	home.size = Vector2(1024, 768)
+	for i in range(4):
+		await process_frame
+	_check(not (home.get_node("SafeAreaRoot/Layout") as BoxContainer).vertical, "wide layout restores sidebar")
 
 	# 测路由进入硬件模块（在移除前先测试，防止触发真实场景切换干扰后续）
 	router.go_home()

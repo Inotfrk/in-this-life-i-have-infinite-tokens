@@ -12,6 +12,20 @@ const THEME_NIGHT := "night"
 
 const TOKENS := {
 	"day": {
+		# 首页独立色板：匹配原点工坊参考图，不改变课程工作区色彩。
+		"home_bg": Color("#F7F9F6"),
+		"home_sidebar": Color("#EDF1E9"),
+		"home_surface": Color("#FFFFFF"),
+		"home_border": Color("#DEE5DA"),
+		"home_ink": Color("#19271F"),
+		"home_muted": Color("#59685E"),
+		"home_accent": Color("#1D5540"),
+		"home_mark": Color("#E0EDE3"),
+		"home_quote": Color("#3E594A"),
+		"home_quote_rule": Color("#ADC1AC"),
+		"home_icon_bg": Color("#E8F0E9"),
+		"home_hover": Color("#F0F4ED"),
+		"home_status": Color("#3C875C"),
 		# --- required §3.1 keys ---
 		"bg": Color("#FAF5E8"),
 		"surface": Color("#FFFDF7"),
@@ -41,6 +55,19 @@ const TOKENS := {
 		"overlay_scrim": Color(0.1647, 0.1529, 0.1294, 0.38),
 	},
 	"night": {
+		"home_bg": Color("#1D2521"),
+		"home_sidebar": Color("#232E27"),
+		"home_surface": Color("#29342D"),
+		"home_border": Color("#3C4B40"),
+		"home_ink": Color("#E1E9E0"),
+		"home_muted": Color("#AAB9AC"),
+		"home_accent": Color("#275E46"),
+		"home_mark": Color("#E0EDE3"),
+		"home_quote": Color("#C0D3C0"),
+		"home_quote_rule": Color("#617E65"),
+		"home_icon_bg": Color("#33473A"),
+		"home_hover": Color("#2F3E33"),
+		"home_status": Color("#80BA90"),
 		"bg": Color("#1C1F26"),
 		"surface": Color("#252A34"),
 		"surface_alt": Color("#2E3440"),
