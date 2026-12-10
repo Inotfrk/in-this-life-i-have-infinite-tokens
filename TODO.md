@@ -34,6 +34,16 @@
 
 ## 排队中
 
+### T-063 按参考图重制原点工坊首页
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-home-reference`
+- 优先级：P1
+- 依赖：无（沿用现有课程路由与设置）
+- 涉及文件：`game/scenes/app/home.tscn`、`game/scripts/ui/{home,safe_area_root}.gd`、`game/scripts/core/theme_manager.gd`、`game/tests/test_ui_shell.gd`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test`；核对 4:3 首页截图、窄屏布局及课程/设置/关于入口。
+- 说明：已复现浅灰绿侧栏、原点品牌、陆游引文、纵向三行课程与离线状态；保留课程路由、设置与关于弹窗，并修复桌面窗口安全区偏移。6 个现有 Godot 测试脚本、RAR 与密钥卫生检查通过；已核对 1024×768 Forward+ 实际渲染截图，窄屏布局与状态切换回归通过。
+
 > 以下 `T-040` ~ `T-055` 对应 [docs/GODOT_4_6_DETAILED_PLAN.md](docs/GODOT_4_6_DETAILED_PLAN.md) 第 5 节的 16 个文件互斥工单（`WP-01` ~ `WP-16`），面向 **AIY 27 高中 Pro 组 · 题目三「AI×社会人文：无碍长大 · 方向一 学业成功」**，采用 **Godot 4.6-stable + 纯 GDScript**（Windows 本机全量开发与测试 → 任意 Mac 拉仓一键导出 Xcode 工程由团队自签装入 iPad，采用 `mobile` + Metal）。每个任务在实现与实测前均处于 `queued`（未实现、未验证），目标分支按 `AGENTS.md` 2.1 填入本机 `<账号段>-<电脑段>-<后缀>`。
 
 ### T-040 [WP-01] Godot 4.6 工程骨架、`AppStore` 与 `AppRouter`（M0）

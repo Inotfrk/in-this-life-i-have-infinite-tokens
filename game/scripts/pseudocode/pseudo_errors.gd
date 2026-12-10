@@ -274,6 +274,18 @@ const _TEMPLATES: Dictionary = {
 		"en_msg": "Reached end of virtual file during READFILE: %s",
 		"en_hint": "Guard reads with 'WHILE NOT EOF(\"...\")'."
 	},
+	"FILE_SIZE_LIMIT": {
+		"zh_msg": "写入会使虚拟文件超过 64 KiB：%s",
+		"zh_hint": "请减少写入内容，或把数据分到多个虚拟文件。",
+		"en_msg": "Writing would exceed the 64 KiB limit for virtual file: %s",
+		"en_hint": "Write less data or split it across virtual files."
+	},
+	"FILE_COUNT_LIMIT": {
+		"zh_msg": "虚拟文件数量或同时打开的文件数超过上限（%s 个）",
+		"zh_hint": "请减少创建的文件，或先关闭不再使用的文件。",
+		"en_msg": "Virtual files or simultaneously open files exceeded the limit (%s).",
+		"en_hint": "Create fewer files or close files you no longer need."
+	},
 	"INVALID_CONVERSION": {
 		"zh_msg": "无法将文本转换为数字：%s",
 		"zh_hint": "使用 STRING_TO_NUM 前可用 IS_NUM(s) 先判断字符串是否为合法数字。",
@@ -309,6 +321,12 @@ const _TEMPLATES: Dictionary = {
 		"zh_hint": "请避免在死循环中持续调用 OUTPUT。",
 		"en_msg": "Output exceeded safety limit (1000 lines / 64 KiB) and was truncated.",
 		"en_hint": "Avoid calling OUTPUT inside an unbounded loop."
+	},
+	"STRING_SIZE_LIMIT": {
+		"zh_msg": "拼接结果超过字符串大小上限（64 KiB）",
+		"zh_hint": "请缩短文本，或分开处理多个字符串。",
+		"en_msg": "Concatenation would exceed the 64 KiB string size limit.",
+		"en_hint": "Use shorter text or process multiple strings separately."
 	},
 	"INPUT_REQUIRED": {
 		"zh_msg": "程序执行到 INPUT '%s'，但没有提供输入数据",
