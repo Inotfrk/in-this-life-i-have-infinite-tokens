@@ -42,7 +42,7 @@ static func _default_state() -> Dictionary:
 		},
 		"progress": {
 			"hardware": {"HW-B1": false, "HW-B2": false, "HW-B3": false, "HW-B4": false},
-			"software": {"SW-01": false, "SW-02": false, "SW-03": false, "SW-04": false, "SW-05": false, "SW-06": false},
+			"software": {"SW-CPU-01": false, "SW-RAM-01": false, "SW-BOOL-01": false},
 			"pseudocode": {"CD-LAB-1": false, "CD-LAB-2": false},
 		},
 		"ai_usage": {"date_iso": "", "daily_count": 0},

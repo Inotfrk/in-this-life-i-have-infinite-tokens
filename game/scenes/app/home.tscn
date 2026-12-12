@@ -248,7 +248,7 @@ mouse_default_cursor_shape = 2
 [node name="Body" type="Label" parent="DisclaimerModal/Center/AboutCard/AboutVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "1. 本软件为电脑基础知识教学模拟工具，硬件模型、装机步骤、系统界面与伪代码结果均在本地沙箱模拟，不代表真实硬件兼容或实际操作保证。\n\n2. 涉及真实电脑拆装、电源接线、系统重装或重要资料故障时，请先断电并联系老师、家长或设备官方售后。\n\n3. 讲解角色与 AI 助教内容仅供学习启发；历史人物台词为 AI 角色扮演，非真实历史言论。"
+text = "1. 本软件为计算机基础知识教学模拟工具，硬件模型、CPU 与存储实验及伪代码均在本地沙箱模拟，不代表真实硬件兼容或实际操作保证。\n\n2. 涉及真实电脑拆装、电源接线、系统故障或重要资料时，请先断电并联系老师、家长或设备官方售后。\n\n3. 讲解角色与 AI 助教内容仅供学习启发；历史人物台词为 AI 角色扮演，非真实历史言论。"
 autowrap_mode = 3
 
 [node name="OkBtn" type="Button" parent="DisclaimerModal/Center/AboutCard/AboutVBox"]

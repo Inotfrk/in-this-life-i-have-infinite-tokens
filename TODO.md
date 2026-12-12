@@ -148,23 +148,53 @@
 
 ### T-050 [WP-11] 软件纯内存虚拟系统引擎 `SoftwareSandboxEngine`（`SW-01..06`）（M3）
 
-- 状态：queued
-- 目标分支：`<账号段>-<电脑段>-godot-sw-engine`
+- 状态：blocked
+- 目标分支：`inotfrk-Fairy-computing-labs`
 - 优先级：P1
 - 依赖：T-041
 - 涉及文件：`game/data/software_scenarios.json`、`game/scripts/software/{virtual_os_state,software_sandbox_engine}.gd`、`game/tests/test_software_engine.gd`
 - 验收：`godot --headless --path game -s res://tests/test_software_engine.gd` 打印 `PASS test_software_engine` 且退出码 0（待执行）。
-- 说明：【DeepSeek ok】按 §4.4 实现纯内存三系统（Windows/iOS/Android）模拟引擎，全接入 `ModuleContract`：黑白模式（`SW-01`）、安装卸载 + 删快捷方式陷阱 + 回收站还原（`SW-02`）、正版软件查找与山寨站拦截（`SW-03`）、快捷键（`SW-04`）、Windows 开机失败拔 U 盘修复与安全求助出口（`SW-05`）、WPS/文件保存 + 防诈骗 + 只读虚拟终端（`SW-06`）。
+- 说明：【已被 T-064 改版取代，不可领取】原三系统虚拟桌面与软件修复题组不再符合当前软件区教学目标；保留本条作历史记录，不实施、不把 Windows/iOS/Android 桌面模拟带入新课。
 
 ### T-051 [WP-12] 软件板块三系统虚拟桌面 UI（M3）
 
-- 状态：queued
-- 目标分支：`<账号段>-<电脑段>-godot-sw-ui`
+- 状态：blocked
+- 目标分支：`inotfrk-Fairy-computing-labs`
 - 优先级：P1
 - 依赖：T-043、T-050
 - 涉及文件：`game/scenes/software/{software_workspace,virtual_desktop}.tscn`、`game/scripts/software/{software_workspace,virtual_desktop}.gd`
 - 验收：`godot --headless --path game --quit` 零报错退出码 0（待执行；由 `T-054` `smoke_scenes.gd` 实例化验收）。
-- 说明：【DeepSeek ok】按 §2.2.5 与 §4.4 实现软件板块首次进入系统选择弹窗（Windows/iOS/Android，`UI-30`）、三系统皮肤数据驱动的虚拟桌面/商店/设置/回收站/文档编辑器，提供键盘快捷键与触屏快捷键面板双通道（`SW-04`）及常显「安全求助出口」（`SW-05`）。
+- 说明：【已被 T-064 改版取代，不可领取】原三系统桌面、商店和设置 UI 计划停止；由 T-064 的三个有状态计算机科学实验替代，保留本条作历史记录。
+
+### T-064 软件区计算机科学实验首版：CPU 微步、内存寻址与布尔逻辑
+
+- 状态：done
+- 目标分支：`inotfrk-Fairy-computing-labs`
+- 优先级：P0
+- 依赖：现有软件入口、共享 AppStore/AppRouter 与 ModuleContract；保留既有模块页回归
+- 涉及文件：`game/scenes/software/`、`game/scripts/software/`、`game/tests/test_module_pages.gd`、`game/tests/` 中新增软件实验回归、`TODO.md`
+- 验收：2026-12-12 执行 `powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 退出码 0：RAR/SHA-256、hygiene、Godot 4.6 资源导入及 6 个无头脚本全部通过；其中 `test_theme_audio` 有既有清理 WARNING，0 failures。独立运行首页→软件页→三课、返回、Settings/theme 和旧存档兼容回归通过；720×540 实际窗口可见并可操作。旧软件记录保留但不自动解锁新实验。
+- 说明：替换软件区中旧虚拟桌面、操作系统主题/平台比较与系统修复等内容，保留稳定软件路由和共享 AppStore，不改其它课程模块。首版含三个可操作实验：① CPU 取指微步，按 `PC→MAR→RAM→MDR→CIR` 展示取指，区分 CU/ALU/ACC，支持预测、程序/数据载入、存储动作，并对错误预测即时说明原因；② RAM 与寻址，玩家选择或修改地址/内存值，对比立即、直接、间接寻址并观察读写，说明 RAM/ROM 的差异（仅呈现当前版本能准确支持的范围）；③ 布尔门，玩家切换输入、选择门、先预测再验证，最终完成真值表。每步有动画、真实状态反馈、重置、由输入/选择影响结果的通关条件；禁止只播放演示动画或用静态答案冒充互动。学习边界参考 [Cambridge IGCSE 0478 2026–28](https://www.cambridgeinternational.org/Images/697167-2026-2028-syllabus.pdf) 印刷页 15、18、31 和 [Cambridge International AS & A Level 9618 2027–29](https://www.cambridgeinternational.org/Images/721397-2027-2029-syllabus.pdf) 印刷页 18–21、34。寄存器和 CPU 可作为美高进阶延伸，不宣称 AP CSP/CSA 必考，参照 [AP CSP 课程说明](https://apcentral.collegeboard.org/media/pdf/ap-computer-science-principles-course-and-exam-description.pdf) 与 [AP CSA 课程说明](https://apcentral.collegeboard.org/media/pdf/ap-computer-science-a-course-and-exam-description.pdf)。[9618 June 2022 examiner report](https://dynamicpapers.com/wp-content/uploads/2015/09/9618_s22_er.pdf) 提醒明确 PC/MAR 的功能及寄存器位置与内容，避免概念混淆；[Hara/Imai 微步周期演示研究](https://doi.org/10.1541/ieejeiss.138.1123) 可参考其可视化思路，不将其表述为高中教学效果验证。参考材料 DOCX 的 CU/ALU/寄存器类比和布尔逻辑互动题，保留易懂类比并讲清硬件真实作用；调制/解调暂不进首版。旧数据不删除，使用独立实验 ID，旧软件完成状态不会自动标记新实验通过。
+
+### T-065 调制/解调与 Modem 数据路径实验（后续）
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-computing-labs`
+- 优先级：P2
+- 依赖：T-064
+- 涉及文件：`game/scenes/software/`、`game/scripts/software/`、`game/tests/`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 全绿；互动路径分别展示数据/协议封装与物理信号调制/解调，状态变化可预测、观察并重置；新增实验记录不会误读旧存档。
+- 说明：基于 DOCX 手绘数据流设计后续 Modem 实验。明确协议封装和物理层调制是不同过程，以动画和玩家操作呈现发送与接收，不把二者合并成“Modem 把数据变成网络”的模糊说法；本任务不扩大 T-064 首版范围。
+
+### T-066 CPU 扩展概念实验：中断、缓存与虚拟内存（后续）
+
+- 状态：queued
+- 目标分支：`inotfrk-Fairy-computing-labs`
+- 优先级：P2
+- 依赖：T-064
+- 涉及文件：`game/scenes/software/`、`game/scripts/software/`、`game/tests/`
+- 验收：`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 全绿；每个概念均有玩家操作、可观察状态与准确边界说明，不改变首版实验完成状态。
+- 说明：在首版反馈和范围稳定后，再评估中断、缓存、虚拟内存是否适合作为可选进阶实验；每个概念单独解释，不与取指、RAM/寻址混为一题。不得把拓展内容误写为 IGCSE 核心考点或 AP 必考。
 
 ### T-052 [WP-13] 伪代码手写词法/语法/白名单解释器、内存 VFS 与中英错误（M3）
 

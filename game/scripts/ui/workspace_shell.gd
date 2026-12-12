@@ -241,7 +241,7 @@ func _mount_current_module() -> void:
 			child.call("bind_shell", self)
 		return
 	# 模块场景未挂载时的清爽默认占位状态
-	var ch_names := {"hardware": "硬件 · 学习", "software": "软件 · 系统", "pseudocode": "编程 · 实验"}
+	var ch_names := {"hardware": "硬件 · 学习", "software": "软件 · 计算机系统", "pseudocode": "编程 · 实验"}
 	set_progress(0.0, "提示：按右侧步骤操作推进进度", String(ch_names.get(mid, "工作区")), false)
 
 
