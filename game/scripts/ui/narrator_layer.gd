@@ -38,9 +38,9 @@ const BUILTIN_ENTRIES := {
 		"safety_note": "",
 	},
 	"sw.overview": {
-		"title": "软件与系统操作总览",
-		"persona_id": "os_guide",
-		"offline_text": "Windows、iOS、Android 外观不同，但安装、卸载、保存与排障逻辑相通。点按模拟界面上的任意控件可实时查看讲解。",
+		"title": "CPU、存储与布尔逻辑",
+		"persona_id": "von_neumann",
+		"offline_text": "计算机按照指令处理数据：PC 给出下一条指令地址，MAR 保存访存地址，MDR 暂存读写内容，CIR 保存当前指令；控制单元 CU 调度数据传送，ALU 执行运算。寻址方式决定操作数如何找到。",
 		"safety_note": "遇到真实设备重要数据故障，请停止操作并咨询老师、家长或官方售后。",
 	},
 	"cd.overview": {
