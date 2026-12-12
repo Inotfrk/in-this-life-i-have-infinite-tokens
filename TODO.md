@@ -168,7 +168,7 @@
 
 ### T-064 软件区计算机科学实验首版：CPU 微步、内存寻址与布尔逻辑
 
-- 状态：queued
+- 状态：in-progress
 - 目标分支：`inotfrk-Fairy-computing-labs`
 - 优先级：P0
 - 依赖：现有软件入口、共享 AppStore/AppRouter 与 ModuleContract；保留既有模块页回归
