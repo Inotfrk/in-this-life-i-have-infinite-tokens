@@ -68,45 +68,9 @@
       "safety_note": ""
     },
     "sw.overview": {
-      "title": "软件与系统操作总览",
-      "persona_id": "os_guide",
-      "offline_text": "Windows、iOS/iPadOS 与 Android 外观各异，但应用安装卸载、快捷键撤销、正版识别与系统排障的底层逻辑是相通的。点击模拟屏幕上的任意控件即可实时查看讲解。",
-      "safety_note": "若真实电脑存有重要资料却无法开机或疑似中毒，请停止自行排障，及时请老师、家长或官方售后协助。"
-    },
-    "sw.dark_mode": {
-      "title": "深浅色显示模式",
-      "persona_id": "os_guide",
-      "offline_text": "深色模式（柔和石墨）能降低夜间屏幕刺眼感，浅色模式（暖纸）适合白天阅读。在系统设置中切换后，所有遵循主题规范的界面都会同步响应。",
-      "safety_note": ""
-    },
-    "sw.uninstall_trap": {
-      "title": "真正卸载与快捷方式陷阱",
-      "persona_id": "os_guide",
-      "offline_text": "把桌面上的应用图标删进回收站，通常只删掉了快捷方式（入口），程序本体和占用空间仍留在系统里！Windows 应前往「设置 -> 应用」执行卸载。",
-      "safety_note": ""
-    },
-    "sw.genuine_search": {
-      "title": "辨别官网与山寨下载站",
-      "persona_id": "os_guide",
-      "offline_text": "搜索软件时要注意核对浏览器地址栏的官方域名与 HTTPS 锁标，警惕带「高速下载器」「推广」或捆绑软件的山寨站与破解版。",
-      "safety_note": "切勿从陌生弹窗或非官方网站下载不明安装包。"
-    },
-    "sw.shortcuts": {
-      "title": "常用快捷键与等效手势",
-      "persona_id": "os_guide",
-      "offline_text": "在桌面系统中 Ctrl+Z 可撤销误操作、Ctrl+S 可保存当前文档；在平板触屏中则可通过快捷按钮或双指轻点实现同等效率。",
-      "safety_note": ""
-    },
-    "sw.boot_repair": {
-      "title": "开机异常安全排障",
-      "persona_id": "os_guide",
-      "offline_text": "电脑突然提示找不到系统或卡在启动界面时，先排查外接 U 盘/移动硬盘是否误占用了启动顺序，再按向导检查启动项。",
-      "safety_note": "本模拟仅演示排障思路；真实电脑若存有重要文件且无法启动，请停止尝试并交由专业维修人员或老师处理。"
-    },
-    "sw.file_save": {
-      "title": "文件保存与未保存标记",
-      "persona_id": "os_guide",
-      "offline_text": "编辑文档时标题旁的圆点表示内容尚未写入存储；记得使用保存按钮或 Ctrl+S 存入「文档」目录，避免意外关闭丢失内容。",
+      "title": "CPU、存储与布尔逻辑",
+      "persona_id": "von_neumann",
+      "offline_text": "计算机按照指令处理数据：PC 给出下一条指令地址，MAR 保存访存地址，MDR 暂存读写内容，CIR 保存当前指令；控制单元 CU 调度数据传送，ALU 执行运算。寻址方式决定操作数如何找到。",
       "safety_note": ""
     },
     "cd.overview": {

@@ -1,16 +1,15 @@
 extends SceneTree
-## Smoke + functional test for all 4 module scenes:
-##   hardware_workspace.tscn, software_workspace.tscn, virtual_desktop.tscn, pseudo_ide.tscn
+## Smoke + functional test for hardware, software lessons and pseudocode.
 ## Run:
 ##   godot --headless --path game --import
 ##   godot --headless --path game -s res://tests/test_module_pages.gd
 
 const HardwareScene := preload("res://scenes/hardware/hardware_workspace.tscn")
 const SoftwareScene := preload("res://scenes/software/software_workspace.tscn")
-const DesktopScene := preload("res://scenes/software/virtual_desktop.tscn")
 const PseudoScene := preload("res://scenes/pseudocode/pseudo_ide.tscn")
 
 var _fails: int = 0
+var _software_completion_counts: Dictionary = {}
 
 
 class MockShell extends Node:
@@ -21,13 +20,13 @@ class MockShell extends Node:
 	var tray_items: Array = []
 	var progress_val: float = -1.0
 
-	func set_rail_items(items: Array) -> void:
+	func set_rail_items(items: Array, _active_id: String = "") -> void:
 		rail_items = items
 
-	func set_tray_items(items: Array) -> void:
+	func set_tray_items(items: Array, _selected_id: String = "") -> void:
 		tray_items = items
 
-	func set_progress(ratio: float) -> void:
+	func set_progress(ratio: float, _hint: String = "", _chapter: String = "", _scrubbable: bool = false) -> void:
 		progress_val = ratio
 
 
@@ -37,6 +36,10 @@ func _check(cond: bool, msg: String) -> void:
 	else:
 		_fails += 1
 		printerr("  FAIL ", msg)
+
+
+func _track_software_completion(lesson_id: String) -> void:
+	_software_completion_counts[lesson_id] = int(_software_completion_counts.get(lesson_id, 0)) + 1
 
 
 func _collect_buttons(node: Node, out: Array) -> void:
@@ -66,8 +69,7 @@ func _run_tests() -> void:
 	var store := root.get_node_or_null("AppStore")
 	if store != null and store.has_method("use_memory_backend"):
 		store.call("use_memory_backend", true)
-		if store.has_method("set_setting"):
-			store.call("set_setting", "software_os_skin", "")
+		store.call("record_completion", "software", "SW-01", {"legacy_virtual_desktop": true})
 
 	var tm := root.get_node_or_null("ThemeManager")
 	_check(tm != null, "ThemeManager autoload present")
@@ -117,47 +119,160 @@ func _run_tests() -> void:
 	root.add_child(bare_node)
 	hw.call("bind_shell", bare_node)
 
-	# 2. VirtualDesktop standalone
-	var vd := DesktopScene.instantiate() as Control
-	root.add_child(vd)
-	_check(vd != null, "virtual_desktop instantiated")
-	_check_touch_targets(vd, "VirtualDesktop")
-	var grid := vd.find_child("DesktopGrid", true, false)
-	_check(grid != null, "VirtualDesktop has DesktopGrid")
-	for skin in ["windows", "ios", "android"]:
-		vd.call("set_os_skin", skin)
-		_check(String(vd.get("os_skin")) == skin, "VirtualDesktop switches to %s" % skin)
-	var first_icon := vd.find_child("Icon_settings", true, false) as Button
-	_check(first_icon != null and first_icon.custom_minimum_size.x >= 64.0 and first_icon.custom_minimum_size.y >= 64.0,
-		"VirtualDesktop icons >= 64x64")
-
-	# 3. SoftwareWorkspace
+	# 2. Existing module route enters the new software course page.
+	var router := root.get_node_or_null("AppRouter")
+	if router != null:
+		router.call("open_module", "software")
+	_check(router != null and String(router.call("current_module")) == "software", "AppRouter opens software module")
 	var sw := SoftwareScene.instantiate() as Control
 	root.add_child(sw)
-	_check(sw != null, "software_workspace instantiated")
+	_check(sw != null and String(router.call("current_module")) == "software",
+		"software course scene instantiates from the original module route")
 	_check_touch_targets(sw, "SoftwareWorkspace")
+	_check(sw.find_child("StartLesson_cpu", true, false) != null, "Software catalog has CPU lesson")
+	_check(sw.find_child("StartLesson_ram", true, false) != null, "Software catalog has RAM/addressing lesson")
+	_check(sw.find_child("StartLesson_boolean", true, false) != null, "Software catalog has Boolean lesson")
+	_check(sw.find_child("VirtualDesktop", true, false) == null, "Software entry no longer mounts virtual desktop")
+	_check(sw.call("progress") == 0.0 and bool(store.call("is_completed", "software", "SW-01"))
+		and not bool(store.call("is_completed", "software", "SW-CPU-01")),
+		"Legacy desktop completion remains readable but does not complete new software lessons")
 
-	var gate := sw.find_child("OsGateModal", true, false) as Control
-	_check(gate != null and gate.visible, "Software OsGateModal visible when os_skin == ''")
-	var pick_ios := sw.find_child("PickOs_ios", true, false) as Button
-	_check(pick_ios != null, "Software PickOs_ios exists")
-	pick_ios.pressed.emit()
-	_check(not gate.visible, "Software OsGateModal hides after picking OS")
-	_check(String(sw.get("os_skin")) == "ios", "Software os_skin set to ios")
+	# CPU: wrong prediction retries; correct microsteps run through fetch, data read, ALU and write-back.
+	(sw.find_child("StartLesson_cpu", true, false) as Button).pressed.emit()
+	var cpu := sw.find_child("ActiveLab_cpu", true, false)
+	_check(cpu != null, "CPU lesson opens from its course button")
+	_check_touch_targets(cpu, "CPULab")
+	var wrong_cpu := cpu.find_child("Option_1", true, false) as Button
+	wrong_cpu.pressed.emit()
+	_check(int(cpu.call("get_step_index")) == 0, "CPU wrong prediction can be retried")
+	(cpu.find_child("Option_0", true, false) as Button).pressed.emit()
+	var course_theme: String = tm.call("get_theme_id")
+	tm.call("set_theme_id", "night")
+	_check(int(cpu.call("get_step_index")) == 1 and int((cpu.call("get_machine_state") as Dictionary)["MAR"]) == 0,
+		"CPU theme refresh preserves its active microstep and machine state")
+	tm.call("set_theme_id", course_theme)
+	for _step in 20:
+		var answer := cpu.find_child("Option_0", true, false) as Button
+		if answer == null:
+			break
+		answer.pressed.emit()
+	var cpu_state: Dictionary = cpu.call("get_machine_state")
+	_check(bool(cpu_state["halted"]), "CPU program reaches HALT after predicted microsteps")
+	_check(int(cpu_state["ACC"]) == 12 and int(cpu_state["PC"]) == 4
+		and String(cpu_state["CIR"]) == "HALT" and int((cpu_state["RAM"] as Dictionary)[12]) == 12,
+		"CPU fetches all four instructions and writes LOAD 7 + ADD 5 result to RAM[12]")
+	_check(store != null and bool(store.call("is_completed", "software", "SW-CPU-01")), "CPU completion stored under its independent progress id")
+	var cpu_reset := cpu.find_child("ResetProgramBtn", true, false) as Button
+	cpu_reset.pressed.emit()
+	cpu_state = cpu.call("get_machine_state")
+	_check(int(cpu.call("get_step_index")) == 0 and int(cpu_state["ACC"]) == 0 and int(cpu_state["PC"]) == 0,
+		"CPU reset restores the initial program and registers")
+	(sw.find_child("CourseBackBtn", true, false) as Button).pressed.emit()
 
-	var safe_btn := sw.find_child("SafeHelpBtn", true, false) as Button
-	_check(safe_btn != null and not safe_btn.visible, "SafeHelpBtn hidden in dark_mode")
-	sw.call("select_scenario", "boot_repair")
-	_check(safe_btn.visible, "SafeHelpBtn visible in boot_repair")
-	safe_btn.pressed.emit()
-	var inner_vd := sw.find_child("VirtualDesktop", true, false)
-	_check(inner_vd != null and String(inner_vd.call("current_window")) == "help", "SafeHelpBtn opens help window")
+	# RAM addressing: edits affect outcomes; direct and indirect paths report real reads.
+	(sw.find_child("StartLesson_ram", true, false) as Button).pressed.emit()
+	var ram := sw.find_child("ActiveLab_ram", true, false)
+	_check(ram != null, "RAM/addressing lesson opens from its course button")
+	_check_touch_targets(ram, "RAMAddressingLab")
+	(ram.find_child("Mode_direct", true, false) as Button).pressed.emit()
+	(ram.find_child("RAMValue_10", true, false) as LineEdit).text = "42"
+	(ram.find_child("PredictBtn", true, false) as Button).pressed.emit()
+	(ram.find_child("Option_0", true, false) as Button).pressed.emit()
+	_check(not bool(ram.get("_finished")), "RAM wrong answer does not mark the exercise complete")
+	(ram.find_child("Option_2", true, false) as Button).pressed.emit()
+	_check(String((ram.find_child("AccessTrace", true, false) as Label).text).contains("RAM[10]=42"),
+		"Direct addressing reads edited RAM cell and shows its path")
+	tm.call("set_theme_id", "night")
+	_check(int((ram.call("get_memory") as Dictionary)[10]) == 42
+		and (ram.get("_completed_modes") as Array).has("direct"),
+		"RAM theme refresh preserves edited memory and completed mode state")
+	tm.call("set_theme_id", course_theme)
+	for _repeat in 2:
+		(ram.find_child("Mode_direct", true, false) as Button).pressed.emit()
+		(ram.find_child("PredictBtn", true, false) as Button).pressed.emit()
+		(ram.find_child("Option_2", true, false) as Button).pressed.emit()
+	_check(not bool(store.call("is_completed", "software", "SW-RAM-01")),
+		"Repeating one addressing mode cannot satisfy the three-mode completion condition")
+	(ram.find_child("Mode_indirect", true, false) as Button).pressed.emit()
+	(ram.find_child("RAMValue_10", true, false) as LineEdit).text = "20"
+	(ram.find_child("RAMValue_20", true, false) as LineEdit).text = "73"
+	(ram.find_child("PredictBtn", true, false) as Button).pressed.emit()
+	(ram.find_child("Option_3", true, false) as Button).pressed.emit()
+	_check(String((ram.find_child("AccessTrace", true, false) as Label).text).contains("第一次 READ")
+		and String((ram.find_child("AccessTrace", true, false) as Label).text).contains("第二次 READ"),
+		"Indirect addressing exposes pointer and data reads")
+	(ram.find_child("Mode_immediate", true, false) as Button).pressed.emit()
+	(ram.find_child("OperandInput", true, false) as LineEdit).text = ""
+	(ram.find_child("PredictBtn", true, false) as Button).pressed.emit()
+	_check(ram.find_child("Option_0", true, false) == null, "RAM rejects an empty operand rather than coercing it to zero")
+	(ram.find_child("OperandInput", true, false) as LineEdit).text = "10"
+	(ram.find_child("PredictBtn", true, false) as Button).pressed.emit()
+	(ram.find_child("Option_0", true, false) as Button).pressed.emit()
+	_check(bool(store.call("is_completed", "software", "SW-RAM-01")), "RAM lesson completes after all three modes")
+	_check(bool(store.call("is_completed", "software", "SW-01")), "legacy virtual-desktop progress remains preserved")
+	(ram.find_child("WriteAddressInput", true, false) as LineEdit).text = "30"
+	(ram.find_child("WriteValueInput", true, false) as LineEdit).text = "88"
+	(ram.find_child("WriteBackBtn", true, false) as Button).pressed.emit()
+	_check(int((ram.call("get_memory") as Dictionary)[30]) == 88
+		and String((ram.find_child("AccessTrace", true, false) as Label).text).contains("WRITE"),
+		"RAM write-back updates memory and shows address/data/control feedback")
+	(ram.find_child("ResetLab", true, false) as Button).pressed.emit()
+	_check(int((ram.call("get_memory") as Dictionary)[10]) == 20 and int((ram.call("get_memory") as Dictionary)[20]) == 73
+		and int((ram.call("get_memory") as Dictionary)[30]) == 9
+		and String((ram.find_child("OperandInput", true, false) as LineEdit).text) == "10",
+		"RAM reset restores memory and operand")
+	(sw.find_child("CourseBackBtn", true, false) as Button).pressed.emit()
+	(sw.find_child("StartLesson_boolean", true, false) as Button).pressed.emit()
+	var boolean_lab := sw.find_child("ActiveLab_boolean", true, false)
+	_check(boolean_lab != null, "Boolean lesson opens from its course button")
+	_check_touch_targets(boolean_lab, "BooleanLab")
+	_check(bool(boolean_lab.call("gate_value", "AND", 1, 1)), "Boolean AND produces the expected output")
+	_check(not bool(store.call("is_completed", "software", "SW-BOOL-01")), "Boolean lesson waits for the student interaction")
+	sw.connect("lesson_completed", _track_software_completion)
+	var boolean_row0 := boolean_lab.find_child("TruthRow0", true, false) as HBoxContainer
+	var boolean_prediction0 := boolean_row0.find_child("Prediction0", true, false) as OptionButton
+	var boolean_submit0 := boolean_row0.find_child("SubmitRow0", true, false) as Button
+	boolean_prediction0.select(2)
+	boolean_submit0.pressed.emit()
+	_check(not boolean_prediction0.disabled and not bool(store.call("is_completed", "software", "SW-BOOL-01")),
+		"Boolean wrong row remains retryable and does not complete the lab")
+	boolean_prediction0.select(1)
+	boolean_submit0.pressed.emit()
+	_check(boolean_prediction0.disabled, "Boolean correct row locks after real submission")
+	var and_outputs := [0, 0, 0, 1]
+	for row_index in range(1, 4):
+		var row := boolean_lab.find_child("TruthRow%d" % row_index, true, false) as HBoxContainer
+		var picker := row.find_child("Prediction%d" % row_index, true, false) as OptionButton
+		picker.select(2 if int(and_outputs[row_index]) == 1 else 1)
+		(row.find_child("SubmitRow%d" % row_index, true, false) as Button).pressed.emit()
+	_check(bool(store.call("is_completed", "software", "SW-BOOL-01"))
+		and int(_software_completion_counts.get("boolean", 0)) == 1,
+		"Boolean truth-table challenge records one completion")
+	(boolean_lab.find_child("GateOR", true, false) as Button).pressed.emit()
+	var boolean_progress := boolean_lab.get("_progress_label") as Label
+	_check(boolean_progress != null and String(boolean_progress.text).begins_with("0 / 4"),
+		"Changing Boolean gate starts a fresh truth-table challenge")
+	var or_outputs := [0, 1, 1, 1]
+	for row_index in range(4):
+		var row := boolean_lab.find_child("TruthRow%d" % row_index, true, false) as HBoxContainer
+		var picker := row.find_child("Prediction%d" % row_index, true, false) as OptionButton
+		picker.select(2 if int(or_outputs[row_index]) == 1 else 1)
+		(row.find_child("SubmitRow%d" % row_index, true, false) as Button).pressed.emit()
+	_check(int(_software_completion_counts.get("boolean", 0)) == 1,
+		"Repeating Boolean completion after a gate change does not duplicate saved progress")
+	(sw.find_child("CourseBackBtn", true, false) as Button).pressed.emit()
 
 	var mock_sw := MockShell.new()
 	root.add_child(mock_sw)
 	sw.call("bind_shell", mock_sw)
-	_check(mock_sw.rail_items.size() >= 6, "Software bind_shell populates rail items")
-	sw.call("bind_shell", bare_node)
+	_check(mock_sw.rail_items.size() == 3, "Software bind_shell populates the three current lessons")
+	var tray_icons_safe := true
+	for tray_item in mock_sw.tray_items:
+		if tray_item.has("icon") and tray_item["icon"] != null and not (tray_item["icon"] is Texture2D):
+			tray_icons_safe = false
+	_check(tray_icons_safe, "Software tray data omits non-Texture2D icons")
+	_check(absf(float(mock_sw.progress_val) - 1.0) < 0.001, "Software progress counts only the three current lesson ids")
+	sw.call("unbind_shell")
 
 	# 4. PseudoIde
 	var pi := PseudoScene.instantiate() as Control

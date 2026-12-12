@@ -168,12 +168,12 @@
 
 ### T-064 软件区计算机科学实验首版：CPU 微步、内存寻址与布尔逻辑
 
-- 状态：in-progress
+- 状态：done
 - 目标分支：`inotfrk-Fairy-computing-labs`
 - 优先级：P0
 - 依赖：现有软件入口、共享 AppStore/AppRouter 与 ModuleContract；保留既有模块页回归
 - 涉及文件：`game/scenes/software/`、`game/scripts/software/`、`game/tests/test_module_pages.gd`、`game/tests/` 中新增软件实验回归、`TODO.md`
-- 验收：`powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 全绿；`test_module_pages.gd` 继续实例化软件页且现有导航、设置、旧软件完成记录和模块间路由回归通过。新增测试验证三实验状态变化、完成门控、重置、玩家选择造成不同结果及旧存档兼容（旧软件记录保留但不自动解锁新实验）。手动 Godot 4.6 检查三实验动画与输入反馈实时对应状态，窄屏可操作。
+- 验收：2026-12-12 执行 `powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Task test` 退出码 0：RAR/SHA-256、hygiene、Godot 4.6 资源导入及 6 个无头脚本全部通过；其中 `test_theme_audio` 有既有清理 WARNING，0 failures。独立运行首页→软件页→三课、返回、Settings/theme 和旧存档兼容回归通过；720×540 实际窗口可见并可操作。旧软件记录保留但不自动解锁新实验。
 - 说明：替换软件区中旧虚拟桌面、操作系统主题/平台比较与系统修复等内容，保留稳定软件路由和共享 AppStore，不改其它课程模块。首版含三个可操作实验：① CPU 取指微步，按 `PC→MAR→RAM→MDR→CIR` 展示取指，区分 CU/ALU/ACC，支持预测、程序/数据载入、存储动作，并对错误预测即时说明原因；② RAM 与寻址，玩家选择或修改地址/内存值，对比立即、直接、间接寻址并观察读写，说明 RAM/ROM 的差异（仅呈现当前版本能准确支持的范围）；③ 布尔门，玩家切换输入、选择门、先预测再验证，最终完成真值表。每步有动画、真实状态反馈、重置、由输入/选择影响结果的通关条件；禁止只播放演示动画或用静态答案冒充互动。学习边界参考 [Cambridge IGCSE 0478 2026–28](https://www.cambridgeinternational.org/Images/697167-2026-2028-syllabus.pdf) 印刷页 15、18、31 和 [Cambridge International AS & A Level 9618 2027–29](https://www.cambridgeinternational.org/Images/721397-2027-2029-syllabus.pdf) 印刷页 18–21、34。寄存器和 CPU 可作为美高进阶延伸，不宣称 AP CSP/CSA 必考，参照 [AP CSP 课程说明](https://apcentral.collegeboard.org/media/pdf/ap-computer-science-principles-course-and-exam-description.pdf) 与 [AP CSA 课程说明](https://apcentral.collegeboard.org/media/pdf/ap-computer-science-a-course-and-exam-description.pdf)。[9618 June 2022 examiner report](https://dynamicpapers.com/wp-content/uploads/2015/09/9618_s22_er.pdf) 提醒明确 PC/MAR 的功能及寄存器位置与内容，避免概念混淆；[Hara/Imai 微步周期演示研究](https://doi.org/10.1541/ieejeiss.138.1123) 可参考其可视化思路，不将其表述为高中教学效果验证。参考材料 DOCX 的 CU/ALU/寄存器类比和布尔逻辑互动题，保留易懂类比并讲清硬件真实作用；调制/解调暂不进首版。旧数据不删除，使用独立实验 ID，旧软件完成状态不会自动标记新实验通过。
 
 ### T-065 调制/解调与 Modem 数据路径实验（后续）
